@@ -1,0 +1,24 @@
+<svg viewBox="0 0 545 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <linearGradient id="gummy" x1="0" y1="0" x2="0" y2="1">
+   <stop stop-color="#fffbff"/><stop offset=".48" stop-color="#fff"/><stop offset="1" stop-color="#ffd8ec"/>
+ </linearGradient>
+ <linearGradient id="sunny" x1="0" y1="0" x2="0" y2="1">
+   <stop stop-color="#ffffa3"/><stop offset=".52" stop-color="#fffb4b"/><stop offset="1" stop-color="#ffcf45"/>
+ </linearGradient>
+ <path id="jelly" fill-rule="evenodd" d="M40 17H99V67Q99 98 64 98Q31 98 31 69V63H57V68Q57 76 65 76Q73 76 73 66V38H40ZM164 71H126Q127 81 139 81Q147 81 156 76L161 90Q152 98 136 98Q103 98 103 67Q103 37 136 37Q167 37 164 71ZM126 60H143Q143 52 135 52Q128 52 126 60ZM170 16H193V96H170ZM200 16H223V96H200ZM228 39H251V68Q251 76 259 76Q267 76 267 67V39H290V88Q290 118 255 118Q242 118 232 113L238 97Q245 101 256 101Q267 101 267 89Q262 94 250 94Q228 94 228 70Z"/>
+ <path id="racer" fill-rule="evenodd" d="M300 17H341Q370 17 370 43Q370 61 354 67L374 96H344L328 70H326V96H300ZM326 37V52H335Q345 52 345 44Q345 37 335 37ZM414 42V38H436V96H414V91Q409 98 396 98Q373 98 373 68Q373 37 397 37Q408 37 414 42ZM395 67Q395 79 405 79Q415 79 415 67Q415 55 405 55Q395 55 395 67ZM490 41L485 59Q480 56 475 56Q464 56 464 67Q464 78 475 78Q480 78 485 75L490 93Q482 98 471 98Q441 98 441 67Q441 37 471 37Q482 37 490 41ZM554 71H516Q517 81 529 81Q537 81 546 76L551 90Q542 98 526 98Q493 98 493 67Q493 37 526 37Q557 37 554 71ZM516 60H533Q533 52 525 52Q518 52 516 60ZM559 39H582V49Q588 37 602 37V60Q584 59 583 73V96H559Z"/>
+ <g id="all"><use href="#jelly"/><use href="#racer"/></g>
+</defs>
+<g transform="translate(23 0) skewX(-13) scale(.856 1)" stroke-linejoin="round" stroke-linecap="round">
+ <path d="M0 31H103M-4 49H83M1 70H84" stroke="#30134b" stroke-width="19"/>
+ <path d="M0 31H103M-4 49H83M1 70H84" stroke="#ff4685" stroke-width="11"/>
+ <use href="#all" transform="translate(2 5)" stroke="#250d42" stroke-width="18"/>
+ <use href="#all" stroke="#250d42" stroke-width="17"/>
+ <use href="#all" transform="translate(1 5)" stroke="#ff377c" fill="#ff377c" stroke-width="6"/>
+ <use href="#jelly" stroke="#fff" stroke-width="3" fill="url(#gummy)"/>
+ <use href="#racer" stroke="#fff85d" stroke-width="3" fill="url(#sunny)"/>
+ <path d="M111 14Q111 26 98 28Q111 28 111 43Q113 28 125 28Q113 26 111 14Z" fill="#fff" stroke="#fff" stroke-width="2"/>
+ <path d="M456 1Q456 17 441 18Q456 19 456 34Q457 19 472 18Q457 17 456 1Z" fill="#fff"/>
+</g>
+</svg>

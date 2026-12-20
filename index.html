@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#160e33" />
+    <title>Jellyracer</title>
+    <meta
+      name="description"
+      content="Race a friend or take on Mochi in a city made of jelly. Drift through the rain, leap between towers and drive upside down in Skyline Rush."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Jellyracer" />
+    <meta
+      property="og:description"
+      content="Pick a jelly car and race a friend through neon streets and sky-high loops."
+    />
+    <meta property="og:image" content="https://jellyracer.away.software/share.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="A translucent pink Sakura GT jumping between neon towers on Skyline Rush."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <style>
+      body{margin:0;background:#100b28;color:white;font-family:system-ui}#boot{position:fixed;inset:0;z-index:20;display:grid;place-content:center;justify-items:center;gap:24px;background:radial-gradient(ellipse at 50% 75%,#60297e,#180d3a 65%,#100b28);text-align:center;padding:10%}#boot[hidden]{display:none}
+      #boot img{width:min(480px,78vw);transform:rotate(-4deg)}
+      #boot span{font-weight:700;font-size:14px}#boot i{display:block;width:155px;height:5px;border-radius:9px;background:#ffffff24;overflow:hidden}#boot i:after{content:'';width:60px;background:#ffef50;height:100%;display:block;animation:load 1s infinite ease-in-out alternate;border-radius:10px}@keyframes load{to{transform:translateX(95px)}}
+    </style>
+  </head>
+  <body>
+    <canvas
+      id="world"
+      aria-label="Jellyracer. Select a car with 1, 2 or 3. Enter opens the circuit picker. Space starts a quick race. W starts free roam."
+    ></canvas>
+    <div id="ui"></div>
+    <div id="boot" role="status">
+      <img src="/src/ui/brand.svg" alt="Jellyracer" /><i></i><span>Warming up the grid…</span>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

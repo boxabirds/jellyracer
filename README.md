@@ -1,0 +1,75 @@
+# Jellyracer
+
+**[Play Jellyracer](https://jellyracer.away.software/)** · [Driver’s guide](docs/drivers-guide.md) · [Run locally](#run-locally) · [How it works](docs/engineering.md) · [Credits](#credits)
+
+Race a translucent jelly car through neon streets, up a skyscraper and out into the hills. Clip a lamp post and it springs back. Hit a puddle and the tyres lose grip. Miss the landing on Spire Dive and your car bounces back to the roof for another try.
+
+![The Sakura GT in the Jellyracer garage, with the city reflected in the wet road](docs/garage.jpg)
+
+Choose one of four cars and race Mochi, the AI driver. For a race with **2–4 players**, select **Play against a friend** and share the link or six-digit room code. **Recent games** takes you back to the same room for a rematch. In free roam, pin a destination on the city map and see who gets there first.
+
+## Credits
+
+- **[Julian Harris](https://github.com/boxabirds)** created Jellyracer and composed the original music, including the seven [Jelly FM tracks](music/in-game) and the garage, starting grid and finish cues.
+- **[Scott Sun’s Jelly Baby](https://github.com/scottstts/Jelly-Baby)** inspired the translucent jelly look and the way the cars and characters squash, wobble and bounce.
+- The cars, residents and scenery were modelled with **[Sculta](https://github.com/wrong-nebula/sculta)**. The [modelling scripts](models) and [generated models](public/models) are included.
+- **[Three.js](https://github.com/mrdoob/three.js)** provides the WebGPU renderer. Jellyracer’s [WGSL shaders](src/render) handle the jelly surfaces, reflections and lighting. The rain and puddle simulation adapts Julian’s [Block Cities weather editor](https://github.com/boxabirds/blockcities/blob/main/weather.html).
+- The garage uses the GitHub mark from **[Octicons](https://github.com/primer/octicons)**.
+
+## Pick a circuit
+
+Click a circuit to open it in the garage. Press **Space** to race or **F** to explore. Use a browser with WebGPU and hardware acceleration enabled.
+
+| Circuit | Distance | What to look for |
+| --- | ---: | --- |
+| [Neon Loop](https://jellyracer.away.software/?map=neon) | 1.82 km | A short city sprint with a sharp first right |
+| [Harbour Run](https://jellyracer.away.software/?map=harbour) | 3.02 km | Long straights by the waterfront |
+| [Sugar Rush](https://jellyracer.away.software/?map=sugar) | 2.01 km | Thirteen gates through the city grid |
+| [Skyline Rush](https://jellyracer.away.software/?map=skyline) | 4.85 km | Vertical loops, barrel rolls and a tunnel through a hotel |
+| [Mall Chase](https://jellyracer.away.software/?map=mall) | 2.28 km | Stacks of shoppers that scatter across the aisles |
+| [Spire Dive](https://jellyracer.away.software/?map=spire) | 4.74 km | A spiral climb and a rooftop jump into a tunnel |
+| [Sundew Valley](https://jellyracer.away.software/?map=country) | 4.13 km | Two bridges, orchards and eight banked bends |
+
+[![A rooftop jump towards the tunnel entrance on Spire Dive](public/circuits/tower.jpg)](https://jellyracer.away.software/?map=spire)
+
+## Controls
+
+| Action | Keyboard |
+| --- | --- |
+| Choose a car in the garage | **1** to **4** |
+| Steer, accelerate and brake | **WASD** or arrow keys |
+| Nitro | **Space** while driving, or hold through the countdown |
+| Drift | **Q** while steering |
+| Switch between chase and cockpit | **Tab** |
+| Toggle windscreen wipers | **E** |
+| Open map or return to the track | **G** for the map, **R** to recover in solo play |
+| Change weather or lighting | **T** or **L** |
+| Skip a song or mute | **N** or **M** |
+
+Phones support touch and tilt steering. See the [full controls](docs/drivers-guide.md#controls) for gamepads, camera views and photo mode.
+
+## Run locally
+
+Use Node.js 24 and npm. The repository includes the 33 generated Sculta models and the music, so you can start with a clean checkout.
+
+```sh
+git clone https://github.com/boxabirds/jellyracer.git
+cd jellyracer
+npm ci
+npm run dev -- --host 127.0.0.1
+```
+
+Open the address Vite prints. The first click, tap or keypress enables audio. The local game and the hosted game keep separate saves.
+
+For multiplayer, run the following commands from the project directory. Open [localhost on port 8787](http://127.0.0.1:8787/) in two browser windows. Cloudflare’s local Worker runs the room logic with Durable Objects and WebSockets.
+
+```sh
+npm run build
+npm run stack
+```
+
+Run `npm test` for the simulation and room tests. The [engineering guide](docs/engineering.md) covers model generation, browser testing, [deployment](docs/engineering.md#deployment) and offline packages. The [showreel guide](docs/showreel.md) covers recording and editing the game footage.
+
+## License
+
+Copyright © 2026 Julian Harris. Jellyracer uses the [MIT license](LICENSE). The game includes notices for [Three.js](public/three-LICENSE.txt) and [Octicons](public/octicons-LICENSE.txt).

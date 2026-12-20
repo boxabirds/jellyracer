@@ -1,0 +1,466 @@
+{
+  "platform": "MacBook Air Apple M2, headless Chrome, WebGPU, Auto, 1280 x 832 CSS at DPR 2",
+  "version": "1.6.0",
+  "races": [
+    {
+      "car": "Sakura GT",
+      "circuit": "Neon Loop",
+      "lighting": "Sunset",
+      "gates": 9,
+      "renderPixelsAtFinish": [
+        1881,
+        1222
+      ],
+      "time": "1:19.292",
+      "gateSecondsRounded": [
+        10.65,
+        20.65,
+        33.42,
+        39.63,
+        45.85,
+        58.64,
+        68.46,
+        78.24,
+        79.29
+      ],
+      "rivalGatesAtFinish": 7,
+      "residentBumps": 4,
+      "impactCount": 0,
+      "won": true,
+      "frames": 4756,
+      "fps": 59.98,
+      "intervalMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8
+      },
+      "warningsOrErrors": [],
+      "version": "1.6.0"
+    },
+    {
+      "car": "Ramune RS",
+      "circuit": "Harbour Run",
+      "lighting": "Moonlight",
+      "gates": 9,
+      "renderPixelsAtFinish": [
+        1881,
+        1222
+      ],
+      "time": "1:47.108",
+      "gateSecondsRounded": [
+        13.41,
+        26,
+        47.26,
+        68.52,
+        81.04,
+        86.99,
+        92.93,
+        102.51,
+        107.11
+      ],
+      "rivalGatesAtFinish": 7,
+      "residentBumps": 6,
+      "impactCount": 0,
+      "won": true,
+      "frames": 6425,
+      "fps": 59.98,
+      "intervalMs": {
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8
+      },
+      "warningsOrErrors": [],
+      "version": "1.6.0"
+    },
+    {
+      "car": "Yuzu R",
+      "circuit": "Sugar Rush",
+      "lighting": "Cycle",
+      "gates": 13,
+      "renderPixelsAtFinish": [
+        1881,
+        1222
+      ],
+      "time": "1:39.733",
+      "gateSecondsRounded": [
+        7.03,
+        13.61,
+        20.16,
+        30.16,
+        36.57,
+        46.68,
+        56.81,
+        63.2,
+        73.18,
+        86.03,
+        92.35,
+        98.66,
+        99.73
+      ],
+      "rivalGatesAtFinish": 11,
+      "residentBumps": 7,
+      "impactCount": 0,
+      "won": true,
+      "frames": 5983,
+      "fps": 59.99,
+      "intervalMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8
+      },
+      "warningsOrErrors": [],
+      "version": "1.6.0"
+    },
+    {
+      "car": "Sakura GT",
+      "circuit": "Skyline Rush",
+      "lighting": "Sunrise",
+      "gates": 14,
+      "renderPixelsAtFinish": [
+        1881,
+        1222
+      ],
+      "time": "1:47.208",
+      "gateSecondsRounded": [
+        7.28,
+        22.91,
+        25.35,
+        31.66,
+        36.51,
+        41.64,
+        52.35,
+        60.78,
+        65.62,
+        73.28,
+        83.15,
+        96.39,
+        106.16,
+        107.21
+      ],
+      "rivalGatesAtFinish": 12,
+      "residentBumps": 2,
+      "impactCount": 1,
+      "won": true,
+      "frames": 6386,
+      "fps": 59.56,
+      "intervalMs": {
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8
+      },
+      "warningsOrErrors": [],
+      "version": "1.6.0"
+    }
+  ],
+  "nightRain": {
+    "version": "1.6.0",
+    "street": {
+      "vsync": true,
+      "backend": true,
+      "adapter": "apple",
+      "resolutions": [
+        "1881 × 1222"
+      ],
+      "car": "Ramune RS",
+      "rain": 0.9439999999999952,
+      "night": 0.9999999999999959,
+      "mode": "race",
+      "sound": true,
+      "gates": 2,
+      "frames": 1501,
+      "wallSeconds": 25.020400000095368,
+      "simulationSeconds": 25.016666666665806,
+      "framesPerSecond": 59.991047305170135,
+      "medianMs": 16.7,
+      "p95Ms": 18.4,
+      "p99Ms": 18.8,
+      "queueCompletionMs": [
+        13,
+        17.6,
+        19.7
+      ]
+    },
+    "skyline": {
+      "vsync": true,
+      "backend": true,
+      "adapter": "apple",
+      "resolutions": [
+        "1881 × 1222"
+      ],
+      "car": "Ramune RS",
+      "rain": 0.9439999999999952,
+      "night": 0.9999999999999959,
+      "mode": "race",
+      "sound": true,
+      "gates": 4,
+      "frames": 1501,
+      "wallSeconds": 25.013299999952316,
+      "simulationSeconds": 25.01666666666525,
+      "framesPerSecond": 60.008075703840014,
+      "medianMs": 16.7,
+      "p95Ms": 17.8,
+      "p99Ms": 18.6,
+      "queueCompletionMs": [
+        13.2,
+        17.9,
+        19.6
+      ]
+    },
+    "cockpit": {
+      "vsync": true,
+      "backend": true,
+      "adapter": "apple",
+      "resolutions": [
+        "1881 × 1222"
+      ],
+      "car": "Ramune RS",
+      "rain": 0.9439999999999952,
+      "night": 0.9999999999999959,
+      "mode": "race",
+      "sound": true,
+      "gates": 4,
+      "frames": 1501,
+      "wallSeconds": 25.01589999985695,
+      "simulationSeconds": 25.01666666666525,
+      "framesPerSecond": 60.001838830846914,
+      "medianMs": 16.7,
+      "p95Ms": 18.5,
+      "p99Ms": 19.1,
+      "queueCompletionMs": [
+        11.8,
+        16.9,
+        19.3
+      ]
+    },
+    "skylineUncapped": {
+      "vsync": false,
+      "backend": true,
+      "adapter": "apple",
+      "resolutions": [
+        "1881 × 1222"
+      ],
+      "car": "Ramune RS",
+      "rain": 0.9439999999999952,
+      "night": 0.9999999999999959,
+      "mode": "race",
+      "sound": true,
+      "gates": 4,
+      "frames": 4166,
+      "wallSeconds": 25.20890000009537,
+      "simulationSeconds": 24.991666666665253,
+      "framesPerSecond": 165.25909500153674,
+      "medianMs": 5,
+      "p95Ms": 22,
+      "p99Ms": 26.3
+    }
+  },
+  "sharedLoad": {
+    "version": "1.4.1",
+    "street": {
+      "vsync": true,
+      "backend": true,
+      "adapter": "apple",
+      "resolutions": [
+        "1881 × 1222",
+        "1724 × 1121",
+        "1568 × 1019",
+        "1412 × 918"
+      ],
+      "car": "Ramune RS",
+      "rain": 0.9439999999999952,
+      "night": 0.9999999999999959,
+      "mode": "race",
+      "sound": true,
+      "gates": 2,
+      "frames": 1411,
+      "wallSeconds": 25.0775,
+      "simulationSeconds": 25.016666666665806,
+      "framesPerSecond": 56.26557671219221,
+      "medianMs": 16.9,
+      "p95Ms": 24.4,
+      "p99Ms": 27.6,
+      "queueCompletionMs": [
+        15.7,
+        88.9,
+        100.8
+      ]
+    },
+    "skyline": {
+      "vsync": true,
+      "backend": true,
+      "adapter": "apple",
+      "resolutions": [
+        "1241 × 806",
+        "1311 × 852",
+        "1380 × 897"
+      ],
+      "car": "Ramune RS",
+      "rain": 0.9439999999999952,
+      "night": 0.9999999999999959,
+      "mode": "race",
+      "sound": true,
+      "gates": 4,
+      "frames": 1418,
+      "wallSeconds": 25.0275,
+      "simulationSeconds": 25.033333333331917,
+      "framesPerSecond": 56.65767655578863,
+      "medianMs": 16.8,
+      "p95Ms": 25.6,
+      "p99Ms": 30.3,
+      "queueCompletionMs": [
+        69.7,
+        112.4,
+        125
+      ]
+    }
+  },
+  "traffic": [
+    {
+      "difficulty": "Cruise",
+      "playerDriverPace": 0.965,
+      "finishes": 27,
+      "gates": 279,
+      "playerWins": 27,
+      "mochiWins": 0,
+      "residentBumps": 134,
+      "impactEvents": 0
+    },
+    {
+      "difficulty": "Sport",
+      "playerDriverPace": 0.88,
+      "finishes": 27,
+      "gates": 279,
+      "playerWins": 18,
+      "mochiWins": 9,
+      "residentBumps": 118,
+      "impactEvents": 0
+    },
+    {
+      "difficulty": "Sport",
+      "playerDriverPace": 0.965,
+      "finishes": 27,
+      "gates": 279,
+      "playerWins": 27,
+      "mochiWins": 0,
+      "residentBumps": 127,
+      "impactEvents": 0
+    },
+    {
+      "difficulty": "Pro",
+      "playerDriverPace": 0.965,
+      "finishes": 27,
+      "gates": 279,
+      "playerWins": 6,
+      "mochiWins": 21,
+      "residentBumps": 136,
+      "impactEvents": 0
+    }
+  ],
+  "skylineTraffic": [
+    {
+      "car": "Sakura GT",
+      "difficulty": "Sport",
+      "playerDriverPace": 0.965,
+      "offsets": [
+        0.3,
+        1,
+        6,
+        12
+      ],
+      "finishSeconds": [
+        107.21,
+        107.21,
+        107.2,
+        107.38
+      ],
+      "finishes": 4,
+      "gates": 56,
+      "residentBumps": 9,
+      "impactEvents": 4
+    },
+    {
+      "car": "Ramune RS",
+      "difficulty": "Sport",
+      "playerDriverPace": 0.965,
+      "offsets": [
+        0.3,
+        1,
+        6,
+        12
+      ],
+      "finishSeconds": [
+        107.73,
+        107.64,
+        107.64,
+        107.79
+      ],
+      "finishes": 4,
+      "gates": 56,
+      "residentBumps": 10,
+      "impactEvents": 4
+    },
+    {
+      "car": "Yuzu R",
+      "difficulty": "Sport",
+      "playerDriverPace": 0.965,
+      "offsets": [
+        0.3,
+        1,
+        6,
+        12
+      ],
+      "finishSeconds": [
+        106.01,
+        106.01,
+        106.01,
+        106.08
+      ],
+      "finishes": 4,
+      "gates": 56,
+      "residentBumps": 6,
+      "impactEvents": 8
+    }
+  ],
+  "companion": [
+    {
+      "pinDelaySeconds": 0,
+      "trips": 24,
+      "parkingRangeMetres": [
+        6.57,
+        7.53
+      ],
+      "maxPlayerDisplacementMetres": 0,
+      "nonPedestrianImpacts": 0
+    },
+    {
+      "pinDelaySeconds": 6,
+      "trips": 24,
+      "parkingRangeMetres": [
+        6.57,
+        7.54
+      ],
+      "maxPlayerDisplacementMetres": 0,
+      "nonPedestrianImpacts": 0
+    },
+    {
+      "pinDelaySeconds": 12,
+      "trips": 24,
+      "parkingRangeMetres": [
+        6.58,
+        7.55
+      ],
+      "maxPlayerDisplacementMetres": 0,
+      "nonPedestrianImpacts": 0
+    },
+    {
+      "pinDelaySeconds": 25,
+      "trips": 24,
+      "parkingRangeMetres": [
+        6.58,
+        7.55
+      ],
+      "maxPlayerDisplacementMetres": 0,
+      "nonPedestrianImpacts": 0
+    }
+  ]
+}

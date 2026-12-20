@@ -1,0 +1,55 @@
+{
+  "name": "jellyracer",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/boxabirds/jellyracer.git"
+  },
+  "homepage": "https://jellyracer.away.software/",
+  "license": "MIT",
+  "version": "1.10.3",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "models": "node scripts/models.mjs",
+    "covers": "npm run build && node scripts/covers.mjs",
+    "check": "tsc --noEmit",
+    "build": "npm run check && vite build",
+    "preview": "vite preview",
+    "stack": "wrangler dev --local --config worker/wrangler.toml --port 8787",
+    "deploy": "node scripts/deploy",
+    "verify:deploy": "node scripts/verify-deploy.mjs",
+    "pack:game": "npm run build && node scripts/pack.mjs",
+    "pack:source": "node scripts/source.mjs",
+    "test:package": "npm run pack:game && node scripts/portable.mjs",
+    "test": "node --test tests/*.test.ts tests/*.test.mjs",
+    "drive": "node scripts/drive.mjs",
+    "test:browser": "npm run build && node scripts/verify.mjs browser",
+    "test:traffic": "npm run build && node scripts/verify.mjs traffic",
+    "test:races": "npm run build && node scripts/verify.mjs races",
+    "test:performance": "npm run build && node scripts/verify.mjs performance",
+    "test:all": "npm test && npm run build && node scripts/verify.mjs all",
+    "soundcheck": "node scripts/soundcheck.mjs",
+    "handling": "node scripts/handling.mjs",
+    "reel": "npm run build && node scripts/reel/make.mjs",
+    "reel:short": "node scripts/reel/short.mjs",
+    "test:reel": "node scripts/reel/verify.mjs",
+    "pack:reel": "npm run test:reel && npm run reel:short && node scripts/reel/share.mjs && node scripts/reel/review.mjs",
+    "format": "prettier --write src scripts models tests worker/src index.html vite.config.ts",
+    "format:check": "prettier --check src scripts models tests worker/src index.html vite.config.ts",
+    "test:online": "node scripts/invites.mjs && node scripts/friends.mjs && node scripts/friends-touch.mjs && node scripts/party.mjs"
+  },
+  "dependencies": {
+    "three": "0.185.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/three": "^0.185.4",
+    "playwright-core": "^1.61.0",
+    "prettier": "3.10.3",
+    "sculta-3d": "0.4.7",
+    "typescript": "~6.0.2",
+    "vite": "^8.2.2",
+    "wrangler": "4.160.1"
+  }
+}

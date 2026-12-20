@@ -1,0 +1,79 @@
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+const stage = mkdtempSync(join(tmpdir(), 'jellyracer-export-'))
+const title = join(stage, 'Jellyracer')
+const file = resolve('captures/Jellyracer.zip')
+try {
+  mkdirSync('captures', { recursive: true })
+  cpSync('dist', join(title, 'web'), { recursive: true })
+  copyFileSync('scripts/play-local.mjs', join(title, 'play.mjs'))
+  writeFileSync(
+    join(title, 'Play Jellyracer.txt'),
+    `JELLYRACER
+
+Extract the entire folder. In this folder, run
+
+    node play.mjs
+
+Open the printed address in a WebGPU browser with hardware acceleration.
+Use Node.js 24. No installation of game packages or internet connection
+is needed. Leave the terminal open while playing. Use Ctrl+C to stop.
+Records and preferences are local to the browser and port.
+
+1 to 4      Sakura GT, Ramune RS, Yuzu R or Boba Jet
+Enter / Q   Open the circuit picker, then arrow keys to browse
+Enter       Start the selected race or accept the focused action
+Space       Quick race in the garage
+J           Play against a friend online (requires internet)
+F           Explore
+G           City map and jelly stars
+W A S D     Drive, steer, brake and reverse
+Space       Nitro while driving
+Q           Handbrake drift while driving
+R           Back to track in solo play
+Tab         Driver view or return to your last chase view
+C / V       Chase, wide or cockpit view / hold to look back
+E           Switch wipers on or off (manual on Pro)
+T / L       Change weather or lighting
+E           Hold in the garage to rev
+N           Next Jelly FM track when driving
+M           Mute music and game sounds
+H           Photo mode
+Esc         Pause and settings
+?           Show all controls
+
+Jelly FM starts on the first click or tap. Original music by Julian Harris.
+Use Settings to switch music off or adjust its volume.
+Driving hides the pointer. Move your mouse to show it again.
+
+Tap Space or the lightning bolt to use one full tank on a straight.
+Hold through the countdown for a boosted start. Release early to cancel.
+Cars 1–3 get 2× speed for 5 seconds and recharge in 20 seconds.
+Press 4 for Boba Jet. It has the lowest base speed and the strongest
+nitro, with 3× speed for 7.5 seconds and a 15-second recharge.
+
+For a first run try the Ramune RS. Pin Central Line in free roam
+and drive straight ahead. Mochi will meet you beside the star.
+For a slide, tap Q as you steer and roll back onto the throttle.
+Choose Skyline Rush to race through the towers. Stay on the throttle
+up the jump and vertical loops. Follow the cyan arrows if you miss a turn.
+In Mall Chase, watch out for stacks of shoppers. In Spire Dive, aim
+for the shaft and follow the tunnel uphill to Peach Heights. In
+Sundew Valley, ease off as you cross the bridge into Blossom Bend.
+
+Race online opens the live Cloudflare game in a separate browser tab.
+There, pick your name and car and share the link or six-digit code with
+up to three friends. They can enter the code under Play against a friend.
+Choose Recent games to return to a previous room. Manual reset is
+disabled in multiplayer.
+`,
+  )
+  execFileSync('zip', ['-q', '-r', '-9', 'Jellyracer.zip', 'Jellyracer'], { cwd: stage })
+  copyFileSync(join(stage, 'Jellyracer.zip'), file)
+  console.log('Wrote', file)
+} finally {
+  rmSync(stage, { recursive: true, force: true })
+}

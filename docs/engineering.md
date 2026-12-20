@@ -1,0 +1,289 @@
+# Inside Jellyracer
+
+The game uses TypeScript, Three.js r185, native WGSL and the Web Audio API. Vite builds the application and the separate AudioWorklet. The game ships its geometry, shaders, original recordings, effects and circuit data from one origin. The screenshots, WAVs and videos in this folder are captures for the reader.
+
+Jellyracer uses the Three.js `WebGPURenderer` with its own scene and shaders. The game needs a WebGPU adapter and a secure context. Local development works on localhost.
+
+## Model sources
+
+The modelling language is [Sculta](https://github.com/wrong-nebula/sculta). The project pins the Rust WebAssembly kernel through `sculta-3d`. The scripts in `models/` construct Sculta programs with reusable functions in `kit.mjs`. The vehicle bodies use lofts, rounded solids and wheel openings. The model generator and renderer read the same axle, track, tail and exhaust positions from `src/game/cars.ts`. The 33 models include four chassis, a common wheel, cockpit parts, six original residents, trees, street furniture, transit and festival scenery.
+
+- `npm run models` runs the kernel in strict mode and rejects failed evaluations and approximate boolean operations. It writes `public/models/*.glb`, with editable generated programs and four-view previews in `captures/sculta/`.
+- `npm run models -- sakura ramune yuzu boba wheel` rebuilds just that selection.
+- `npm run models -- fir orchard cottage windmill sails lamb blossoms bunny` rebuilds the eight Sculta models for Sundew Valley.
+- Streets, architecture, shop signs, the sky and the race fixtures are made at runtime. Blocks batch their geometry by material. A local canvas atlas draws shop fronts, interior layers, illustrated posters and signage. The menu links to [Scott Sun’s Jelly Baby](https://github.com/scottstts/Jelly-Baby).
+
+## The simulation
+
+`src/game/game.ts` advances gameplay at 120 Hz. Rendering has its own clock. Solo pause and photo mode freeze the simulation. Solo play caps a long frame at 66 ms. Online play can catch up by 250 ms per frame because the server clock keeps running. Each physics step uses its own point in room time, including during the countdown. A visibility change resets the frame timestamp so resuming a background tab cannot apply a long stretch of stale input.
+
+- **Driving.** A two-axle tyre model resolves slip angles and combined longitudinal and lateral demand. The four damped springs sample road height separately. Their loads affect tyre grip. Each wheel samples the same depressions and standing water as the asphalt shader. Tyre grip drops with local water depth and speed. The resistance to expelling water acts at each contact patch. A puddle under just one side creates a small yaw moment. Brake balance follows load transfer, with a limited stabilising moment under trail braking. Pulling the handbrake reduces rear grip and releases the assist.
+- **City corners.** Both axles get additional lateral grip with steering input and speed. The extra force tapers off in water and releases for a handbrake slide. Straight-line acceleration and stopping distance depend on the selected car and surface conditions. Use Q to break the rear loose.
+- **Nitro.** A single press spends one tank. The standard cars get 2× speed for 5 seconds and recharge in 20 seconds. Boba Jet gets 3× speed for 7.5 seconds and recharges in 15 seconds. Each burst includes a 300 ms rise and a 420 ms release. Only the forward component of velocity scales with the drive ratio. Wheels, travel, collision checks and checkpoint timing use actual ground speed. The engine runs at the corresponding input speed. Both timers use simulation time and stop when paused. Recovering interrupts an active burst and starts a full recharge. Road speed opens the camera lens, and the exhaust jets, valve noise and HUD follow the same boost level.
+- **Engine.** The powertrain integrates flywheel speed, turbo response, clutch slip, gear ratios, ignition cuts and engine braking. On downshifts the throttle opens with the clutch disengaged to match the input shaft speed. The four cars differ in mass, axle placement, steering, torque split, tyre grip, spring rates, power and rev range.
+- **Wheelspin.** A backward Euler step models the longitudinal slip speed of each axle. A bounded iteration solves for wheel speed and clutch torque together. Each tyre pair has an equivalent rotational mass and limits for braking and traction control. The resulting slip drives the tachometer through the gearbox, wheel rotation, tyre noise, spray and rubber marks.
+- **Contact.** A spatial index narrows the city to nearby obstacles. Rounded footprints and three overlapping circles on each car supply contact points. A spring and damper act on the compressed region over time. The force falls to zero as the cars separate. Car-to-car impulses include rotational leverage and conserve total linear momentum. A coupled 3 × 5 lattice transports the local displacement across each shell. The wheel hubs follow the arch displacement.
+- **Residents.** The 780 residents follow pavement and crossing routes. Nearby walkers steer around one another, parked cars and scenery. Bumps drive an impulse, squash, spin, damped bounces and a return to walking. The city uses six character meshes with varied colours, scale and gestures.
+- **Mochi.** A look-ahead driver follows rounded street corners, estimates braking distance and chooses a passing side in circuit coordinates. The rival uses the same throttle, steering, brake and contact models as the player. A stranded rival can recover to previously verified progress.
+- **Shared destinations.** In free roam, selecting a star dispatches Mochi from their current position. The driver chooses wide approaches, checks turning clearance on departure and replans after braking for a U-turn. If the destination appears inside the stopping distance, the driver can reverse through a clear gap. Mochi leaves room for you to collect the star, then merges back onto the circuit. The rival cannot take a star from the player.
+- **Race and tour.** Gates only count in order in the intended direction. A recovery cannot award a missed gate. The free-roam guide computes shortest paths over junctions and plaza entrances, checks line segments against the actual street geometry and updates the connection as you drive. In a race, `src/game/rejoin.ts` uses the same graph to approach the next gate from the correct side. If the next gate is over the harbour, it routes to the ramp entrance. One path drives the HUD instructions, road arrows and both maps.
+- **Circuit picker.** Play opens a swipeable carousel with a route drawn from the same centreline and gates that the scorer uses. The game stores best splits and the highest trophy separately. The next-circuit button looks for the next unclaimed trophy and wraps around the list. Run `npm run covers` to render the four posters from fixed game cameras. Rebuild to include the updated JPEGs in the production bundle.
+
+## Skyline Rush
+
+`src/game/skyway.ts` samples a continuous 4,852 metre centreline and stores tangent, right and up vectors along it. The baked frames keep the tyres, deck, road signs, chase camera and second player's car aligned even at vertical pitch. The route crosses from Sakura Central into the other city over a gap. Two vertical loops have radii of 31 and 36 metres. Two corkscrews wrap around the direction of travel. An elevated tube passes through the Orbit Hotel, and the lower tube goes 25 metres below sea level.
+
+`src/game/ride.ts` runs the tyre, engine and suspension step on the local road plane. The chassis gains or loses speed on grades. Curvature, gravity, tyre grip and bank angle determine lateral acceleration and whether the road can keep supporting the car. Open edges rise on a rounded chamfer. On Sport and Pro, a sufficiently fast sideways slide can leave the track. A Pro edge departure ends a race. Insufficient speed in a loop instead releases the car into a gravity-driven fall. The jelly cushion deforms around the impact and the car tumbles, rebounds and rights itself.
+
+On the last descent, Mochi plans to reach street speed 24 metres before the elevated road ends. The driver works backwards from that point using 6.7 m/s² of deceleration. This leaves steering grip for the uneven standing water on the first street. Player inputs stay in control throughout the descent.
+
+## Mall Chase and Spire Dive
+
+Mall Chase replaces the retail strip on its own circuit. The dynamically added shop fronts and the vehicle and walking collision field use the same aisle coordinates. All 35 moving towers are built from the existing Sculta residents. A strike conserves a separate position, spin and bounce for every tier. The roof attenuates road water, wipers, weather and sound independently of the planar reflection pass. The dry tile shader still reflects vehicles and signs.
+
+Each elevated course owns its path, stations, checkpoints and covers. The server uses the room's course to compare the reported station with the gate elevation. This matters where the two spirals share the same horizontal position. During Spire Dive the car follows gravity, aerodynamic drag, braking and lateral controls. A nominal parabola supplies progress along the map. The actual world-space intercept decides whether the car enters the elliptical opening. All players retain the same 24-value track packet.
+
+Random lighting chooses one of the four fixed sun positions at race start. The server timestamp determines the shared choice for a room. The manual cycle is independent. Radiance at the projected disc controls how much flare survives behind the skyline.
+
+The Spire return tunnel passes under the street at the waterfront. The asphalt mesh in `src/render/underpass.ts` follows the final climb through a 62 metre opening. Its cross sections use the same arc length lookup as the tyre model. There is still a flat roadway over the covered portion. The retaining walls extend into the round bore, and the camera adjusts to the roof height before blending into street view over the last 30 metres. `tests/underpass.test.ts` casts rays at the road surface and checks the full camera transition for both aspect ratios and all three views.
+
+## Sundew Valley
+
+The 4,129 metre route starts on the city grid and finishes with the same two turns as Spire Dive. Two bridges connect the riverfront to eight banked rural bends. The centreline follows the hills before the game measures distance, so steering, suspension, progress, camera, online gate checks and the minimap agree on the slope. At the highest point the road is 68 metres above the city.
+
+The terrain sampler cuts a banked bed 23 cm below the road and blends into the fields. Tests check the actual triangle interpolation at the road edges and across both lanes. The traction model adds rolling resistance on the verge. The outside rails deflect a car back onto the road. The stunt circuit still allows falls from its exposed edges.
+
+Trees, sheep, cottages and flowering hedges share buffers by model and colour. Each batch fits 192 transforms into a 12 KiB uniform buffer. The sun sees all of them, including those outside the driving view. The road and river use the camera frustum and its reflection across the water. The rear-view mirror and local cube probe share a separate set of nearby objects in all directions. The terrain and road share the same shadow map. Wind, grazing, turning sails and drifting festival balloons animate independently of the physics step.
+
+The cockpit and shadow pass use different layer numbers. Keep all layer declarations in `src/render/gpu.ts`. The tests in `tests/visibility.test.ts` cover these layers, the reflected view of a tree above the frame, off-camera shadows and the last partial instance batch.
+
+## WebGPU rendering
+
+`src/render/stage.ts` checks adapter availability before initialising `WebGPURenderer`, disables its fallback and verifies the active backend. The map and interface use DOM, SVG and Canvas 2D. All 3D rendering requires WebGPU.
+
+1. An orthographic depth pass captures the static city from the light. The cache refreshes as the sun moves. A local cube probe captures the skyline and shop lighting. After camera cuts all six faces refresh together. During normal driving the renderer amortises updates over successive frames.
+2. The deformed car back faces supply exit normals and depth. The main shell estimates the transmission path using that data, Snell refraction, thickness-dependent Beer–Lambert absorption, Fresnel reflection and internal air bubbles. The material also carries rain beads and running streaks.
+3. A camera mirrored about the road plane renders a second view of the city, vehicles and walkers. The road and bay shaders project the reflection and perturb it with aggregate roughness, water depth, moving waves and rain rings.
+4. The sky integrates a wind-advected 3D cloud density field. The HDR scene includes shadowed atmospheric scattering, local light pools, night headlamp beams, rain and tyre spray. Bloom, tone mapping and a short depth-reprojected shutter finish the frame.
+5. Auto quality adjusts internal resolution before the frame is drawn so that changing the canvas size preserves the completed image. The road reflection, exit surface and bloom use smaller buffers. Full-scene multisampling, partial probe updates, instancing and visibility ranges keep the work bounded.
+
+These are real-time approximations. Objects outside a screen-space refraction buffer use probe or thickness estimates. The mirror is planar. Elevated and curved tracks sample the probe. Moving lights and contact shadows are approximated. The driving and jelly models are designed for responsive play. The specifications are fictional, and springs approximate how jelly deforms.
+
+The rain implementation adapts the Blockcities weather editor from `weather.html`, `src/render/rain.ts` and `src/render/puddle-field.ts`. The game samples an asphalt height field and a grid of deeper pools in `src/game/puddles.ts` and `src/render/surface-water.wgsl`. Low spots fill first. Their boundaries follow the asphalt grain, and rough, raised areas scatter the reflected light. On the raised track water runs off steep sections, and tunnels shelter the deck. Each moving tyre emits a sheet with its own launch velocity. The vertices travel under gravity and drag, with foam, mist, discrete droplets and fading ripples on the road.
+
+The windscreen port in `src/render/glass.wgsl` uses clinging drops, moving columns and wet trails. Each blade's pivot, throw and crank phase determine the last time it passed over a point. Water builds up again after the sweep. The same crank drives the animated arms and the wiper sound.
+
+## Sound
+
+`src/audio/motor.js` runs sample by sample on the audio thread. Crank angle drives four-stroke valve events. A slider-crank volume model, adiabatic expansion and compressible flow through an effective valve opening drive pressure pulses through unequal exhaust primaries. Delayed pipe reflections and damped resonances colour the intake and tailpipes. Turbo bypass, residual charge on lift-off, gear noise, tyre wash and rain have separate paths.
+
+Boba Jet has a separate turbo inline-four with a 6,950 rpm redline. The centre pipe runs straight from the collector, so its pressure waves arrive earlier than the two side branches. A separate instance handles a nearby Jet.
+
+The opposing engine uses an interpolated propagation delay, accounting for the source position when the sound left the exhaust, stereo ear spacing and partial wall occlusion. Early reflections use the distances to the two sides of the street. Trains excite deck and rail resonances at the bogie spacing of the rendered models. This is a reduced-order acoustic model, tuned using signal and integration tests. No engine recordings are played.
+
+Cabin mode changes the engine filter and adds direct drops, rubber and linkage noise. The cover function for the Orbit Hotel and the Midnight tube also fades the rain and blends the engine into a separate tunnel reverberator.
+
+Jelly FM uses two local media elements, crossfades, per-song loudness trims and a separate music fader. A shuffle bag draws every driving track before a repeat. Julian Harris wrote the seven driving tracks and the menu, starting line and finish cues. The garage cue preloads before the WebGPU scene is built. The first user gesture unlocks the audio context, subject to the saved music and mute settings. The Worker and portable server support byte ranges for seeking. The game waits for a user gesture on browsers that block playback.
+
+## Online races for two to four players
+
+Each six-digit code identifies a Cloudflare Durable Object bound as `ROOMS`. The UI groups the digits in threes. Both `/012345` and `/012-345` load the same game and resolve to the same object. Old `?room=` links still work. The host requests a fresh code and retries on a collision. Guests entering an unknown numeric code return to the entry form. Codes are shareable identifiers. Anyone with the code can join an open lobby.
+
+The object stores only the circuit, pace, weather and lighting for a future visit. Active driver names, selections, grid slots, readiness and results live with the WebSocket attachments across hibernation. The browser stores its six most recent rooms, including the local name, car and other driver names, under `jellyracer.rooms.v1`. Removing a recent entry affects only that browser.
+
+The host sets the minimum grid size from two to four. The server checks driver names and schedules the start 3.5 seconds ahead when every connected driver is ready and the minimum is met. A race in progress is closed to new entries. The host role passes to another driver on disconnect. Rematch reuses the connection, code and selections and resets each car’s progress and nitro.
+
+Each browser simulates its own car, estimates the server clock with round trips and publishes motion at about 20 Hz, plus immediate gate crossings. Each peer predicts up to three opponents independently. On a loop it uses track distance and local angles. During a fall it follows world coordinates. Every car has its own shell, suspension, nitro, spray, lights and map marker. A driver sends a normalised boost level. Peers apply the selected car’s multiplier and the Worker checks the speed against the same car’s boosted limit on the elevated circuit. The nearest rival supplies the spatial engine channel.
+
+The Worker validates ordered crossings and compares progress at a common time. At 200 km/h a car covers 2.8 metres in the 50 ms between updates. Using a common time stops that delay from favouring a more recent packet. Positions hold for differences below 30 cm. The first valid final crossing received by the room wins. A Pro edge departure removes that driver from the running order and allows them to watch the remaining drivers. These are friendly races with client-side physics.
+
+## Deployment
+
+Cloudflare serves [Jellyracer](https://jellyracer.away.software/) from the `jellyracer` Worker and its static assets. Its alternate address is [jellyracer.julian-harris.workers.dev](https://jellyracer.julian-harris.workers.dev/). The deployment uses the same Vite and Wrangler workflow as Jellyland. Cloudflare manages the DNS record and TLS certificate through the Worker's custom domain. Records, preferences and collected stars stay in the browser.
+
+Run `npm ci` with Node.js 24. To test the Worker locally, run `npm run build` and then `npm run stack`. Open [the local Worker](http://127.0.0.1:8787/).
+
+| Command | Purpose |
+| --- | --- |
+| `npm run deploy -- --dry-run` | Run the tests, build the game and check Wrangler's bundle without uploading |
+| `npm run deploy` | Publish using the Cloudflare account that manages `away.software`, then verify the public site |
+| `npm run verify:deploy` | Recheck the HTTP redirect, production version, build fingerprint, both invite formats and every file in `dist/` over HTTPS on both public hosts |
+
+Use `npx wrangler login` if the machine needs Cloudflare access. The deploy script generates `worker/wrangler.production.toml` and records successful uploads in `deploys.csv`. The [health endpoint](https://jellyracer.away.software/api/health) returns the release timestamp, version and a fingerprint derived from the Worker source, base configuration and built files.
+
+When attaching a new domain, publish before looking up the hostname. A resolver can [cache an earlier missing record](https://developers.cloudflare.com/dns/troubleshooting/dns-issues/#newly-created-record-still-does-not-resolve). If verification fails after an upload, rerun `npm run verify:deploy` with the same build to check the normal DNS and HTTPS path without another upload.
+
+## Verification
+
+Use Node.js 24. Browser tests use the installed Google Chrome through `playwright-core`, with a hardware WebGPU adapter. The browser, traffic and timed race suites start and close their own preview. The mobile and room scripts require a running Worker. Set `URL` to override the default of `http://127.0.0.1:8787/`.
+
+| Command | Coverage |
+| --- | --- |
+| `npm run check` | Strict TypeScript check |
+| `npm run format:check` | Source formatting |
+| `npm test` | Physics, collisions, walkers, routes, weather, records, pressure pulses, stereo propagation, worklet stability and Worker request handling |
+| `npm run test:browser` | Production UI, WebGPU failures, adaptive resolution, keyboard, touch and controller emulation, audio, photo export, weather, wipers, scenery, Skyline Rush, loop recovery, map and records. Includes the Chrome checks below |
+| `node scripts/startup.mjs` | Tap while the app script or city models are delayed. Confirm the garage music starts under Chrome’s media activation rules. Set `WEBKIT=1` to repeat in WebKit |
+| `node scripts/carousel.mjs` | Swipe through circuit previews in both directions, select a difficulty and test Tab, E and their touch equivalents |
+| `node scripts/records.mjs` | Win all seven races, follow each next-circuit prompt, check the results on small screens and verify trophies and split times after reload |
+| `node scripts/cursor.mjs` | Check the pointer during free roam, countdown, racing, mouse movement, inactivity, pause, photo mode, route guidance and results. Use `WEBKIT=1` to repeat in WebKit |
+| `node scripts/puddles.mjs` | Drive the same line twice with different water levels and check tyre contact and visible splash particles |
+| `node scripts/rejoin.mjs` | Recover from a wrong turn, a missed gate and a missed ramp. Check 3,192 paths against the buildings and solid street props |
+| `node scripts/radio.mjs` | Measure decoded audio on both decks through every race state, shuffle, mute and reload. Set `WEBKIT=1` for a separate WebKit run |
+| `npm run test:traffic` | Clean laps, digital inputs, difficulty combinations, 128 companion trips and 172 accelerated races with city obstacles |
+| `npm run test:races` | Seven real-time browser races with frame timing, gate screenshots and a rematch check |
+| `npm run test:performance` | Measure night rain in two districts and the cockpit, then repeat the Skyline chase with frame limiting disabled |
+| `npm run test:all` | Unit and browser suites, including traffic and real-time races |
+| `node scripts/nitro.mjs` | Four cars, both boost profiles, camera response, cooldown, pause, held keys and Q drift |
+| `npm run test:online` | Run with the local Worker on port 8787. Exercise the lobby, two touch clients, four drivers, typed codes, direct links, a rematch and recent games |
+| `LAP=1 node scripts/party.mjs` | Four WebGPU clients race through a full lap and compare results before a rematch |
+| `COURSE=3 LAP=1 node scripts/party.mjs` | Check each of the four cars on each client during a loop inversion and tunnel traversal |
+| `COURSE=5 LAP=1 node scripts/party.mjs` | Follow all four cars from the Spire roof into the underpass |
+| `COURSE=6 LAP=1 node scripts/party.mjs` | Check every driver's elevation on Sundew Bridge and Windmill Ridge on all four clients |
+| `COURSE=5 WIDE=1 VERTICAL=1 node scripts/skyline.mjs` | Capture the tunnel mouth and city merge from the wide portrait camera |
+| `COURSE=6 COCKPIT=1 LIGHT=1 RAIN=2 node scripts/skyline.mjs` | Check the full country course in heavy rain from the cockpit |
+| `COURSE=6 node scripts/sections.mjs` | Measure GPU queue time, draw calls and triangle counts at fixed stations with an uncapped browser |
+| `npm run soundcheck` | Ten-second stereo WAV renders of all four engines in `captures/audio/` |
+| `npm run handling` | Standing start, peak slip and braking distance in the dry and wet |
+| `npm run pack:game` | Local game package in `captures/Jellyracer.zip` with a Node.js server |
+| `npm run test:package` | Extract and compare the package, then verify local loading, first-gesture music, the carousel, camera, wipers, a pickup and a saved star with a keyboard and simulated touch |
+| `node scripts/mobile.mjs` | Chrome touch layouts, lobby selection and readiness, permission handling, motion calibration and multi-touch input |
+| `WEBKIT=1 node scripts/mobile.mjs` | WebKit layout and motion cases, with a local Playwright WebKit browser |
+| `node scripts/friends-touch.mjs` | Pair 568 × 320 and 320 × 568 touch browsers in a room. Check the countdown, cockpit, wipers and both position displays as the drivers pass one another twice |
+| `COURSE=3 LAP=1 node scripts/friends.mjs` | Two WebGPU clients, live room, name checks, start, gates, inversions, results, rematch and disconnect |
+| `COURSE=3 OFF=1 node scripts/friends.mjs` | A Pro driver leaves the track and both clients receive the result |
+| `FALL=1 node scripts/skyline.mjs` | Deliberate loss of loop speed, impact, bounce and automatic righting |
+| `npm run reel` | [Render the two social edits](showreel.md) |
+| `npm run test:reel` | Validate the shots, audio, dimensions, timecodes and covers of both exports |
+| `npm run reel:short` | Produce and test the 14.67 s edits from the full-resolution shots |
+| `npm run pack:reel` | Verify and bundle all four videos, covers, captions, post text and the offline preview, then test the extracted kit in Chrome |
+| `npm run pack:source` | Package project sources, music, generated models and the recorded test drives |
+
+The handling test uses the grid, a one-second settling period and constant surface water settings of zero and one. It applies full throttle until the car first reaches 100 km/h, then holds the brakes to 0.35 m/s, where the shared pedal can engage reverse. Timing resolution is 1/120 s. The test omits traffic and reaction time. All four cars use the same driving model.
+
+The real-time race harness supplies controls to the player's car using a second driver. Both cars pass through the normal simulation, crowd and weather systems. The map and records tests accelerate or isolate parts of the scene for repeatability. Results in `captures/` are ignored by version control.
+
+The companion test keeps the player parked while Mochi drives, places the player on the star after Mochi arrives and watches the return to the circuit. It checks that the player car moves less than 10 cm from either parked position. Test multiple starting positions by setting `DELAY` in seconds before running `node scripts/meet.mjs`. Set `CANCEL=1` to have the player cancel the destination instead of collecting it.
+
+The separate package test uses the system `zip` and `unzip` commands. Fresh desktop and touch contexts reject non-local game requests and check the actual output of the AudioWorklet. The portable server marks its garage so an explicit online selection opens the public game in a separate tab. Only the room identifier goes into the friend's URL.
+
+Mobile tests use 13 browser sizes from 320 × 568 to 1024 × 768 and cover both orientations. The input harness simulates motion events and permission responses. A separate iOS simulator run checked layout, but the simulator could not supply a WebGPU adapter. Physical phone performance, accelerometer response and controller vibration remain hardware checks.
+
+### Live multiplayer checks
+
+For Sundew Valley, four separate Chrome sessions raced on the local Cloudflare Worker using all four cars. Each session saw all four cars cross Sundew Bridge and climb Windmill Ridge. The clients agreed on the order and finishing time of 1:52.214. The same room accepted a rematch, two departures and a new three-driver race after reload. The fixed-input timing test in `tests/multiplayer.test.ts` compares a 60 Hz frame schedule with 12, 8, 5 and 4 Hz schedules for the same start, nitro and gate crossing.
+
+Independent Chrome sessions connected to the public 1.6.0 Worker, build `78138d51973daaab`. The tests used WebSockets and separate scripted inputs on one Mac. They exercise the deployed room and client code. The results do not measure long-distance latency.
+
+| Scenario | Result |
+| --- | --- |
+| Four cars on Neon Loop | Nova won in 1:16.393. All four browsers agreed on the time and order of Nova, Sora, Kai and Mira. |
+| Four cars on Skyline Rush | Nova won in 1:46.481. All four browsers reported all four cars inverted and in tunnel cover during the race. Each received the same order and checkpoint totals. |
+| Four identical cars on Skyline Rush | The fourth seat passed the field with nitro. Every browser agreed on the winner after the other three reported Pro departures. The group rematched and the grid dropped from four to three to two as drivers left. |
+| Reopening a room | After all drivers left, a new browser opened the shared link. The first host returned through Recent games with their original name and car. The room kept Skyline Rush on Pro and respected a new minimum of three drivers. |
+| Skyline Rush with Nova and Sora | Nova won in 1:47.574. Each client followed both the local and remote car upside down. |
+| Pro edge departure | Nova launched the race from the carousel and left the track at 24.238 seconds. Sora won. Both drivers rejoined the grid for a rematch. |
+| Two touch layouts | The position displays went from 1st and 2nd to 2nd and 1st and back again. The portrait driver switched to the cockpit and used the wipers. |
+
+To repeat these checks against the hosted game, run the following commands one at a time.
+
+```sh
+URL=https://jellyracer.away.software/ npm run test:online
+URL=https://jellyracer.away.software/ LAP=1 node scripts/party.mjs
+URL=https://jellyracer.away.software/ COURSE=3 LAP=1 node scripts/party.mjs
+URL=https://jellyracer.away.software/ COURSE=3 LAP=1 node scripts/friends.mjs
+URL=https://jellyracer.away.software/ COURSE=3 OFF=1 node scripts/friends.mjs
+```
+
+### Capturing a drive
+
+To make fresh captures, start a local server and set `URL` to its address. The two video scripts require FFmpeg with H.264 support. `scripts/rebound.mjs` sets up a head-on approach, coasts both cars and records one 120 Hz simulation step per 30 fps video frame. `scripts/driveclip.mjs` drives the Ramune with scripted inputs and captures the WebGPU frame and HUD at fixed 60 Hz intervals. It sends the captured worklet messages to the same pressure model for 800 stereo samples per frame. Both recordings use controlled starting conditions. They are independent of the real-time performance measurements.
+
+```sh
+export URL=http://127.0.0.1:5173
+node scripts/gallery.mjs
+node scripts/profile.mjs
+node scripts/throughput.mjs
+VSYNC=1 SECONDS_TO_RUN=22 node scripts/throughput.mjs
+node scripts/rebound.mjs
+node scripts/driveclip.mjs
+DRIFT=1 node scripts/driveclip.mjs
+DETOUR=1 node scripts/driveclip.mjs
+```
+
+The rally recording starts on the grid with Jelly FM and switches to the dashboard between seconds five and nine. Its mix uses the in-game faders at 37% game sound and 96% music. `TRACK` selects the first song after the start cue and defaults to Limelight. Normal races shuffle the playlist. The drift recording uses normal keyboard events with the crowd clock set to 20 seconds before starting. It runs eight seconds from the grid at 60 frames per second. The verification checks that the Sakura slides for more than 18 metres, bumps a resident, regains grip and accelerates past 100 km/h along the exit street.
+
+The 22.6-second detour recording follows a Ramune RS from the garage through circuit selection and the first gate of Neon Loop. It uses the Pro setting, plays **Lounge** by Julian Harris, changes the weather to Rain and switches to the cockpit before operating the wipers. The driver deliberately misses the turn. The recording checks that the cyan recovery prompt appears, resets through the R key and crosses the correct gate. The output is `captures/detour/detour.mp4` at 1920 × 1080 and 60 fps.
+
+## Measurements
+
+### Sundew Valley
+
+On the Apple M2, `scripts/sections.mjs` measured the same ten fixed views at 1280 × 832 before and after the scenery changes in 1.10.2. The camera follows the Ramune RS in midday light. Each sample includes the road reflection where it is visible. The harness waits for the GPU every four frames. These measurements cover rendering only. They exclude physics, audio and the HUD.
+
+| Position along the course | Draw calls before | Draw calls after | Triangles before | Triangles after |
+| --- | ---: | ---: | ---: | ---: |
+| City grid, 14 m | 426 | 215 | 4.26 million | 3.06 million |
+| Sundew Bridge, 480 m | 520 | 210 | 2.98 million | 1.63 million |
+| Blossom Bend, 820 m | 246 | 152 | 1.70 million | 1.32 million |
+| Orchard Rise, 1,210 m | 242 | 99 | 1.16 million | 595,000 |
+| Windmill Ridge, 1,820 m | 222 | 91 | 1.06 million | 524,000 |
+
+In a separate heavy-rain driving test, the Ramune crossed Sundew Bridge at night with the AI, sound and HUD active. With Chrome's frame limiter disabled, the public 1.10.2 build completed 1,108 frames in 17.10 seconds. Auto quality stepped from 1241 × 806 up to 1380 × 897. The average throughput was 64.8 frames per second. The median frame interval was 14.6 ms and the 95th percentile was 22.2 ms. A separate run of the local candidate reached 104.8 frames per second. Load and power conditions varied. On battery the same browser limited animation callbacks to 30 Hz even on an empty page. The uncapped test measures how fast the loop can run. It cannot establish a sustained 60 Hz presentation rate.
+
+To repeat, run these commands separately with the production preview on port 5173.
+
+```sh
+URL=http://127.0.0.1:5173/ COURSE=6 COUNT=40 node scripts/sections.mjs
+URL=http://127.0.0.1:5173/ COURSE=6 START_TIME=5 SECONDS_TO_RUN=17 VSYNC=0 OUT=captures/valley-throughput.json node scripts/throughput.mjs
+```
+
+### Earlier city circuits
+
+Four real-time races on 1.6.0 used a MacBook Air with Apple M2 graphics. Headless Chrome ran at 60 Hz with a 1280 × 832 browser viewport and a 2× device pixel ratio. Auto quality adjusted the render resolution. At the finish the buffers measured 1881 × 1222 pixels. Sound, dynamic weather, walkers, reflections, the AI opponent and the HUD were active.
+
+| Car and circuit | Lighting | Finish | Gates | Frames | Mean FPS | 99th percentile frame interval |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Sakura GT · Neon Loop | Sunset | 1:19.292 | 9/9 | 4,756 | 59.98 | 16.8 ms |
+| Ramune RS · Harbour Run | Moonlight | 1:47.108 | 9/9 | 6,425 | 59.98 | 16.8 ms |
+| Yuzu R · Sugar Rush | Cycle | 1:39.733 | 13/13 | 5,983 | 59.99 | 16.8 ms |
+| Sakura GT · Skyline Rush | Sunrise | 1:47.208 | 14/14 | 6,386 | 59.56 | 16.8 ms |
+
+The race intervals use animation callbacks from start to finish. Both drivers use the game controls and the normal 120 Hz simulation. Each race finished without browser warnings or errors and passed the rematch check.
+
+### Grip and boost
+
+In 1.7.0 the suspension stops discard velocity into the travel limit and the springs continue settling at the finish. In 48 left and right turn trials with four cars, the largest angle from the road bank 0.6 seconds after straightening was 0.279°. The same test previously reached 8.465°. The driver can release a held boost before the green light to cancel it. The Boba Jet's 3× drive ratio, 7.5 second duration and 15 second recharge use the same car data as the HUD and the room validator.
+
+The 36 cornering cases in `tests/nitro.test.ts` cover three cars, both directions, coasting and accelerating, and water settings of 0, 0.8 and 1. Each car starts turning 24 m before the middle of a junction at 90 km/h. Steering returns to centre at 1.45 radians and the driver accelerates for 0.6 seconds. Across all cases, the peak sideslip angle fell from 12.34° in 1.5.1 to 2.61° in 1.6.0. All 36 exit directions were between 88.41° and 92.29°.
+
+On the straight, the test compares two copies of each car after the same four-second launch. It measures speed and distance during the steady portion of the burst. The browser test also checks the wider lens, cockpit view, pause, recharge, a held Space key and a deliberate Q drift.
+
+### Heavy rain at night
+
+The Ramune RS ran the same 25-second test in the street and high-rise districts on 1.6.0. The test waited for the GPU queue to finish before and after the measurement. The last three columns give the time from the start of rendering to the GPU completion callback, including JavaScript and callback scheduling.
+
+| Location and camera | Frames | Elapsed | Mean FPS | Median | 95th percentile | 99th percentile |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Neon Loop · chase | 1,501 | 25.02 s | 59.99 | 13.0 ms | 17.6 ms | 19.7 ms |
+| Skyline Rush · chase | 1,501 | 25.01 s | 60.01 | 13.2 ms | 17.9 ms | 19.6 ms |
+| Skyline Rush · cockpit | 1,501 | 25.02 s | 60.00 | 11.8 ms | 16.9 ms | 19.3 ms |
+
+With frame limiting disabled, the Skyline chase averaged 165.3 frames per second over 25.21 seconds. Frame delivery was less even in this run. The median interval between submissions was 5.0 ms and the 95th percentile was 22.0 ms. The display refresh rate limits how many frames appear on screen.
+
+Performance depends on the GPU, browser, quality and other work running on the machine. With additional browser work on the same Mac, earlier tests of 1.4.1 measured 56.3 FPS on the streets and 56.7 FPS on Skyline Rush. [View the measurements and render resolutions](measurements.json).
+
+## Traffic and free roam
+
+The accelerated street test drove the three original circuits with all three cars at three start offsets. The offset changes where the residents are when the cars arrive. With two drivers using the usual controls and full city collision geometry, the test completed all 108 races and crossed 1,116 gates. The pace parameter scales the test driver's corner speed and target speed. These are scripted matchups, so the counts do not predict a human driver's chances.
+
+| Mochi setting | Player driver pace | Player wins | Mochi wins |
+| --- | ---: | ---: | ---: |
+| Cruise | 0.965 | 27 | 0 |
+| Sport | 0.880 | 18 | 9 |
+| Sport | 0.965 | 27 | 0 |
+| Pro | 0.965 | 6 | 21 |
+
+All three cars also completed Skyline Rush with traffic starting at four offsets (0.3, 1, 6 and 12 seconds). Those 12 runs accounted for another 168 gates. A separate browser test deliberately braked on the first loop, checked for at least two bounces and verified that the car rejoined the route upright.
+
+In free roam, 96 browser tests covered all eight destinations, all three cars and four selection times (0, 6, 12 and 25 seconds). Mochi reached each destination, waited 6.57–7.55 metres from the star and returned to the circuit. The parked player stayed in place through every departure. These tests leave the crowd active. On the road a moving player can still bump Mochi or block a path.

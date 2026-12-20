@@ -1,0 +1,502 @@
+import type { Car, Controls } from './physics.ts'
+import type { Progress } from './circuit.ts'
+import {
+  advance,
+  deckHalfWidth,
+  deckSpeedLimit,
+  dot3,
+  onTrack,
+  skyway,
+  type Skyway,
+  spire,
+  targetZ,
+  unit,
+  type Axis,
+  type TrackPoint,
+} from './skyway.ts'
+import { angle, clamp, damp, smooth } from './math.ts'
+
+const gravity = 9.81
+export const inMouth = (x: number, z: number) =>
+  (x / (spire.width - 1)) ** 2 + ((z - targetZ) / (spire.reach - 2.4)) ** 2 < 1
+type Cause = 'slow' | 'edge' | 'short'
+const inner = deckHalfWidth - 1.9
+export const chamfer = (u: number) => 0.51 * clamp((Math.abs(u) - inner) / 1.81) ** 2
+export const roadYaw = (f: TrackPoint) => Math.atan2(f.forward.x, -f.forward.z)
+export const gLoad = (p: TrackPoint, v: number) => gravity * p.up.y + p.normalBend * v * v
+export const valleySpeed = (radius: number) => Math.sqrt(12.9 * radius)
+export const gripLimit = (p: TrackPoint, v: number, wet: number, grip: number) => {
+  const load = clamp(gLoad(p, v) / gravity, 0.4, 1.82)
+  return gravity * grip * (1 - 0.125 * wet) * Math.sqrt(load)
+}
+export function speedPlan(s: number, pace: number, track: Skyway = skyway) {
+  let desired = clamp(66 * pace, 44, 66)
+  // Match the street driver's target before the downhill deck ends.
+  // Waiting for the handover meant full braking across uneven puddles,
+  // leaving very little lateral grip for steering on the return straight.
+  const toStreet = Math.max(0, track.exit - s - 24)
+  desired = Math.min(desired, Math.sqrt((44 * pace) ** 2 + 2 * 6.7 * toStreet))
+  for (const sec of track.sections) {
+    if (!sec.radius || sec.end < s || sec.start > s + 260) continue
+    if (track.country) {
+      const limit = valleySpeed(sec.radius) * pace
+      desired = Math.min(desired, Math.sqrt(limit ** 2 + 15.5 * Math.max(0, sec.start - s - 22)))
+      continue
+    }
+    if (sec.kind === 'spiral') {
+      const limit = clamp(36 * pace, 29, 37)
+      desired = Math.min(desired, Math.sqrt(limit ** 2 + 15 * Math.max(0, sec.start - s - 21)))
+    }
+    if (sec.kind === 'turn' || sec.kind === 'tunnel') {
+      const limit = clamp(44 * pace, 31, 45) * (sec.radius > 140 ? 1.077 : 1)
+      desired = Math.min(desired, Math.sqrt(limit ** 2 + 2 * 8.9 * Math.max(0, sec.start - s - 28)))
+    }
+  }
+  if (track.dive && s > track.gap!.start - 126 && s <= track.gap!.start) desired = 52
+  return desired
+}
+const vertical = { x: 0, y: 1, z: 0 }
+const rotate = (v: Axis, w: Axis, a: number) =>
+  advance(advance({ x: 0, y: 0, z: 0 }, v, Math.cos(a)), w, Math.sin(a))
+// Decompose the frame at release relative to the landing direction. The
+// chase camera can level smoothly even for a fall from an inverted apex.
+function releaseFrame(r: Ride) {
+  const f = r.forward
+  const level =
+    r.point.section.kind === 'loop'
+      ? r.track.at(r.point.section.start).forward
+      : unit({ x: f.x, y: 0, z: f.z })
+  const right = { x: -level.z, y: 0, z: level.x }
+  const pitch = Math.atan2(f.y, dot3(f, level))
+  const side = Math.asin(clamp(dot3(f, right), -1, 1))
+  const normal = rotate(vertical, level, -pitch)
+  const roll = Math.atan2(dot3(r.right, normal), dot3(r.up, normal))
+  return { level, right, pitch, side, roll }
+}
+export type Departure = {
+  cause: Cause
+  age: number
+  velocity: Axis
+  floor: number
+  bounces: number
+  settled: number
+  initial: ReturnType<typeof releaseFrame>
+}
+export class Ride {
+  s: number
+  u: number
+  du = 0
+  v: number
+  yaw = 0
+  pitch = 0
+  roll = 0
+  point: TrackPoint
+  pos: Axis
+  forward: Axis
+  up: Axis
+  right: Axis
+  air?: Departure
+  jump = false
+  lift = 0
+  vertical = 0
+  normal = gravity
+  impact = 0
+  private steering = 0
+  private freeYaw = 0
+  private lastHeading = 0
+  track: Skyway
+  // Displacement along the north axis from the nominal flight path.
+  shiftZ = 0
+  constructor(s: number, u: number, v: number, track: Skyway = skyway) {
+    this.track = track
+    this.s = s
+    this.u = u
+    this.v = v
+    this.point = track.at(s)
+    this.pos = onTrack(this.point, this.u)
+    this.forward = this.point.forward
+    this.up = this.point.up
+    this.right = this.point.right
+    this.lastHeading = roadYaw(this.point)
+  }
+  get height() {
+    return this.pos.y
+  }
+  get vy() {
+    if (this.air) return this.air.velocity.y
+    if (this.jump) return this.vertical
+    return this.forward.y * this.v + this.right.y * this.du
+  }
+  get tube() {
+    return this.track.enclosure(this.s)
+  }
+  pose(car: Car) {
+    const frame = this.point
+    if (!this.air) {
+      this.pos = onTrack(frame, this.u, chamfer(this.u) + this.lift)
+      if (this.track.dive) {
+        if (this.jump) this.pos = { x: this.u, y: frame.pos.y + this.lift, z: frame.pos.z }
+        this.pos.z += this.shiftZ
+      }
+      this.forward = frame.forward
+      this.right = frame.right
+      this.up = frame.up
+      if (this.jump) {
+        const theta = Math.atan2(this.vertical, this.v)
+        this.forward = { x: 0, y: Math.sin(theta), z: -Math.cos(theta) }
+        this.up = { x: 0, y: Math.cos(theta), z: Math.sin(theta) }
+      }
+    }
+    const f = this.forward
+    if (Math.hypot(f.x, f.z) > 0.035) this.lastHeading = Math.atan2(f.x, -f.z)
+    car.x = this.pos.x
+    car.z = this.pos.z
+    car.heading = this.lastHeading + this.yaw
+    car.vx = this.air?.velocity.x ?? f.x * this.v + this.right.x * this.du
+    car.vz =
+      this.air?.velocity.z ?? (this.jump && this.track.dive ? -this.v : f.z * this.v + this.right.z * this.du)
+    car.speed = this.v
+    car.lateral = this.du
+  }
+  leave(car: Car, cause: Cause) {
+    const p = this.point
+    const velocity = advance(advance({ x: 0, y: 0, z: 0 }, p.forward, this.v), p.right, this.du)
+    if (this.jump) velocity.y = this.vertical
+    this.jump = false
+    const platform = p.section.kind === 'loop' || p.section.kind === 'roll'
+    const floor = platform ? this.track.at(p.section.start).pos.y - 5.3 : Math.min(-0.3, p.pos.y - 3)
+    this.air = { cause, velocity, age: 0, floor, bounces: 0, settled: 0, initial: releaseFrame(this) }
+    this.freeYaw = this.yaw
+    this.impact = 0
+    car.gel.hit(0.45, 0, 0.3, -0.5, 7)
+  }
+  fall(car: Car, dt: number) {
+    const a = this.air!
+    a.age += dt
+    const v = a.velocity
+    v.y -= gravity * dt
+    const drag = Math.exp(-dt * (a.bounces ? 2.37 : 0.48))
+    v.x *= drag
+    v.z *= drag
+    this.pos = advance(this.pos, v, dt)
+    if (this.pos.y <= a.floor) {
+      this.pos.y = a.floor
+      if (v.y < -1.24) {
+        this.impact = clamp(-v.y * 0.79, 3, 29)
+        car.gel.hit(0.13, 0.5, -0.44, 0.93, this.impact)
+        car.heaveV = -Math.min(2.8, this.impact * 0.28)
+        car.bounce = 1
+        a.bounces++
+      }
+      v.y = Math.min(11, -v.y * (a.bounces < 2 ? 0.395 : 0.285))
+    }
+    if (a.bounces > 0) a.settled += dt
+    const settle = smooth((a.settled - 0.21) / 1.46)
+    const { level, right, pitch, side, roll } = a.initial
+    const remaining = 1 - smooth(a.age / 1.18)
+    const incline = rotate(level, vertical, pitch * remaining)
+    const normal = rotate(vertical, level, -pitch * remaining)
+    const across = rotate(right, incline, -side * remaining)
+    this.forward = rotate(incline, right, side * remaining)
+    this.right = rotate(across, normal, roll * remaining)
+    this.up = rotate(normal, across, -roll * remaining)
+    this.yaw = this.freeYaw + Math.sin(a.age * 2.17) * 0.67 * (1 - settle)
+    const spin = a.age - a.settled + 0.24 * (1 - Math.exp(-a.settled * 3))
+    this.pitch = angle(pitch * (1 - remaining) + spin * 1.91) * (1 - settle)
+    this.roll = angle(roll * (1 - remaining) + spin * (this.u < 0 ? -2.94 : 2.94)) * (1 - settle)
+    car.heaveV += (-172 * car.height - 14 * car.heaveV) * dt
+    car.height += car.heaveV * dt
+    car.bounce = damp(car.bounce, 0, 3, dt)
+    car.gel.step(dt, 0, 0, car.heaveV)
+    car.engine.step(car.spec, 0, 0.016, false, 0, dt, true)
+    this.v = Math.hypot(v.x, v.y, v.z)
+    this.pose(car)
+    return (
+      (a.bounces >= 2 && a.settled > 1.86 && this.pos.y <= a.floor + 0.16 && Math.abs(v.y) < 1.4) ||
+      a.settled > 3.52 ||
+      a.age > 9
+    )
+  }
+  // In flight the wheels have no traction. The spoiler and small side
+  // vanes trim the trajectory. Predict the intercept using the same drag.
+  private airAccel(speed: number, brake: number) {
+    return -speed * (0.025 + 0.114 * brake) - Math.max(0, speed - 54) * 0.86
+  }
+  intercept() {
+    const time =
+      (this.vertical + Math.sqrt(this.vertical ** 2 + 2 * gravity * Math.max(0, this.height))) / gravity
+    const dt = time / 24
+    let v = this.v,
+      z = this.pos.z
+    for (let i = 0; i < 24; i++) {
+      v += this.airAccel(v, 0) * dt
+      z -= v * dt
+    }
+    const x = this.u + (this.du * (1 - Math.exp(-time * 1.37))) / 1.37
+    return { x, z, inside: inMouth(x, z) }
+  }
+  private plunge(car: Car, input: Controls, dt: number) {
+    const gap = this.track.gap!
+    const y = this.pos.y + (this.vertical - 0.5 * gravity * dt) * dt
+    this.vertical -= gravity * dt
+    this.v += this.airAccel(this.v, input.brake) * dt
+    this.du += (11.5 * input.turn - 1.37 * this.du) * dt
+    this.u = clamp(this.u + this.du * dt, -30, 30)
+    this.roll = damp(this.roll, -input.turn * 0.24, 5, dt)
+    this.yaw = damp(this.yaw, Math.atan2(this.du, Math.max(this.v, 4)), 5, dt)
+    this.s = this.track.nearestFlight(Math.sqrt(clamp(1 - y / spire.height)))
+    this.point = this.track.at(this.s)
+    this.lift = y - this.point.pos.y
+    this.shiftZ = this.pos.z - this.v * dt - this.point.pos.z
+    this.pose(car)
+    car.engine.step(car.spec, this.v, input.gas, false, 0, dt, true)
+    car.gel.step(dt, 0, 0, car.heaveV)
+    for (let j = 0; j < 4; j++) car.spin[j] -= (this.v * dt) / 0.368
+    if (y > 0) return
+    if (!inMouth(this.u, this.pos.z)) {
+      this.leave(car, 'short')
+      this.air!.floor = 0
+      this.air!.velocity.z = -this.v
+      return
+    }
+    this.s = gap.end
+    this.point = this.track.at(this.s)
+    this.jump = false
+    this.lift = 0
+    this.v = Math.hypot(this.v, this.vertical)
+    this.vertical = 0
+    this.du = clamp(this.du - this.u * 0.45, -6, 6)
+    this.impact = 3 + Math.min(6, Math.abs(this.shiftZ) * 0.112)
+    car.gel.hit(0, -0.48, 0.17, 0.93, this.impact)
+    this.pose(car)
+  }
+  private fly(car: Car, input: Controls, dt: number) {
+    if (this.track.dive) return this.plunge(car, input, dt)
+    const landing = this.track.gap!
+    this.vertical -= gravity * dt
+    const y = this.pos.y + this.vertical * dt
+    this.s += (this.v * dt) / Math.max(0.7, -this.point.forward.z)
+    this.u += this.du * dt
+    this.point = this.track.at(this.s)
+    this.lift = y - this.point.pos.y
+    car.engine.step(car.spec, this.v, input.gas, false, 0, dt, true)
+    car.gel.step(dt, 0, 0, car.heaveV)
+    for (let j = 0; j < 4; j++) car.spin[j] -= (this.v * dt) / 0.368
+    this.pose(car)
+    if ((this.s < landing.end && this.lift < -1.65) || Math.abs(this.u) > deckHalfWidth || this.v < 2) {
+      this.leave(car, 'short')
+    } else if (this.s >= landing.end && this.lift <= 0) {
+      if (this.lift < -0.6) {
+        this.leave(car, 'short')
+        return
+      }
+      const touchdown = this.v * this.point.forward.y - this.vertical
+      this.v = Math.hypot(this.v, this.vertical)
+      car.heaveV = clamp(-touchdown * 0.337, -2.21, 0)
+      car.gel.hit(0, -0.7, 0.17, 0.73, clamp(touchdown * 1.6, 4, 15))
+      this.impact = clamp(touchdown * 0.59, 1.9, 8)
+      this.jump = false
+      this.lift = this.vertical = 0
+      this.pose(car)
+    }
+  }
+
+  // Run the car's clutch, tyres, differential, roll and dampers on the
+  // tangent plane. Resolve weight and the acceleration of that plane in
+  // its local basis. A positive normal load is required for contact.
+  drive(car: Car, input: Controls, wet: number, level: number, dt: number) {
+    this.impact = 0
+    if (this.air) return this.fall(car, dt)
+    if (this.jump) {
+      this.fly(car, input, dt)
+      return false
+    }
+    const p = this.point
+    const kind = p.section.kind
+    const stunt = kind === 'loop' || kind === 'roll'
+    this.normal = gLoad(p, this.v)
+    if (stunt && ((this.normal < 0 && p.up.y < 0.02) || (p.forward.y > 0.48 && this.v < 0.52))) {
+      this.leave(car, 'slow')
+      return false
+    }
+    const water = wet * (1 - this.tube * 0.94) * smooth((p.up.y - 0.68) / 0.31)
+    const speed = this.v
+    const forward = speed * speed
+    const curveDemand = forward * p.sideBend + gravity * p.right.y
+    const film = (car.film[0] + car.film[1] + car.film[2] + car.film[3]) * 0.25
+    const grip =
+      gripLimit(p, speed, water, car.spec.grip) * (1 - 0.16 * film * smooth((Math.abs(speed) - 9) / 39))
+    this.steering = damp(this.steering, input.turn, 11.2, dt)
+    car.x = this.u
+    car.z = -this.s
+    car.heading = this.yaw
+    car.vx = this.du
+    car.vz = -speed
+    car.yaw = 0
+    car.step({ ...input, turn: input.turn * 0.59 }, water, dt)
+    const steerGain = smooth(Math.abs(speed) / 9)
+    const drift = input.drift ? 0.48 : 1
+    const traction = grip * drift
+    const demand = curveDemand * (level === 0 ? 1 : level === 1 ? 0.939 : 0.827)
+    const restoring = (level === 0 ? 2.81 : level === 1 ? 1.11 : 0.48) * this.u
+    const bias = input.turn ? 0.09 : 1
+    const force = clamp(
+      demand -
+        bias * restoring -
+        this.du * (input.drift ? 0.54 : 1.76) +
+        this.steering * grip * 1.42 * steerGain,
+      -traction,
+      traction,
+    )
+    const lateral = force - curveDemand
+    this.du += lateral * dt
+    const grade = gravity * p.forward.y
+    const verge = this.track.country ? smooth((Math.abs(this.u) - 6.12) / 1.22) : 0
+    const roadDrag = Math.min(2.14, Math.abs(this.du) * 0.115) + verge * Math.abs(speed) * 0.22
+    this.v = clamp(-car.vz - (grade + roadDrag * Math.sign(speed)) * dt, -11, deckSpeedLimit * car.driveRatio)
+    this.yaw = damp(
+      this.yaw,
+      clamp(
+        Math.atan2(this.du, Math.max(9, Math.abs(this.v))) + this.steering * (input.drift ? 0.29 : 0.059),
+        -0.61,
+        0.61,
+      ),
+      9.7,
+      dt,
+    )
+    car.ay = force
+    car.slip = Math.max(car.slip, clamp((Math.abs(this.du) - 3) * 0.063 + (input.drift ? 0.45 : 0)))
+    this.u += this.du * dt
+    this.s += (this.v * dt) / clamp(1 - this.u * p.sideBend, 0.87, 1.13)
+    this.point = this.track.at(this.s)
+    if (this.shiftZ) {
+      const left = this.track.gap!.end + 110 - this.s
+      this.shiftZ *= left <= 0 ? 0 : smooth(left / 110) / smooth((left + Math.max(0, this.v) * dt) / 110)
+    }
+    const side = Math.sign(this.u)
+    const wall = this.track.country || kind === 'tower' || this.tube > 0.12
+    if (Math.abs(this.u) > deckHalfWidth - 0.49) {
+      const lost =
+        !wall &&
+        ((level === 2 && speed > 36 && side * this.du > 2.05) ||
+          (level === 1 && speed > 52 && side * this.du > 4.3))
+      if (lost) {
+        this.pose(car)
+        this.leave(car, 'edge')
+        return false
+      }
+      if (this.du * side > 0) {
+        this.impact = Math.abs(this.du) * 1.24
+        car.gel.hit(-side, 0, -side, 0, this.impact)
+        this.v *= 0.91
+        this.du = -side * Math.max(1.22, this.impact * 0.45)
+      }
+      this.u = side * (deckHalfWidth - 0.53)
+    } else if (Math.abs(this.u) > inner) {
+      // A rounded lip redirects an oblique strike. A fast car can climb it.
+      this.du -= side * gravity * 0.47 * smooth((Math.abs(this.u) - inner) / 1.36) * dt
+    }
+    this.roll = damp(this.roll, side * chamfer(this.u) * 0.83, 14, dt)
+    this.pitch = 0
+    this.pose(car)
+    const landing = this.track.gap
+    if (landing && this.s >= landing.start && this.s < landing.end) {
+      this.jump = true
+      this.vertical = this.v * p.forward.y
+      this.v *= -p.forward.z
+    }
+    return false
+  }
+}
+export function attach(car: Car, s: number, offset: number, speed: number, track: Skyway = skyway) {
+  const ride = new Ride(s, clamp(offset, -7.2, 7.2), speed, track)
+  car.ride = ride
+  ride.pose(car)
+  return ride
+}
+
+export function skyPilot(car: Car, other: Car | null, pace: number): Controls {
+  const r = car.ride!
+  const target = speedPlan(r.s, pace, r.track)
+  const bend = r.point.sideBend
+  let aim = -clamp(bend * 224, -2.6, 2.6)
+  if (other?.ride && Math.abs(other.ride.s - r.s) < 42) {
+    aim = other.ride.u > r.u ? -2.44 : 2.44
+  }
+  if (r.track.dive && r.jump) {
+    const projection = r.intercept()
+    return {
+      turn: clamp(-projection.x * 0.2, -1, 1),
+      brake: clamp((targetZ - projection.z - 12) / 21),
+      gas: 0.73,
+      drift: false,
+    }
+  }
+  const turn = clamp((aim - r.u) * 0.176 - r.du * 0.112 + bend * 6, -1, 1)
+  const diff = target - r.v
+  return { gas: clamp(0.356 + diff * 0.44), brake: clamp(-diff * 0.19), turn, drift: false }
+}
+
+export function advanceScore(lap: Progress, r: Ride, time: number) {
+  if (lap.finish) return false
+  lap.clearDetour()
+  lap.s = Math.min(r.s, lap.goal.s)
+  lap.off = Math.abs(r.u)
+  if (r.air) return false
+  if (!r.jump) lap.safe = r.s
+  if (r.s >= lap.goal.s) {
+    lap.splits.push(time)
+    lap.next++
+    return true
+  }
+  return false
+}
+export function recoverSky(car: Car, lap: Progress) {
+  const r = car.ride
+  if (!r) return
+  const part = r.point.section
+  const launch = r.air?.cause === 'short' || r.jump
+  const skyway = r.track
+  let safe = launch ? (skyway.dive ? skyway.gap!.start - 116 : skyway.entry + 6) : r.s - 55
+  if (skyway.dive && safe > skyway.gap!.start && safe < skyway.gap!.end + 141) safe = skyway.gap!.start - 116
+  if (part.kind === 'loop' || part.kind === 'roll') safe = part.start - 122
+  safe = clamp(safe, skyway.entry + 6, skyway.exit - 12)
+  const point = skyway.at(safe)
+  car.place(point.pos.x, point.pos.z, roadYaw(point))
+  attach(car, safe, r.u < 0 ? -1.8 : 1.8, launch ? (skyway.dive ? 43 : 33) : 30, skyway)
+  lap.s = lap.safe = safe
+  lap.off = 0
+  lap.clearDetour()
+}
+
+export function skyContact(a: Car, b: Car) {
+  const first = a.ride,
+    second = b.ride
+  if (!first || !second || first.air || second.air) return 0
+  if ((first.shiftZ || second.shiftZ) && Math.hypot(a.x - b.x, a.z - b.z, first.height - second.height) > 4.7)
+    return 0
+  const ds = first.s - second.s,
+    du = first.u - second.u
+  if (Math.abs(ds) > 4.3 || Math.abs(du) > 2.04 || Math.abs(first.lift - second.lift) > 1.14) return 0
+  const along = 4.3 - Math.abs(ds) < 2.04 - Math.abs(du)
+  const axis = along ? Math.sign(ds) || 1 : Math.sign(du) || 1
+  const approach = axis * (along ? second.v - first.v : second.du - first.du)
+  const push = Math.max(0, (along ? 4.3 - Math.abs(ds) : 2.04 - Math.abs(du)) * 0.374) * axis
+  const impulse = Math.max(0, approach) * axis * 0.803
+  if (along) {
+    first.v += impulse
+    second.v -= impulse
+    first.s += push
+    second.s -= push
+  } else {
+    first.du += impulse
+    second.du -= impulse
+    first.u += push
+    second.u -= push
+  }
+  if (approach > 1) {
+    a.gel.hit(along ? 0 : axis, along ? axis : 0, along ? 0 : axis, along ? -axis : 0, approach)
+    b.gel.hit(along ? 0 : -axis, along ? -axis : 0, along ? 0 : -axis, along ? axis : 0, approach)
+  }
+  return Math.max(0, approach)
+}

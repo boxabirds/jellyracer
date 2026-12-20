@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Jellyracer · Showreel</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --lemon: #fff062;
+        --berry: #ff5596;
+        --mint: #53efeb;
+        --muted: #c1bdd9;
+        --line: #ffffff24;
+        --space: clamp(14px, 3vw, 44px);
+        --available: calc(100vw - var(--space) * 2);
+        font: 500 14px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body {
+        background: radial-gradient(ellipse at 12% 20%, #38193988, transparent 60%),
+          radial-gradient(ellipse at 91% 48%, #222253c9, transparent 60%), #0c0919;
+        color: #fff;
+        margin: 0;
+        min-height: 100vh;
+      }
+      main { width: min(var(--available), 1500px); margin: auto; }
+      .row, header, nav, .transport, .views, .stage, footer { display: flex; align-items: center; }
+      header, footer { justify-content: space-between; gap: 12px; }
+      header { padding: 20px 0; }
+      .brand { width: 187px; }
+      .views { background: #0c0919a6; border-radius: 30px; border: 1px solid var(--line); padding: 4px; }
+      button, a {
+        background: transparent;
+        border: none;
+        cursor: pointer;
+        font: inherit;
+        font-weight: 650;
+        color: inherit;
+        text-decoration: none;
+        touch-action: manipulation;
+      }
+      a { display: inline-flex; align-items: center; gap: 6px; padding: 8px 0; }
+      a:hover { color: var(--lemon); }
+      button { min-height: 36px; border-radius: 24px; padding: 0 14px; }
+      button:hover { background: #ffffff18; }
+      button[aria-pressed="true"] { background: #433667; color: white; }
+      .editions button { white-space: nowrap; }
+      .editions button[aria-pressed="true"] { background: var(--lemon); color: #1a0b31; }
+      .editions span { font-size: 12px; font-weight: 500; }
+      :focus-visible { outline: 3px solid var(--mint); outline-offset: 2px; }
+      header a { gap: 10px; color: var(--lemon); }
+      header a::after { content: '↗'; font-size: 20px; }
+      .stage {
+        --fit: min(calc((var(--available) - 16px) * .4273), 633px);
+        --h: min(var(--fit), max(220px, 100vh - 290px));
+        --h: min(var(--fit), max(220px, 100dvh - 290px));
+        justify-content: center;
+        gap: 16px;
+        position: relative;
+      }
+      [data-mode="landscape"] .stage { --fit: min(calc(var(--available) * .5625), 843px); }
+      [data-mode="portrait"] .stage { --fit: min(calc(var(--available) * 16 / 9), 1060px); }
+      [data-mode="portrait"] #landscape, [data-mode="landscape"] #portrait { display: none; }
+      video {
+        display: block;
+        height: var(--h);
+        width: auto;
+        background: #0c0919;
+        box-shadow: 0 10px 32px #06031855, 0 0 0 1px var(--line);
+        border-radius: 14px;
+        overflow: hidden;
+        cursor: pointer;
+      }
+      #landscape { aspect-ratio: 16 / 9; }
+      #portrait { aspect-ratio: 9 / 16; }
+      #subtitle {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        bottom: 6%;
+        border-radius: 6px;
+        padding: 6px 10px;
+        background: #080715e8;
+        font-weight: 600;
+        width: max-content;
+        max-width: 92%;
+        text-align: center;
+        pointer-events: none;
+        font-size: clamp(14px, 1.5vw, 20px);
+        line-height: 1.35;
+      }
+      #subtitle:empty, #alert:empty { display: none; }
+      #alert { text-align: center; color: var(--lemon); }
+      .transport { gap: 12px; padding: 18px 0; }
+      .transport button { padding: 0; width: 40px; height: 40px; flex-shrink: 0; display: grid; place-items: center; }
+      #play { background: var(--lemon); color: #180b30; height: 46px; width: 46px; }
+      #play:hover { background: #fff99a; }
+      #cc { font-size: 13px; letter-spacing: .05em; }
+      button svg { display:block; height: 21px; width: 21px; }
+      #play[data-playing="false"] #pauseIcon, #play[data-playing="true"] #playIcon, #mute[aria-pressed="true"] #wave, #mute[aria-pressed="false"] #cross { display: none; }
+      output { font-variant-numeric: tabular-nums; font-weight: 630; white-space: nowrap; }
+      #total { color: var(--muted); }
+      input[type=range] {
+        appearance: none;
+        background: transparent;
+        height: 38px;
+        min-width: 40px;
+        flex: 1;
+        margin: 0 2px;
+        cursor: pointer;
+        accent-color: var(--berry);
+      }
+      input::-webkit-slider-runnable-track { height: 5px; border-radius: 10px; background: linear-gradient(90deg, var(--berry) var(--progress), #483959 var(--progress)); }
+      input::-webkit-slider-thumb { margin-top: -5px; }
+      nav { gap: 7px; flex-wrap: wrap; justify-content: center; }
+      nav button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); font-size: 13px; padding: 0 9px; }
+      nav button span { opacity: .78; font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 500; }
+      nav button[aria-current="true"] { color: var(--mint); background: #12343e; border-color: #53efeb55; }
+      footer { border-top: 1px solid var(--line); color: var(--muted); margin-top: 20px; padding: 10px 0 20px; font-size: 13px; flex-wrap: wrap; }
+      .row { gap: 20px; flex-wrap: wrap; }
+      footer span { white-space: nowrap; }
+      footer b { color: var(--mint); }
+      @media(max-width: 1240px) {
+        nav button span { display: none; }
+      }
+      @media(max-width: 1000px) {
+        .brand { width: 150px; }
+        .views button { padding: 0 9px; }
+      }
+      @media(max-width: 830px) {
+        header { flex-wrap: wrap; padding: 12px 0; }
+        .views { order: 3; width: 100%; }
+        .views button { flex: 1; padding: 0 8px; min-height: 37px; }
+        .editions { width: auto; order: 0; }
+        .brand { width: 155px; }
+        .transport { gap: 6px; padding: 12px 0; }
+        .transport button { width: 36px; }
+        .stage { --h: min(var(--fit), max(245px, 100dvh - 327px)); gap: 9px; }
+        nav { gap: 6px; }
+        nav button { font-size: 12px; min-height: 34px; padding: 0 10px; }
+        .row { gap: 4px 16px; justify-content: center; }
+        footer { justify-content: center; gap: 4px; padding-top: 15px; }
+      }
+      @media(max-width: 560px) {
+        #total { display: none; }
+        header a { font-size: 13px; gap: 6px; }
+        #play { width: 40px; height: 40px; }
+        .views [data-view="both"] { display: none; }
+        .brand { width: 140px; }
+        header a { display: none; }
+        .row { display: grid; grid-template-columns: 1fr 1fr; justify-items: center; }
+      }
+      @media(max-width: 370px) {
+        .brand { width: 123px; }
+        .editions span { display: none; }
+      }
+      @media(max-height: 500px) and (orientation: landscape) {
+        header { padding: 6px 0; flex-wrap: nowrap; }
+        .brand { width: 105px; }
+        .views { width: auto; order: 0; }
+        header a { font-size: 12px; }
+        .stage { --h: min(var(--fit), max(180px, 100dvh - 132px)); }
+        .transport { padding: 10px 0; }
+      }
+      @media(max-width: 760px) and (max-height: 500px) and (orientation: landscape) {
+        header a { display: none; }
+        .editions span { display: none; }
+        .views button { font-size: 13px; padding: 0 6px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main data-mode="both" aria-label="Jellyracer showreel">
+      <header>
+        <img class="brand" src="BRAND_SVG" alt="Jellyracer" />
+        <div class="views editions" role="group" aria-label="Edit length">
+          <button data-edition="full" aria-pressed="true">Full <span>· 43s</span></button>
+          <button data-edition="short" aria-pressed="false">Short <span>· 15s</span></button>
+        </div>
+        <div class="views" role="group" aria-label="Composition">
+          <button data-view="both">Compare</button>
+          <button data-view="landscape">Landscape</button>
+          <button data-view="portrait">Portrait</button>
+        </div>
+        <a href="https://jellyracer.away.software/?map=skyline" target="_blank" rel="noopener"
+          >Play Skyline Rush</a
+        >
+      </header>
+      <section class="stage" aria-label="Showreel">
+        <video
+          playsinline
+          id="landscape"
+          preload="metadata"
+          aria-label="Landscape"
+          poster="Jellyracer-landscape-cover.jpg"
+          src="Jellyracer-landscape.mp4"
+        ></video>
+        <video
+          muted
+          playsinline
+          id="portrait"
+          preload="metadata"
+          aria-label="Portrait"
+          poster="Jellyracer-portrait-cover.jpg"
+          src="Jellyracer-portrait.mp4"
+        ></video>
+        <div id="subtitle"></div>
+      </section>
+      <p role="alert" id="alert"></p>
+      <div class="transport" role="group" aria-label="Playback">
+        <button id="play" aria-label="Play" title="Play or pause (Space)" data-playing="false">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path id="playIcon" d="M6 2L22 12 6 22Z" />
+            <path id="pauseIcon" d="M5 3H10V21H5ZM14 3H19V21H14Z" />
+          </svg>
+        </button>
+        <output><span id="now">0:00</span><span id="total"></span></output>
+        <input type="range" id="position" min="0" step="any" value="0" aria-label="Playback position" />
+        <button id="cc" aria-pressed="false" aria-label="Sound captions" title="Sound captions">CC</button>
+        <button id="mute" aria-pressed="false" aria-label="Mute" title="Mute (M)">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M2 9H6L12 4V20L6 15H2Z" fill="currentColor" />
+            <path id="wave" d="M16 8Q20 12 16 16M19 5Q26 12 19 19" />
+            <path id="cross" d="M16 9L22 15M22 9L16 15" />
+          </svg>
+        </button>
+      </div>
+      <nav aria-label="Skip to a highlight"></nav>
+      <footer>
+        <span><b>♫</b> &nbsp; Solaar Power &nbsp; · &nbsp; Jelly FM</span>
+        <div class="row">
+          <a id="save-wide" href="Jellyracer-landscape.mp4" download>Landscape MP4 ↓</a>
+          <a id="save-tall" href="Jellyracer-portrait.mp4" download>Portrait MP4 ↓</a>
+          <a id="save-cc" href="Jellyracer.srt" download>Captions ↓</a>
+          <a href="Post.txt" target="_blank" rel="noopener">Post text ↗</a>
+        </div>
+      </footer>
+    </main>
+    <script id="timing" type="application/json">
+      EDIT_TIMING
+    </script>
+    <script>
+      PREVIEW_SCRIPT
+    </script>
+  </body>
+</html>

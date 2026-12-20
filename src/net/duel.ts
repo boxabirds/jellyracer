@@ -1,0 +1,173 @@
+import type { Car, Controls } from '../game/physics.ts'
+import type { Progress } from '../game/circuit.ts'
+import { angle, clamp } from '../game/math.ts'
+import { Ride, chamfer } from '../game/ride.ts'
+import { trackFor } from '../game/skyway.ts'
+import { mallRoof } from '../game/mall.ts'
+import { MAX_DRIVERS, type Pose, type SkyPose, type Room } from './protocol.ts'
+import { neutral } from '../game/physics.ts'
+
+type Sender = (pose: Pose, immediate: boolean, nitro?: number) => void
+
+// Drive locally at 120 Hz. Sample controls and chassis state at 20 Hz,
+// with a separate immediate packet on every gate. Keep a predictor for
+// each seat so the arrival order of two drivers' packets never matters.
+export class Duel {
+  readonly slot: number
+  readonly room: Room
+  private transmit: Sender
+  readonly offTrack: () => void
+  private clock: () => number
+  private peers = Array.from({ length: MAX_DRIVERS }, () => ({
+    pose: undefined as Pose | undefined,
+    nitro: 0,
+    stamp: 0,
+    input: neutral(),
+  }))
+  private sent = -Infinity
+  private remainingMs = 0
+  constructor(slot: number, room: Room, clock: () => number, send: Sender, offTrack: () => void) {
+    this.slot = slot
+    this.room = room
+    this.clock = clock
+    this.transmit = send
+    this.offTrack = offTrack
+  }
+  get self() {
+    return this.room.players[this.slot]!
+  }
+  get elapsed() {
+    return (this.clock() - this.remainingMs - this.room.start) / 1000
+  }
+  // Substeps in a long frame belong at different instants on the shared
+  // race clock. The last tick of every frame always sets this to zero.
+  setStepLag(seconds: number) {
+    this.remainingMs = seconds * 1000
+  }
+  receive(pose: Pose, stamp: number, nitro = 0, slot = 1 - this.slot) {
+    const peer = this.peers[slot]
+    if (!peer || slot === this.slot || stamp < peer.stamp) return
+    peer.pose = pose
+    peer.nitro = nitro
+    peer.stamp = stamp
+  }
+  publish(car: Car, lap: Progress, control: Controls, immediate = false) {
+    // Report the most recent pose of the frame. Gate crossings are sent
+    // at their exact substep even if another crossing occurs this frame.
+    if (this.remainingMs && !immediate) return
+    const now = performance.now()
+    if (!immediate && now - this.sent < 48) return
+    this.sent = now
+    const compact = (v: number) => Math.round(v * 1000) / 1000
+    const pose: Pose = [
+      compact(car.x),
+      compact(car.z),
+      compact(car.heading),
+      compact(car.vx),
+      compact(car.vz),
+      compact(car.yaw),
+      Math.round(car.rpm),
+      car.gear,
+      compact(control.gas),
+      compact(control.brake),
+      compact(control.turn),
+      +control.drift,
+      lap.next,
+      compact(lap.s),
+    ]
+    const r = car.ride
+    const nitro = compact(car.nitro) || undefined
+    if (!r) return this.transmit(pose, immediate, nitro)
+    this.transmit(
+      [
+        ...pose,
+        compact(r.s),
+        compact(r.u),
+        compact(r.v),
+        compact(r.du),
+        compact(r.height),
+        compact(r.yaw),
+        compact(r.roll),
+        compact(r.pitch),
+        compact(r.air?.velocity.y ?? r.vertical),
+        r.air ? 2 : +r.jump,
+      ],
+      immediate,
+      nitro,
+    )
+  }
+  // Follow distance along the ribbon, not a straight chord through a loop.
+  // Airborne departures instead move in world space until the recovery.
+  private sky(car: Car, p: SkyPose, wet: number, dt: number, lag: number, input: Controls) {
+    const air = p[23] === 2
+    const jump = p[23] === 1
+    const s = p[14] + (air ? 0 : p[16] * lag)
+    const u = p[15] + (air ? 0 : p[17] * lag)
+    let r = car.ride
+    if (r) r.drive(car, input, wet, this.room.pace, dt)
+    const snap = !r || Math.abs(r.s - s) > 6 || !!r.air !== air || r.jump !== jump
+    if (!r || snap) r = car.ride = new Ride(s, u, p[16], trackFor(this.room.course))
+    const t = snap ? 1 : 1 - Math.exp(-24 * dt)
+    r.s += (s - r.s) * t
+    r.u += (u - r.u) * t
+    r.v += (p[16] - r.v) * t
+    r.du += (p[17] - r.du) * t
+    r.yaw += (p[19] - r.yaw) * t
+    r.roll += angle(p[20] - r.roll) * t
+    r.pitch += angle(p[21] - r.pitch) * t
+    r.point = r.track.at(r.s)
+    r.jump = jump
+    if (r.track.dive && !air && (jump || (r.s >= r.track.gap!.end && r.s < r.track.gap!.end + 110))) {
+      const expected = p[1] + p[4] * lag
+      r.shiftZ += (expected - r.point.pos.z - r.shiftZ) * t
+    } else r.shiftZ = 0
+    if (air) {
+      if (!r.air) r.leave(car, 'edge')
+      const v = r.air!.velocity
+      v.x = p[3]
+      v.y = p[22] - 9.81 * lag
+      v.z = p[4]
+      r.pos.x += (p[0] + v.x * lag - r.pos.x) * t
+      r.pos.y += (p[18] + (p[22] - 4.905 * lag) * lag - r.pos.y) * t
+      r.pos.z += (p[1] + v.z * lag - r.pos.z) * t
+    } else if (jump) {
+      r.vertical = p[22] - 9.81 * lag
+      r.lift = p[18] + (p[22] - 4.905 * lag) * lag - r.point.pos.y - (r.track.dive ? 0 : chamfer(r.u))
+    }
+    r.pose(car)
+  }
+  // Continue the peer's last input between packets, then blend position and
+  // velocity towards the packet projected forward by the measured delay.
+  predict(car: Car, lap: Progress, wet: number, dt: number, grid: boolean, slot = 1 - this.slot) {
+    const { pose: p, stamp, input, nitro } = this.peers[slot]
+    const age = clamp((this.clock() - this.remainingMs - stamp) / 1000, 0, 0.55)
+    car.nitro = !grid && age < 0.4 ? nitro : 0
+    input.gas = p && age < 0.4 ? p[8] : 0
+    input.brake = p && age < 0.4 ? p[9] : 0
+    input.turn = p && age < 0.4 ? p[10] : 0
+    input.drift = !!p && age < 0.4 && !!p[11]
+    if (grid) car.engine.step(car.spec, 0, input.gas, false, 0, dt, true)
+    else if (p?.length === 24) this.sky(car, p, wet, dt, Math.min(age, 0.15), input)
+    else {
+      car.ride = undefined
+      car.step(input, lap.circuit.mall ? wet * (1 - mallRoof(car.x, car.z)) : wet, dt)
+    }
+    if (!p) return
+    car.engine.rpm += (p[6] - car.engine.rpm) * (1 - Math.exp(-17 * dt))
+    car.engine.gear = p[7]
+    if (grid) return
+    lap.s = p[13]
+    lap.next = p[12]
+    if (p.length === 24) return
+    const lag = Math.min(age, 0.15)
+    const x = p[0] + p[3] * lag,
+      z = p[1] + p[4] * lag
+    const blend = Math.hypot(x - car.x, z - car.z) > 6 ? 1 : 1 - Math.exp(-24 * dt)
+    car.x += (x - car.x) * blend
+    car.z += (z - car.z) * blend
+    car.vx += (p[3] - car.vx) * blend
+    car.vz += (p[4] - car.vz) * blend
+    car.heading += angle(p[2] + p[5] * lag - car.heading) * blend
+    car.yaw += (p[5] - car.yaw) * blend
+  }
+}

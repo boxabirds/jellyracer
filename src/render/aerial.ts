@@ -1,0 +1,84 @@
+import * as T from 'three/webgpu'
+import { clamp, smooth } from '../game/math.ts'
+import type { Car } from '../game/physics.ts'
+import type { Axis } from '../game/skyway.ts'
+import { quay } from '../game/skyway.ts'
+const right = new T.Vector3(),
+  horizon = new T.Vector3(0, 1, 0),
+  up = new T.Vector3(),
+  back = new T.Vector3(),
+  rotation = new T.Matrix4()
+const at = new T.Vector3(),
+  sight = new T.Vector3(),
+  direction = new T.Vector3()
+export function align(target: T.Object3D, frame: { right: Axis; up: Axis; forward: Axis }) {
+  const r = right.copy(frame.right),
+    u = up.copy(frame.up),
+    b = back.copy(frame.forward).negate()
+  target.quaternion.setFromRotationMatrix(rotation.makeBasis(r, u, b))
+}
+export function followSky(
+  camera: T.PerspectiveCamera,
+  car: Car,
+  wide: boolean,
+  inside: boolean,
+  orbit: number,
+  shock: number,
+  extraFov = 0,
+) {
+  const r = car.ride!
+  const p = at.copy(r.pos)
+  const normal = up.copy(r.up)
+  const side = right.copy(r.right)
+  const f = direction.copy(r.forward)
+  const speed = clamp(Math.abs(r.v) / 60)
+  const portrait = Math.max(0, 1.12 - camera.aspect)
+  const aiming =
+    r.track.dive && !r.air && Math.abs(orbit) < 0.04 && r.s < r.track.gap!.end
+      ? smooth((r.s - r.track.gap!.start + 46) / 60) * smooth(r.pos.y / 118)
+      : 0
+  camera.up.copy(normal)
+  if (inside && !r.air) {
+    align(camera, r)
+    camera.position
+      .copy(p)
+      .addScaledVector(f, 0.24)
+      .addScaledVector(side, -0.323)
+      .addScaledVector(normal, 1.146 + car.height + shock * 0.052)
+    camera.rotateY(-r.yaw)
+    camera.rotateX(
+      -0.032 + car.pitch * 0.62 + clamp(r.point.normalBend * 3.31, -0.04, 0.116) - aiming * 0.091,
+    )
+    camera.rotateZ(car.roll * 0.71 + r.roll * 0.66)
+    camera.fov = 70 + portrait * 34 + speed * 8
+  } else {
+    const spiral = !r.air && r.point.section.kind === 'spiral' ? smooth((1 - r.up.y) * 4) : 0
+    const spin = orbit + r.yaw * 0.49 + spiral * 0.132
+    if (spiral) camera.up.lerp(horizon, 0.39 * spiral).normalize()
+    const heading = back.copy(f).multiplyScalar(Math.cos(spin)).addScaledVector(side, Math.sin(spin))
+    const arm = (wide ? 10.75 : 7.56) + speed * 0.63 + portrait * 2.23 + (r.air ? 2.1 : 0)
+    const lift = (wide ? 5.21 : 3.45) + 0.33 * speed + 0.52 * portrait + shock * 0.085 + spiral * 0.81
+    camera.position
+      .copy(p)
+      .addScaledVector(heading, -arm)
+      .addScaledVector(normal, lift + aiming * 3.66)
+    if (r.track.dive && r.s > r.track.exit - 165) {
+      // Leave headroom under the waterfront crossing, including the far
+      // chase camera on a portrait phone. Ease out once the lens is clear.
+      const under = smooth((quay.portalZ + 20 - camera.position.z) / 20)
+      camera.position.y -= under * Math.max(0, camera.position.y + 2.21)
+      const limit = quay.half - 0.81
+      camera.position.x = clamp(camera.position.x, quay.x - limit, quay.x + limit)
+    }
+    const focus = sight
+      .copy(p)
+      .addScaledVector(heading, wide ? 8.28 : 6.98)
+      .addScaledVector(normal, 1.34 + (r.air ? -0.15 : clamp(r.point.normalBend * 31, -0.49, 1.25)))
+    focus.addScaledVector(normal, -aiming * 1.57)
+    camera.lookAt(focus)
+    camera.rotateZ(car.ay * 0.00158 + shock * 0.009)
+    camera.fov = (wide ? 54 : 60) + speed * 10 + portrait * 20 + spiral * 6
+  }
+  camera.fov += extraFov
+  camera.updateProjectionMatrix()
+}

@@ -1,0 +1,1296 @@
+import * as T from 'three/webgpu'
+import type { Sound } from '../audio/sound.ts'
+import { cars } from '../game/cars.ts'
+import { braking } from '../game/circuit.ts'
+import { difficulties, type Game } from '../game/game.ts'
+import { angle, distance } from '../game/math.ts'
+import { wallDistance } from '../game/collision.ts'
+import { valleySpeed } from '../game/ride.ts'
+import { targetZ } from '../game/skyway.ts'
+import { stops } from '../game/tour.ts'
+import { climates, lightingModes } from '../game/weather.ts'
+import { Records } from '../game/records.ts'
+import type { Chase } from '../render/camera.ts'
+import { Photo } from '../render/photo.ts'
+import type { Stage } from '../render/stage.ts'
+import { Input } from './controls.ts'
+import { Pad, navigatePanel, type PadButton } from './pad.ts'
+import { icon, type Icon } from './icons.ts'
+import { district, Minimap } from './map.ts'
+import { guide } from './guide.ts'
+import { nitroStats, view } from './view.ts'
+import { Friends, invitedRoom } from './friends.ts'
+import { driverColors, inviteURL, newCode, occupied } from '../net/protocol.ts'
+import { preferences, preferencesKey } from './preferences.ts'
+import { CircuitPicker } from './circuits.ts'
+import './style.css'
+import './friends.css'
+import './circuits.css'
+
+type Pane = 'guide' | 'settings' | 'help' | 'tracks' | 'results' | 'friends' | 'recent'
+const renderScales = [1, 0.713, 1, 1.304]
+const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
+const show = (id: string, on: boolean) => {
+  byId(id).hidden = !on
+}
+const text = (id: string, value: string) => {
+  const el = byId(id)
+  if (el.textContent !== value) el.textContent = value
+}
+const click = (id: string, action: () => void) =>
+  byId(id).addEventListener('click', function () {
+    this.blur()
+    action()
+  })
+const options = (id: string, names: readonly string[]) => {
+  const control = byId<HTMLSelectElement>(id)
+  control.innerHTML = names.map((name) => '<option>' + name + '</option>').join('')
+  return control
+}
+const clock = (seconds: number) => {
+  const ms = Math.floor(1000 * seconds)
+  return (
+    Math.floor(ms / 60000) +
+    ':' +
+    String(Math.floor(ms / 1000) % 60).padStart(2, '0') +
+    '.' +
+    String(ms % 1000).padStart(3, '0')
+  )
+}
+export class Interface {
+  readonly input: Input
+  readonly pad = new Pad((key) => this.controller(key))
+  readonly photo: Photo
+  private records = new Records()
+  private picker: CircuitPicker
+  private fromPause = false
+  private map: Minimap
+  private game: Game
+  private chase: Chase
+  private stage: Stage
+  private sound: Sound
+  private friends: Friends
+  private rivalPos = new T.Vector3()
+  private pane?: Pane
+  private lastIcon = ''
+  private noteUntil = 0
+  private updateAt = 0
+  private frames = 0
+  private slow = 0
+  private fast = 0
+  private mapAt = 0
+  private previousFocus?: HTMLElement
+  private lastMode = ''
+  private cursorMode = ''
+  private cursorUntil = 0
+  private lastUI = ''
+  private lastSong = ''
+  private radioTimer = 0
+  private prompted = false
+  private exterior = 0
+  quality = 0
+  constructor(game: Game, chase: Chase, stage: Stage, sound: Sound) {
+    this.game = game
+    this.chase = chase
+    this.stage = stage
+    this.sound = sound
+    byId('ui').innerHTML = view
+    this.map = new Minimap(byId('map'))
+    this.input = new Input((code) => this.command(code))
+    this.photo = new Photo(stage)
+    window.addEventListener(
+      'pointermove',
+      (event) => {
+        if (event.pointerType !== 'touch') this.updateCursor(true)
+      },
+      { capture: true, passive: true },
+    )
+    this.friends = new Friends(
+      game,
+      (match) => {
+        this.close(false)
+        this.noteUntil = 0
+        this.lastMode = ''
+        game.start(true, match)
+        this.selector()
+      },
+      () => this.lobby(),
+      (code) => this.invite(code),
+      (code) => this.rooms(false, code),
+    )
+    click('friends', () => this.rooms())
+    click('recentGames', () => this.rooms(true))
+    const next = (id: number) => {
+      game.select(id)
+      this.selector()
+    }
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && this.pane) e.preventDefault()
+      if (
+        e.key === 'Tab' &&
+        !e.shiftKey &&
+        !e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !this.pane &&
+        !this.photo.active &&
+        (game.racing || game.mode === 'roam')
+      ) {
+        e.preventDefault()
+        if (!e.repeat) this.driverView()
+        return
+      }
+      if (e.key === 'Tab' && this.pane) {
+        const els = Array.from(byId('panel').querySelectorAll<HTMLElement>('input,button,select')).filter(
+          (el) => el.offsetParent !== null,
+        )
+        if (document.activeElement === els.at(-1) && !e.shiftKey) {
+          els[0].focus()
+          e.preventDefault()
+        } else if (document.activeElement === els[0] && e.shiftKey) {
+          els.at(-1)?.focus()
+          e.preventDefault()
+        }
+      }
+    })
+    window.addEventListener('blur', () => {
+      if (!this.photo.active && !this.pane && game.mode !== 'garage') this.open('settings')
+    })
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.input.clear()
+        if (!this.photo.active && game.mode !== 'garage' && !this.pane) this.open('settings')
+      }
+    })
+    click('prev', () => next(game.selected - 1))
+    click('next', () => next(game.selected + 1))
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('.dot'))
+      btn.onclick = () => {
+        btn.blur()
+        next(+btn.dataset.id!)
+      }
+    click('roam', () => this.start(false))
+    click('race', () => this.open('tracks'))
+    click('challenge', () => this.start(true))
+    click('audio', () => this.mute())
+    click('radio', () => this.radioButton())
+    click('keys', () => this.open('help'))
+    click('settings', () => this.open('settings'))
+    click('photo', () => this.enterPhoto())
+    click('exitPhoto', () => this.exitPhoto())
+    click('closer', () => this.photo.move(0, 0, -0.126))
+    click('wider', () => this.photo.move(0, 0, 0.126))
+    click('savePhoto', () => this.savePhoto())
+    const exposure = byId<HTMLInputElement>('exposure')
+    exposure.oninput = () => {
+      this.photo.exposure = +exposure.value * 0.1
+      stage.dirty = true
+    }
+    click('course', () => this.open('tracks'))
+    click('stars', () => this.open('guide'))
+    click('mapWrap', () => this.open('guide'))
+    byId('guidePane').addEventListener('click', (e) => {
+      const button = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-target]')
+      if (!button || button.disabled) return
+      const id = Number(button.dataset.target)
+      if (id === -3) game.recover()
+      else if (id === -2) {
+        game.tour.reset()
+        this.saveTour()
+      } else if (id >= 0) {
+        game.tour.pick(id)
+        this.note(game.tour.target < 0 ? 'Route cleared' : stops[id].name)
+      }
+      this.close()
+    })
+    try {
+      const saved = Number(localStorage.getItem('jellyracer.v1.stars')) || 0
+      stops.forEach((_, i) => {
+        if (saved & (1 << i)) game.tour.found.add(i)
+      })
+    } catch {
+      /* Private windows can disable storage. */
+    }
+    click('close', () => this.close())
+    click('home', () => this.garage())
+    click('back', () => this.garage())
+    click('resume', () => this.close())
+    click('reset', () => game.recover())
+    click('changeView', () => this.driverView())
+    click('wipe', () => this.command('KeyE'))
+    click('regain', () => game.recover())
+    // A second finger on the boost button must work while holding gas.
+    byId('nitro').addEventListener('pointerdown', (event) => {
+      if (event.button === 0) game.boost()
+    })
+    // A keyboard or assistive click has no preceding pointer press.
+    byId('nitro').addEventListener('click', (event) => {
+      if (!event.detail) game.boost()
+    })
+    click('again', () => this.rematch())
+    click('restart', () => this.start(game.mode !== 'roam'))
+    byId('shade').addEventListener('click', (e) => {
+      if (e.target === byId('shade') && this.pane !== 'results') this.close()
+    })
+    this.picker = new CircuitPicker(
+      game,
+      () => this.selector(),
+      () => this.savePreferences(),
+    )
+    click('startRace', () => this.start(true))
+    click('inviteCircuit', () => {
+      this.close()
+      this.invite()
+    })
+    click('nextCircuit', () => {
+      const next = this.records.next(game.course)
+      this.garage()
+      if (next >= 0) game.route(next)
+      this.selector()
+      this.open('tracks')
+    })
+    const weather = options('climate', climates)
+    const weatherOn = byId<HTMLInputElement>('weatherOn')
+    weatherOn.onchange = () => {
+      game.weather.enabled = weatherOn.checked
+      weather.disabled = !weatherOn.checked
+    }
+    weather.onchange = () => {
+      game.weather.preset = weather.selectedIndex
+    }
+    const lighting = options('lighting', lightingModes)
+    lighting.onchange = () => {
+      game.weather.lighting = lighting.selectedIndex
+    }
+    const difficulty = options('level', difficulties)
+    difficulty.onchange = () => {
+      game.difficulty = difficulty.selectedIndex
+    }
+    const camera = byId<HTMLSelectElement>('camera')
+    camera.onchange = () => {
+      if (chase.view !== 2) this.exterior = chase.view
+      chase.view = camera.selectedIndex
+      this.prompted = false
+    }
+    const quality = byId<HTMLSelectElement>('quality')
+    quality.onchange = () => {
+      this.quality = quality.selectedIndex
+      stage.resize(renderScales[this.quality])
+    }
+    const volume = byId<HTMLInputElement>('volume')
+    volume.oninput = () => {
+      sound.volume = +volume.value / 100
+      if (!sound.enabled && sound.volume > 0) this.mute()
+    }
+    const { radio } = sound
+    const music = byId<HTMLInputElement>('music')
+    music.onchange = () => {
+      if (music.checked && !sound.enabled) this.mute()
+      radio.setEnabled(music.checked)
+      void sound.unlock()
+    }
+    const musicVolume = byId<HTMLInputElement>('musicVolume')
+    musicVolume.oninput = () => {
+      if (!sound.enabled && +musicVolume.value > 0) this.mute()
+      radio.setVolume(+musicVolume.value / 100)
+    }
+    const monitor = byId<HTMLInputElement>('monitor')
+    monitor.onchange = () => show('fps', monitor.checked)
+    const vibration = byId<HTMLInputElement>('vibration')
+    vibration.checked = this.pad.vibration
+    vibration.onchange = () => {
+      this.pad.vibration = vibration.checked
+    }
+    const motion = byId<HTMLInputElement>('motion')
+    motion.checked = stage.motionBlur = !matchMedia('(prefers-reduced-motion: reduce)').matches
+    motion.onchange = () => {
+      stage.motionBlur = motion.checked
+    }
+    try {
+      const prefs = preferences()
+      this.volumeIcon()
+      if (Number.isInteger(prefs.pace) && difficulties[prefs.pace]) game.difficulty = prefs.pace
+      if (typeof prefs.weather === 'boolean') game.weather.enabled = prefs.weather
+      if (Number.isInteger(prefs.climate) && climates[prefs.climate]) game.weather.preset = prefs.climate
+      if (Number.isInteger(prefs.quality) && renderScales[prefs.quality]) {
+        quality.selectedIndex = this.quality = prefs.quality
+        if (this.quality) stage.resize(renderScales[this.quality])
+      }
+      if (typeof prefs.motion === 'boolean') motion.checked = stage.motionBlur = prefs.motion
+      if (typeof prefs.vibration === 'boolean') vibration.checked = this.pad.vibration = prefs.vibration
+      if (Number.isInteger(prefs.lighting) && lightingModes[prefs.lighting]) {
+        game.weather.lighting = prefs.lighting
+        game.weather.night = +(prefs.lighting === 1)
+      }
+      chase.view = [0, 1, 2].includes(prefs.view) ? prefs.view : +(prefs.wide === true)
+      this.exterior = chase.view === 2 ? +(prefs.wide === true) : chase.view
+      monitor.checked = prefs.monitor === true
+      show('fps', monitor.checked)
+    } catch {
+      /* Use defaults if the browser does not provide local storage. */
+    }
+    byId('settingsPane').addEventListener('change', () => this.savePreferences())
+    radio.onChange = () => this.radioDisplay()
+    this.radioDisplay()
+    const recommended = this.records.next()
+    if (recommended > 0 && !invitedRoom() && !new URL(location.href).searchParams.has('map'))
+      game.route(recommended)
+    this.selector()
+    const invite = invitedRoom()
+    if (document.documentElement.hasAttribute('data-portable')) {
+      show('recentGames', false)
+      byId('friends').title = 'Open the online game to race a friend'
+      byId('friends').querySelector('span')!.textContent = 'Race online ↗'
+    } else if (invite) this.invite(new URL(location.href).searchParams.has('host') ? undefined : invite)
+  }
+  private rooms(recent = false, missing = '') {
+    if (document.documentElement.hasAttribute('data-portable')) return this.invite()
+    this.friends.history((code) => this.invite(code), missing)
+    this.open('recent')
+    byId('panel').scrollTop = 0
+    if (recent) byId('recentList').querySelector<HTMLButtonElement>('.rejoinRoom')?.focus()
+    else if (matchMedia('(pointer: fine)').matches) {
+      const field = byId<HTMLInputElement>('inviteCode')
+      field.focus()
+      if (missing) field.select()
+    }
+  }
+  private invite(code?: string) {
+    if (document.documentElement.hasAttribute('data-portable')) {
+      const url = inviteURL('https://jellyracer.away.software', newCode())
+      url.searchParams.set('host', '1')
+      url.searchParams.set('course', String(this.game.course))
+      url.searchParams.set('car', String(this.game.selected))
+      window.open(url.href, '_blank', 'noopener,noreferrer')
+      return
+    }
+    this.friends.open(code)
+    this.open('friends')
+  }
+  private lobby() {
+    if (this.pane) this.close(false)
+    this.game.park()
+    this.selector()
+    this.open('friends')
+    this.friends.draw()
+  }
+  private rematch() {
+    if (this.game.online) {
+      this.lobby()
+      this.friends.rematch()
+    } else this.start(true)
+  }
+  private savePreferences() {
+    const prefs = {
+      muted: !this.sound.enabled,
+      volume: this.sound.volume,
+      music: this.sound.radio.enabled,
+      musicVolume: this.sound.radio.volume,
+      view: this.chase.view,
+      wide: this.chase.inside ? this.exterior === 1 : this.chase.far,
+      pace: this.game.difficulty,
+      quality: this.quality,
+      motion: this.stage.motionBlur,
+      monitor: byId<HTMLInputElement>('monitor').checked,
+      vibration: this.pad.vibration,
+      lighting: this.game.weather.lighting,
+      weather: this.game.weather.enabled,
+      climate: this.game.weather.preset,
+    }
+    try {
+      localStorage.setItem(preferencesKey, JSON.stringify(prefs))
+    } catch {
+      /* Retain in memory. */
+    }
+  }
+  private enterPhoto() {
+    this.fromPause = this.pane === 'settings'
+    if (this.fromPause) this.close()
+    this.input.clear()
+    this.photo.open(this.game.player)
+    this.game.paused = true
+    this.updateCursor()
+    byId('ui').classList.add('photographing')
+    show('photoUI', true)
+    byId<HTMLInputElement>('exposure').value = '0'
+    text('photoHint', 'Drag to orbit · Scroll or pinch to zoom')
+  }
+  private exitPhoto() {
+    this.photo.close()
+    this.input.clear()
+    this.game.paused = false
+    byId('ui').classList.remove('photographing')
+    show('photoUI', false)
+    if (this.fromPause) this.open('settings')
+  }
+  private savePhoto() {
+    this.photo.request((ok) =>
+      text('photoHint', ok ? 'PNG ready · Check your downloads' : 'Unable to save this photo'),
+    )
+  }
+  private mute() {
+    this.sound.toggle()
+    this.volumeIcon()
+    this.savePreferences()
+  }
+  private volumeIcon() {
+    const on = this.sound.enabled
+    const btn = byId('audio')
+    btn.title = on ? 'Mute sound (M)' : 'Enable sound (M)'
+    btn.setAttribute('aria-label', btn.title)
+    btn.innerHTML = icon(on ? 'sound' : 'mute')
+    byId<HTMLInputElement>('volume').value = String(this.sound.volume * 100)
+  }
+  private radioButton() {
+    const { sound } = this
+    const { radio } = sound
+    if (radio.driving && radio.playing) {
+      radio.next()
+      return
+    }
+    const turnOn = !radio.playing
+    if (turnOn && !sound.enabled) this.mute()
+    radio.setEnabled(turnOn)
+    void sound.unlock()
+    this.savePreferences()
+  }
+  private radioDisplay() {
+    const { radio } = this.sound
+    const button = byId('radio')
+    const song = radio.driving && radio.playing ? (radio.current?.title ?? '') : ''
+    button.classList.toggle('playing', radio.playing)
+    button.classList.toggle('tuned', !!song)
+    const label = song
+      ? 'Jelly FM · ' + song + ' · Next song (N)'
+      : radio.playing
+        ? 'Turn music off'
+        : 'Play Jelly FM'
+    button.title = label
+    button.setAttribute('aria-label', label)
+    byId('radioAction').innerHTML = icon(song ? 'skip' : radio.playing ? 'pause' : 'play')
+    text('nowPlaying', song)
+    show('nowPlaying', !!song)
+    byId<HTMLInputElement>('music').checked = radio.enabled
+    const slider = byId<HTMLInputElement>('musicVolume')
+    slider.value = String(Math.round(radio.volume * 100))
+    slider.disabled = !radio.enabled
+    text('musicLevel', slider.value + '%')
+    if (song === this.lastSong) return
+    this.lastSong = song
+    window.clearTimeout(this.radioTimer)
+    show('radioToast', !!song)
+    if (song) {
+      text('radioToast', song)
+      this.radioTimer = window.setTimeout(() => show('radioToast', false), 3200)
+    }
+  }
+  private selector() {
+    const { selected, circuit } = this.game
+    const car = cars[selected]
+    text('model', car.name)
+    const traits = [car.drive ? 'AWD' : 'RWD', car.cylinders === 10 ? 'V10' : 'Turbo I' + car.cylinders]
+    byId('specs').innerHTML = [...traits, car.top + ' km/h'].join('<i></i>')
+    text('garageNitro', nitroStats(car))
+    byId('nitro').title = nitroStats(car) + ' (Space)'
+    text('courseName', circuit.name)
+    text('length', (circuit.length / 1000).toFixed(2) + ' km')
+    document
+      .querySelectorAll<HTMLButtonElement>('.dot')
+      .forEach((el, i) => el.setAttribute('aria-pressed', String(i === selected)))
+  }
+  poll(dt: number) {
+    const { pad, photo, game } = this
+    pad.read(!!this.pane || (!photo.active && game.mode === 'garage'))
+    if (game.online && this.pane && game.racing)
+      return { gas: 0, turn: 0, brake: game.player.speed > 0.8 ? 0.58 : 0, drift: false, rev: false }
+    if (photo.active && (pad.steer || pad.lift || pad.throttle || pad.brake)) {
+      photo.move(dt * pad.steer * 1.82, dt * pad.lift * 1.26, dt * (pad.brake - pad.throttle))
+    }
+    return this.input.drive(pad)
+  }
+  private controller(button: PadButton) {
+    if (button === 'Menu' || button === 'B') {
+      this.command('Escape')
+      return
+    }
+    if (this.photo.active) {
+      if (button === 'A') this.savePhoto()
+      if (button === 'RB') this.exitPhoto()
+      if (button === 'Left' || button === 'Right') {
+        const exposure = byId<HTMLInputElement>('exposure')
+        exposure.stepUp(button === 'Left' ? -1 : 1)
+        exposure.dispatchEvent(new Event('input'))
+      }
+      return
+    }
+    if (this.pane) {
+      if (
+        this.pane === 'tracks' &&
+        (button === 'LB' ||
+          button === 'RB' ||
+          (document.activeElement !== byId('coursePace') && (button === 'Left' || button === 'Right')))
+      ) {
+        this.picker.step(button === 'Right' || button === 'RB' ? 1 : -1)
+        byId('startRace').focus({ preventScroll: true })
+      } else if (this.pane === 'guide' && button === 'View') this.close()
+      else if (this.pane === 'help' && (button === 'Up' || button === 'Down'))
+        byId('panel').scrollBy(0, button === 'Down' ? 94 : -94)
+      else navigatePanel(byId('panel'), button)
+      return
+    }
+    const choices: Partial<Record<PadButton, string>> =
+      this.game.mode === 'garage'
+        ? {
+            A: 'Enter',
+            X: 'KeyF',
+            Y: 'KeyQ',
+            LB: 'ArrowLeft',
+            RB: 'ArrowRight',
+            Left: 'ArrowLeft',
+            Right: 'ArrowRight',
+            View: 'Slash',
+            R3: 'KeyJ',
+          }
+        : {
+            A: this.game.mode === 'roam' && this.pad.rear ? 'Enter' : 'Space',
+            Y: 'KeyC',
+            L3: 'KeyB',
+            Up: 'KeyR',
+            Down: 'KeyT',
+            Left: 'Slash',
+            Right: 'KeyM',
+            R3: 'KeyN',
+            View: 'KeyG',
+            RB: 'KeyH',
+          }
+    const code = choices[button]
+    if (code) this.command(code)
+  }
+  private driverView() {
+    if (this.chase.view !== 2) this.exterior = this.chase.view
+    this.chase.view = this.chase.view === 2 ? this.exterior : 2
+    this.prompted = false
+    this.savePreferences()
+  }
+  private command(code: string) {
+    const { game, chase } = this
+    if (this.photo.active) {
+      if (code === 'Escape' || code === 'KeyH') this.exitPhoto()
+      if (code === 'Enter') this.savePhoto()
+      return
+    }
+    if (code === 'KeyH' && !game.online && (!this.pane || this.pane === 'settings')) {
+      this.enterPhoto()
+      return
+    }
+    if (code === 'KeyM') {
+      this.mute()
+      return
+    }
+    void this.sound.unlock()
+    if (this.pane) {
+      if (
+        code === 'Escape' ||
+        (code === 'KeyP' && this.pane === 'settings') ||
+        (code === 'KeyQ' && this.pane === 'tracks') ||
+        (code === 'KeyG' && this.pane === 'guide')
+      )
+        this.close()
+      else if (this.pane === 'tracks') {
+        if (['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD'].includes(code)) {
+          this.picker.step(code === 'ArrowRight' || code === 'KeyD' ? 1 : -1)
+          byId('startRace').focus({ preventScroll: true })
+        }
+        if (code === 'Enter' || code === 'Space') this.start(true)
+      } else if (code === 'Enter' && this.pane === 'results') this.rematch()
+      return
+    }
+    if (code === 'Escape' || code === 'KeyP') this.open('settings')
+    else if (code === 'Slash') this.open('help')
+    else if (game.online && (code === 'KeyT' || code === 'KeyL')) this.note('Weather and lighting are shared')
+    else if (code === 'KeyT') {
+      game.weather.preset = game.weather.enabled ? (game.weather.preset + 1) % climates.length : 0
+      game.weather.enabled = true
+      this.savePreferences()
+      this.note(climates[game.weather.preset])
+    } else if (code === 'KeyL') {
+      game.weather.lighting = (game.weather.lighting + 1) % lightingModes.length
+      this.note(lightingModes[game.weather.lighting] + ' lighting')
+      this.savePreferences()
+    } else if (game.mode === 'garage') {
+      if (code === 'KeyJ') return this.rooms()
+      if (code === 'KeyQ') {
+        this.open('tracks')
+        return
+      }
+      if (/^Digit\d$/.test(code) && cars[+code[5] - 1]) game.select(+code[5] - 1)
+      if (['ArrowLeft', 'KeyA'].includes(code)) game.select(game.selected - 1)
+      if (['ArrowRight', 'KeyD'].includes(code)) game.select(game.selected + 1)
+      if (['KeyF', 'KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'].includes(code)) this.start(false)
+      if (code === 'Enter') this.open('tracks')
+      if (code === 'Space') this.start(true)
+      this.selector()
+    } else if (code === 'Space') game.boost()
+    else if (code === 'KeyN') this.sound.radio.next()
+    else if (code === 'KeyG') this.open('guide')
+    else if (code === 'KeyR') game.recover()
+    else if (code === 'KeyC') {
+      if (chase.view !== 2) this.exterior = chase.view
+      chase.view = (chase.view + 1) % 3
+      this.prompted = false
+      this.savePreferences()
+    } else if (code === 'KeyE' || code === 'KeyB') {
+      game.wipers.toggle()
+      this.prompted = true
+      this.note(game.wipers.active ? 'Wipers on' : 'Wipers off')
+    } else if (code === 'Enter' && game.mode === 'roam') this.start(true)
+  }
+  private start(race: boolean) {
+    if (this.pane) this.close(false)
+    this.noteUntil = 0
+    this.lastMode = ''
+    this.game.start(race)
+  }
+  private garage() {
+    this.close(false)
+    this.friends.leave()
+    this.noteUntil = 0
+    this.game.park()
+    this.selector()
+  }
+  private open(pane: Pane) {
+    const { game } = this
+    this.input.clear()
+    this.previousFocus = document.activeElement as HTMLElement
+    this.pane = pane
+    this.updateCursor()
+    game.paused = pane !== 'results' && !game.online
+    byId('shade').classList.toggle('podium', pane === 'results')
+    if (pane === 'guide') byId('guidePane').innerHTML = guide(game)
+    if (pane === 'tracks') this.picker.open(this.records, clock)
+    for (const name of ['guide', 'settings', 'help', 'tracks', 'results', 'friends', 'recent'])
+      show(name + 'Pane', name === pane)
+    const title = {
+      friends: 'Race friends',
+      recent: 'Race friends',
+      guide: 'City map',
+      settings: game.mode === 'garage' || game.online ? 'Settings' : 'Paused',
+      tracks: 'Choose circuit',
+      help: 'Controls',
+      results: game.leading ? 'You win!' : 'Mochi wins',
+    }
+    text('title', title[pane])
+    const settingsIcon = byId('close')
+    show('photo', pane === 'settings' && !game.online)
+    show('liveNotice', !!game.online)
+    show('restart', !game.online)
+    if (pane === 'help')
+      for (const el of byId('helpPane').querySelectorAll<HTMLElement>('[data-solo]'))
+        el.hidden = !!game.online
+    for (const id of ['weatherOn', 'lighting', 'level']) byId<HTMLSelectElement>(id).disabled = !!game.online
+    byId<HTMLInputElement>('weatherOn').checked = game.weather.enabled
+    byId<HTMLSelectElement>('climate').disabled = !!game.online || !game.weather.enabled
+    byId('home').querySelector('span')!.textContent = game.online ? 'Leave race' : 'Garage'
+    show('pauseBtns', game.mode !== 'garage')
+    show('shade', true)
+    settingsIcon.focus({ preventScroll: true })
+    if (pane === 'tracks') byId('startRace').focus({ preventScroll: true })
+    byId<HTMLSelectElement>('climate').selectedIndex = game.weather.preset
+    byId<HTMLSelectElement>('lighting').selectedIndex = game.weather.lighting
+    byId<HTMLSelectElement>('level').selectedIndex = game.difficulty
+    byId<HTMLSelectElement>('camera').selectedIndex = this.chase.view
+    byId<HTMLInputElement>('volume').value = String(this.sound.volume * 100)
+    if (pane === 'results') {
+      show('nextCircuit', false)
+      byId('again').classList.add('primary')
+      byId('again').focus({ preventScroll: true })
+      if (game.online) {
+        const { room } = game.online
+        const winner = room.players[room.winner]!
+        byId('title').innerHTML = icon(game.leading ? 'trophy' : 'flag') + '<span></span>'
+        byId('title').querySelector('span')!.textContent = game.leading ? 'You win!' : winner.name + ' wins'
+        text('resultTime', clock(room.time))
+        byId('resultMeta').innerHTML = `
+          <div class="resultCourse">${game.circuit.name} · ${game.player.spec.name}</div>
+          <div class="record" id="duelTitle"></div>
+          <div class="resultRow">${icon('flag')}Your gates<strong>${game.lap.next} / ${game.circuit.gates.length}</strong></div>
+          <div class="resultRow">${icon('next')}Top speed<strong>${Math.round(game.topSpeed * 3.6)} km/h</strong></div>
+          <div class="resultRow">${icon('tire')}Longest drift<strong>${Math.round(game.driftBest)} m</strong></div>`
+        text(
+          'duelTitle',
+          room.offTrack !== undefined && room.players[room.offTrack]
+            ? room.players[room.offTrack]!.name + ' left the track · DNF'
+            : 'Winning time · You placed ' + game.place + ' of ' + occupied(room).length,
+        )
+        const standings = document.createElement('div')
+        standings.id = 'standings'
+        for (const [i, slot] of (room.order ?? occupied(room)).entries()) {
+          const p = room.players[slot]
+          if (!p) continue
+          const row = document.createElement('div')
+          row.classList.toggle('you', slot === game.online.slot)
+          const name = document.createElement('span')
+          name.textContent = i + 1 + '  ' + p.name
+          const vehicle = document.createElement('small')
+          vehicle.textContent = room.retired?.includes(slot) ? 'DNF' : cars[p.car].name
+          row.append(name, vehicle)
+          standings.append(row)
+        }
+        byId('duelTitle').after(standings)
+        return
+      }
+      if (game.out) {
+        text('title', 'Off the track')
+        text('resultTime', 'DNF')
+        byId('resultMeta').innerHTML =
+          '<div class="resultCourse">Skyline Rush · Pro</div><div class="record">Mochi wins</div><p>Brake before a banked turn. Cross the edge on Pro and the race ends here.</p>'
+        return
+      }
+      const time = game.lap.finish
+      const improved = this.records.finish(game.course, game.lap.splits, game.leading ? game.racePace : -1)
+      const record = this.records.list[game.course].time
+      if (game.leading) {
+        const next = this.records.next(game.course)
+        show('nextCircuit', true)
+        byId('again').classList.remove('primary')
+        const button = byId('nextCircuit')
+        button.innerHTML = icon(next < 0 ? 'trophy' : 'arrow') + '<span></span>'
+        button.querySelector('span')!.textContent =
+          next < 0 ? 'View trophies' : 'Next · ' + this.picker.name(next)
+        button.focus({ preventScroll: true })
+      }
+      text('resultTime', clock(time))
+      const medal = game.leading ? icon('trophy') : icon('flag')
+      const gap = game.aiLap.finish
+        ? '+' + clock(Math.max(0, time - game.aiLap.finish))
+        : Math.max(1, Math.round(game.circuit.length - game.aiLap.s)) + ' m'
+      byId('title').innerHTML = medal + (game.leading ? ' You win!' : ' Mochi wins')
+      byId('resultMeta').innerHTML = `
+        <div class="resultCourse">${game.circuit.name} · ${game.player.spec.name}</div>
+        <div class="record">${improved ? 'New personal best' : 'Personal best · ' + clock(record)}${game.leading ? ' · ' + difficulties[game.racePace] + ' trophy' : ''}</div>
+        <div class="resultRow">${icon('flag')}${game.leading ? 'Lead over Mochi' : 'Gap to Mochi'}<strong>${gap}</strong></div>
+        <div class="resultRow">${icon('next')}Top speed<strong>${Math.round(game.topSpeed * 3.6)} km/h</strong></div>
+        <div class="resultRow">${icon('tire')}Longest drift<strong>${Math.round(game.driftBest)} m</strong></div>
+        <div class="resultRow">${icon('star')}Jelly bumps<strong>${game.playerBumps}</strong></div>`
+    }
+  }
+  private close(home = true) {
+    if ((this.pane === 'results' || this.pane === 'friends') && home) {
+      this.friends.leave()
+      this.game.park()
+      this.selector()
+    }
+    this.pane = undefined
+    this.game.paused = false
+    show('shade', false)
+    this.previousFocus?.blur()
+    this.input.clear()
+  }
+  private saveTour() {
+    let mask = 0
+    for (const id of this.game.tour.found) mask |= 1 << id
+    try {
+      localStorage.setItem('jellyracer.v1.stars', String(mask))
+    } catch {
+      /* Progress remains in memory. */
+    }
+  }
+  star(id: number) {
+    this.saveTour()
+    const tour = this.game.tour
+    this.note(
+      tour.complete
+        ? 'All eight stars collected!'
+        : stops[id].name + '  ·  ' + tour.found.size + ' / ' + stops.length,
+    )
+    this.noteUntil = this.game.time + 2.35
+  }
+  note(message: string) {
+    text('note', message)
+    this.noteUntil = this.game.time + 1.45
+  }
+  gate(number: number) {
+    const { course, lap, aiLap } = this.game
+    const existing = this.records.list[course].splits[number - 1]
+    const prefix = 'Gate ' + number + ' · '
+    if (this.game.online) {
+      const next = this.game.opponents.reduce((a, b) => (a.lap.s >= b.lap.s ? a : b))
+      const metres = Math.round(lap.s - next.lap.s)
+      this.note(prefix + Math.abs(metres) + ' m ' + (metres >= 0 ? 'ahead' : 'behind'))
+      return
+    }
+    if (existing) {
+      const delta = lap.splits[number - 1] - existing
+      this.note(prefix + (delta < 0 ? '−' : '+') + Math.abs(delta).toFixed(2) + ' s vs best')
+    } else if (aiLap.next >= number) {
+      this.note(prefix + (lap.splits[number - 1] - aiLap.splits[number - 1]).toFixed(2) + ' s behind')
+    } else {
+      const lead = Math.round(lap.s - aiLap.s)
+      this.note(prefix + (lead > 0 ? lead + ' m ahead' : 'Side by side'))
+    }
+  }
+  private tourRoute() {
+    const { tour, player } = this.game
+    const path = tour.path
+    const selected = tour.target
+    if (selected < 0 || path.length < 2) return
+    const target = stops[selected]
+    let node = path[1]
+    let turn = angle(Math.atan2(node.x - player.x, player.z - node.z) - player.heading)
+    let meters = distance(player, node)
+    if (Math.abs(turn) < 0.53) {
+      for (let i = 2; i < path.length; i++) {
+        const next = path[i]
+        const bend = angle(Math.atan2(next.x - node.x, node.z - next.z) - player.heading)
+        if (Math.abs(bend) > 0.442) {
+          turn = bend
+          break
+        }
+        turn = 0
+        meters += distance(node, next)
+        node = next
+      }
+    }
+    const sign: Icon =
+      Math.abs(turn) > 2.411
+        ? 'uturn'
+        : Math.abs(turn) > 0.423
+          ? 'turn'
+          : node === target
+            ? 'star'
+            : 'straight'
+    this.direction(sign, turn < 0, target.name, meters, false)
+  }
+  private skylineRoute() {
+    const { player, lap } = this.game
+    const r = player.ride
+    const skyway = lap.circuit.track!
+    const s = r?.s ?? lap.s
+    let goal = skyway.sections.find((p) => p.end > s && p.start < skyway.exit && p.kind !== 'road')
+    if (r?.air) {
+      this.direction('reset', false, 'RECOVERING', 0, false)
+      return
+    }
+    if (r?.jump) {
+      if (skyway.dive) {
+        const aim = r.intercept()
+        const label = aim.inside
+          ? 'ON TARGET'
+          : Math.abs(aim.x) > 10
+            ? aim.x < 0
+              ? 'STEER RIGHT'
+              : 'STEER LEFT'
+            : aim.z < targetZ
+              ? 'AIR BRAKE'
+              : 'SHORT JUMP'
+        this.direction(
+          Math.abs(aim.x) > 10 ? 'turn' : 'straight',
+          aim.x > 0,
+          label,
+          Math.max(0, r.height),
+          label === 'AIR BRAKE',
+        )
+        return
+      }
+      this.direction('straight', false, 'AIRBORNE', Math.max(0, goal ? goal.end - s : 0), false)
+      return
+    }
+    if (skyway.country && s < skyway.entry + 106) {
+      this.direction('straight', false, 'SUNDEW BRIDGE', skyway.entry + 106 - s, false)
+      return
+    }
+    if (!goal) {
+      this.direction('straight', false, 'BACK TO SAKURA', Math.max(0, skyway.exit - s), false)
+      return
+    }
+    if (goal.kind === 'ramp' && goal.name === 'Cloud climb')
+      goal = skyway.sections.find((p) => p.kind === 'loop')!
+    if (goal.kind === 'ramp' && goal.name === 'Daybreak')
+      goal = skyway.sections.find((p) => p.name === 'Lantern bend')!
+    if (goal.name === 'Pearl Bridge' && goal.end - s < 194)
+      goal = skyway.sections.find((p) => p.kind === 'spiral')!
+    const ahead = goal.start - s
+    if (goal.kind === 'spiral') {
+      const speed = player.groundSpeed * 3.6
+      const brake = speed > 146 && ahead < (speed ** 2 - 130 ** 2) / 220 + 36
+      this.direction(
+        'turn',
+        false,
+        brake ? 'Brake to 130 km/h' : 'SPIRAL RIGHT',
+        ahead > 0 ? ahead : goal.end - s,
+        brake,
+      )
+      return
+    }
+    if (skyway.dive && goal.kind === 'jump') {
+      const kph = player.groundSpeed * 3.6
+      this.direction(
+        'straight',
+        false,
+        kph > 202 ? 'BRAKE TO 180' : kph < 150 ? 'SPEED UP · 155' : 'AIM FOR THE RING',
+        ahead,
+        kph > 202,
+      )
+      return
+    }
+    const limit = skyway.country
+      ? 5 * Math.round(valleySpeed(goal.radius) * 0.72)
+      : goal.radius > 140
+        ? 172
+        : 154
+    const arc = goal.kind === 'turn' || (goal.kind === 'tunnel' && !!goal.turn)
+    const speed = player.groundSpeed * 3.6
+    const brake = arc && speed > limit + 7 && ahead < (speed ** 2 - limit ** 2) / 238 + 40
+    const min = goal.kind === 'loop' || goal.kind === 'roll' || goal.name === 'Harbour jump' ? goal.min : 0
+    let label = goal.name.toUpperCase()
+    let metres = ahead > 0 ? ahead : goal.end - s
+    if (brake) label = 'Brake to ' + limit + ' km/h'
+    else if (min && ahead > 0 && ahead < 250 && speed < min + 6) label = 'Speed up · ' + min + ' km/h'
+    else if (goal.name === 'Harbour jump' && ahead < 0) label = 'JUMP · ' + min + ' KM/H'
+    else if (arc && skyway.country) label = (goal.turn < 0 ? 'LEFT · ' : 'RIGHT · ') + limit + ' km/h'
+    else if (arc) label = goal.turn < 0 ? 'BANK LEFT' : 'BANK RIGHT'
+    if (!arc && goal.kind !== 'loop' && goal.kind !== 'roll' && goal.kind !== 'jump')
+      metres = Math.min(metres, Math.max(0, lap.goal.s - s) || metres)
+    this.direction(
+      arc ? 'turn' : goal.kind === 'loop' || goal.kind === 'roll' ? 'loop' : 'straight',
+      goal.turn < 0,
+      label,
+      metres,
+      brake,
+    )
+  }
+  private route() {
+    const { game } = this
+    const { lap, circuit, player } = game
+    if (game.rejoin.cause) {
+      const { sign, left, text } = game.rejoin.directions(player)
+      const label = game.rejoin.ramp
+        ? circuit.track?.country
+          ? 'FIND THE BRIDGE'
+          : 'FIND THE RAMP'
+        : game.rejoin.cause === 'wrong'
+          ? 'WRONG WAY'
+          : game.rejoin.cause === 'missed'
+            ? 'MISSED GATE ' + (lap.next + 1)
+            : 'OFF COURSE'
+      this.direction(sign, left, label, text, false)
+      return
+    }
+    if (lap.detour && this.lastUI) return
+    if (circuit.mall && !lap.next && lap.off < 12 && Math.cos(player.heading) > 0.6) {
+      if (player.z > -81) {
+        this.direction('straight', false, 'MALL ENTRANCE', player.z + 81, false)
+        return
+      }
+      if (player.z > -146) {
+        this.direction('straight', false, 'JELLY STACKS', 'Dodge them', false)
+        return
+      }
+    }
+    if (
+      circuit.skyline &&
+      (player.ride ||
+        (lap.s < circuit.track!.entry && !lap.missed && lap.off < 14 && Math.cos(player.heading) > 0.37))
+    ) {
+      this.skylineRoute()
+      return
+    }
+    const gate = lap.goal,
+      corner = circuit.corners[lap.next]
+    const error = angle(Math.atan2(gate.x - player.x, player.z - gate.z) - player.heading)
+    let sign: Icon = 'straight',
+      meters = distance(player, gate),
+      label = 'CHECKPOINT',
+      left = false
+    if (Math.abs(error) > 2.28) {
+      sign = 'uturn'
+      label = 'TURN AROUND'
+      left = error < 0
+    } else if (corner && corner.s - lap.s > -4) {
+      meters = distance(player, corner)
+      sign = 'turn'
+      left = corner.turn < 0
+      label = left ? 'TURN LEFT' : 'TURN RIGHT'
+      const plan = braking(lap, player, game.weather.water * (1 - game.roof(player)))
+      if (plan.brake) label = 'Brake to ' + Math.round(plan.target * 3.6) + ' km/h'
+      else if (meters < 22 + Math.max(0, player.speed) * 0.32) label = left ? 'LEFT NOW' : 'RIGHT NOW'
+    } else if (!corner) {
+      label = 'FINISH'
+      sign = 'flag'
+    }
+    this.direction(sign, left, label, meters, label.startsWith('Brake'))
+  }
+  private direction(sign: Icon, left: boolean, label: string, instruction: number | string, brake: boolean) {
+    byId('navigation').classList.toggle('brake', brake)
+    byId('navigation').classList.toggle('detour', typeof instruction === 'string')
+    byId('navigation').classList.toggle('now', label.endsWith(' NOW'))
+    const detail = typeof instruction === 'string' ? instruction : Math.round(instruction) + ' m'
+    const id = sign + Number(left) + label + detail
+    if (id !== this.lastUI) {
+      const caption = document.createElement('small')
+      caption.textContent = label
+      byId('nextTurn').replaceChildren(caption, detail)
+      this.lastUI = id
+    }
+    if (this.lastIcon !== sign + Number(left)) {
+      byId('guidance').innerHTML = icon(sign, left ? 'flip' : '')
+      this.lastIcon = sign + Number(left)
+    }
+  }
+  resumeTimer(t: number) {
+    this.updateAt = t
+    this.frames = this.slow = this.fast = 0
+  }
+  // Resizing the WebGPU surface after rendering discards the frame waiting
+  // to be presented. Adjust the resolution before the camera and draw pass.
+  prepareFrame(t: number) {
+    const { game, stage } = this
+    this.frames++
+    if (t - this.updateAt >= 600) {
+      const fps = (1000 * this.frames) / (t - this.updateAt)
+      text('fps', Math.round(fps) + ' FPS')
+      this.frames = 0
+      this.updateAt = t
+      if (this.quality === 0 && !game.paused && t > 2700) {
+        this.slow = fps < 53 ? this.slow + 1 : 0
+        this.fast = fps > 58.6 ? this.fast + 1 : 0
+        if ((fps < 43 || this.slow >= 2) && stage.scale > 0.663) {
+          stage.resize(Math.max(0.66, stage.scale - 0.083))
+          this.slow = 0
+        } else if (this.fast >= 6 && stage.scale < 1) {
+          stage.resize(Math.min(1, stage.scale + 0.037))
+          this.fast = 0
+        }
+      }
+    }
+  }
+  updateCursor(moved = false) {
+    // Input can arrive between a mode change and the first rendered frame.
+    // Always use the live driving state, including for the movement itself.
+    const { game } = this
+    const mode =
+      (game.racing || game.mode === 'roam') && !this.pane && !this.photo.active && !game.paused
+        ? game.mode
+        : ''
+    if (this.cursorMode !== mode) {
+      this.cursorMode = mode
+      this.cursorUntil = 0
+    }
+    const now = performance.now()
+    if (moved && mode) this.cursorUntil = now + 1800
+    const hidden = !!mode && now >= this.cursorUntil
+    const classes = document.documentElement.classList
+    if (classes.contains('drivingIdle') !== hidden) classes.toggle('drivingIdle', hidden)
+  }
+  draw(t: number) {
+    const { game, stage } = this,
+      { viewCar: player, mode } = game
+    const driving = mode !== 'garage' && mode !== 'results'
+    this.updateCursor()
+    if (this.lastMode !== mode) {
+      this.lastMode = mode
+      if (mode === 'countdown' || mode === 'garage' || mode === 'roam') this.prompted = false
+      show('garage', mode === 'garage')
+      show('github', mode === 'garage')
+      show('hud', driving)
+      show('buttons', mode !== 'results')
+      show('raceInfo', game.racing)
+      show('roamInfo', !game.racing)
+      show('reset', game.canRecover)
+      show('navigation', game.racing)
+      byId('settings').innerHTML = icon(driving ? 'pause' : 'gear')
+      byId('settings').title = driving && !game.online ? 'Pause (Esc)' : 'Settings (Esc)'
+      byId('settings').setAttribute('aria-label', byId('settings').title)
+      if (mode === 'results') {
+        if (this.pane) this.close(false)
+        this.open('results')
+      }
+    }
+    show('note', this.noteUntil > game.time && mode !== 'countdown' && mode !== 'results')
+    if (!driving) return
+    show('wipe', this.chase.view === 2)
+    const toggle = byId('changeView')
+    const cockpit = this.chase.view === 2
+    if (toggle.getAttribute('aria-pressed') !== String(cockpit)) {
+      toggle.setAttribute('aria-pressed', String(cockpit))
+      toggle.title = cockpit ? 'Return to chase view (Tab)' : 'Driver view (Tab)'
+      toggle.setAttribute('aria-label', toggle.title)
+    }
+    const wipe = byId('wipe')
+    if (wipe.getAttribute('aria-pressed') !== String(game.wipers.active))
+      wipe.setAttribute('aria-pressed', String(game.wipers.active))
+    if (
+      !this.prompted &&
+      game.difficulty === 2 &&
+      this.chase.inside &&
+      game.weather.rain > 0.23 &&
+      mode !== 'countdown' &&
+      !game.wipers.active
+    ) {
+      this.prompted = true
+      this.note(
+        matchMedia('(any-pointer: coarse)').matches
+          ? 'Tap the wiper button'
+          : document.documentElement.classList.contains('usingPad')
+            ? 'Wipers · click left stick'
+            : 'Wipers · press E',
+      )
+      this.noteUntil = game.time + 3.5
+    }
+    const watching = game.watching
+    byId('hud').classList.toggle('spectating', !!watching)
+    const recover = mode === 'race' && game.canRecover && game.lap.offerRecovery
+    show('regain', recover)
+    if (recover) text('recoverKey', document.documentElement.classList.contains('usingPad') ? '↑' : 'R')
+    const kph = Math.round(player.groundSpeed * 3.6)
+    text('speed', String(kph))
+    text('gear', player.gear === -1 ? 'R' : String(player.gear))
+    text('revInfo', Math.round(player.rpm / 50) * 50 + ' RPM')
+    const { nitro } = game
+    const armed = mode === 'countdown' && !this.pane && (this.input.held('Space') || this.pad.nitroHeld)
+    const state = armed ? 'armed' : nitro.remaining ? 'active' : nitro.cooldown ? 'refill' : 'ready'
+    const button = byId('nitro')
+    if (button.dataset.state !== state) {
+      button.dataset.state = state
+      button.setAttribute('aria-disabled', String(!nitro.ready))
+      button.setAttribute(
+        'aria-label',
+        armed
+          ? 'Nitro armed for race start'
+          : nitro.ready
+            ? 'Activate nitro (Space)'
+            : nitro.remaining
+              ? 'Nitro active'
+              : 'Nitro recharging',
+      )
+      text('nitroLabel', nitro.remaining ? player.spec.nitro.multiplier + '×' : 'Nitro')
+    }
+    text(
+      'nitroTime',
+      armed
+        ? 'Armed'
+        : nitro.remaining
+          ? (Math.ceil(nitro.remaining * 10) / 10).toFixed(1) + 's'
+          : nitro.cooldown
+            ? Math.ceil(nitro.cooldown) + 's'
+            : document.documentElement.classList.contains('usingPad')
+              ? 'A'
+              : 'Space',
+    )
+    byId('charge').style.transform = 'scaleX(' + nitro.charge.toFixed(3) + ')'
+    byId('rev').setAttribute(
+      'stroke-dasharray',
+      ((100 * player.rpm) / player.spec.redline).toFixed(2) + ' 100',
+    )
+    const atStart = mode === 'countdown'
+    text(
+      'count',
+      atStart
+        ? String(Math.min(3, Math.ceil(game.countdown)))
+        : game.racing && game.countdown > -0.76
+          ? 'GO!'
+          : '',
+    )
+    text('drift', game.driftTimer > 0 && game.drift >= 1 ? 'Drift  ' + Math.round(game.drift) + ' m' : '')
+    if (game.racing) {
+      text(
+        'gates',
+        'Gate ' + Math.min(game.lap.next + 1, game.circuit.gates.length) + ' / ' + game.circuit.gates.length,
+      )
+      text('place', String(game.place))
+      text('fieldSize', '/ ' + (game.online?.room.order?.length ?? 2))
+      text('time', clock(game.timer))
+      if (game.online && watching) {
+        text('gates', 'DNF')
+        this.direction(
+          'flag',
+          false,
+          'WATCHING',
+          game.online.room.players[watching.slot]?.name ?? 'Leader',
+          false,
+        )
+      } else this.route()
+    } else {
+      show('navigation', !!player.ride || (game.tour.target >= 0 && game.tour.path.length > 1))
+      if (player.ride) this.skylineRoute()
+      else this.tourRoute()
+      text('trip', (game.roamingDistance / 1000).toFixed(2) + ' km')
+      text('starTotal', game.tour.found.size + ' / ' + stops.length)
+    }
+    if (t - this.mapAt >= 30) {
+      this.map.draw(game)
+      this.mapAt = t
+      text(
+        'district',
+        player.ride?.point.section.name ??
+          (game.roof(player) > 0.4 ? 'Mochi Mall' : district(player.x, player.z)),
+      )
+    }
+    const aim = byId('landingAim')
+    const ride = game.viewCar.ride
+    aim.hidden = true
+    if (ride?.jump && ride.track.dive && !this.chase.rear && ride.height > 8) {
+      const hit = ride.intercept()
+      const point = this.rivalPos.set(hit.x, 0.35, hit.z).project(stage.camera)
+      if (point.z > 0 && point.z < 1 && Math.abs(point.y) < 0.95 && Math.abs(point.x) < 0.97) {
+        aim.hidden = false
+        aim.classList.toggle('clear', hit.inside)
+        aim.style.left = (point.x + 1) * 50 + '%'
+        aim.style.top = (1 - point.y) * 50 + '%'
+      }
+    }
+    // Screen-space separation keeps labels readable when cars line up.
+    const labels: { x: number; y: number; width: number }[] = []
+    for (let i = 0; i <= 3; i++) {
+      const local = i === 3
+      const tag = byId(local ? 'ownTag' : i ? 'rival' + (i + 1) : 'rival')
+      const peer =
+        local && game.online && game.drivers.length > 2 && game.countdown > -0.65 && !this.chase.inside
+          ? { car: player, slot: game.online.slot }
+          : game.opponents[i]
+      if (!peer || (!local && peer.car === game.viewCar)) {
+        tag.hidden = true
+        continue
+      }
+      const { car: rival, slot } = peer
+      const carPos = this.rivalPos.set(rival.x, rival.elevation + rival.height, rival.z)
+      if (rival.ride) carPos.addScaledVector(rival.ride.up, 2.24)
+      else carPos.y += 2.24
+      carPos.project(stage.camera)
+      const dx = rival.x - stage.camera.position.x,
+        dz = rival.z - stage.camera.position.z
+      const range = Math.max(0.01, Math.hypot(dx, dz))
+      const view = game.viewCar
+      tag.hidden = !(
+        (game.racing || (game.mode === 'roam' && game.tour.target >= 0)) &&
+        carPos.z < 1 &&
+        carPos.z > 0 &&
+        Math.abs(carPos.x) < 0.93 &&
+        carPos.y < 0.82 &&
+        carPos.y > -0.95 &&
+        distance(rival, view) < 112 &&
+        (view.ride && rival.ride
+          ? Math.abs(view.ride.s - rival.ride.s) < 78
+          : wallDistance(
+              stage.camera.position.x,
+              stage.camera.position.z,
+              dx / range,
+              dz / range,
+              range,
+              -0.36,
+            ) >= range)
+      )
+      if (tag.hidden) continue
+      const name = local ? 'You' : (game.online?.room.players[slot]?.name ?? 'Mochi')
+      if (!local) text(i ? 'rivalName' + (i + 1) : 'rivalName', name)
+      tag.style.setProperty('--tag', game.online ? driverColors[slot] : '#ff488c')
+      const width = Math.min(innerWidth * 0.34, 30 + name.length * 10)
+      const x = Math.round((carPos.x + 1) * innerWidth * 0.5)
+      let y = Math.round((1 - carPos.y) * innerHeight * 0.5)
+      while (labels.some((t) => Math.abs(x - t.x) < (width + t.width) * 0.5 && Math.abs(y - t.y) < 32))
+        y -= 33
+      labels.push({ x, y, width })
+      tag.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) translate(-50%,-87%)'
+    }
+  }
+}

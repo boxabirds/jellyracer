@@ -1,0 +1,50 @@
+#!/usr/bin/env node
+// Use Jellyland's Wrangler + Vite release workflow. Fingerprint the compiled
+// client, room protocol and Worker code before publishing the two together.
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { domain, release } from './release.mjs'
+
+process.chdir(fileURLToPath(new URL('..', import.meta.url)))
+const dryRun = process.argv.includes('--dry-run')
+if (process.argv.slice(2).some((arg) => arg !== '--dry-run')) {
+  throw new Error('Usage: scripts/deploy [--dry-run]')
+}
+const config = 'worker/wrangler.production.toml'
+const run = (command, args) => execFileSync(command, args, { stdio: 'inherit' })
+run('npm', ['test'])
+run('npm', ['run', 'build'])
+
+const { version, sha } = release()
+const deployedAt = new Date().toISOString()
+const template = readFileSync('worker/wrangler.toml', 'utf8')
+writeFileSync(
+  config,
+  `${template}
+[vars]
+ENVIRONMENT = "production"
+APP_VERSION = "${version}"
+BUILD_SHA = "${sha}"
+DEPLOYED_AT = "${deployedAt}"
+
+[[routes]]
+pattern = "${domain}"
+custom_domain = true
+`,
+)
+
+console.log(`Jellyracer ${version} · ${sha} · ${domain}`)
+run('node_modules/.bin/wrangler', [
+  'deploy',
+  '--config',
+  config,
+  '--message',
+  `Jellyracer ${version} (${sha})`,
+  ...(dryRun ? ['--dry-run'] : []),
+])
+if (!dryRun) {
+  appendFileSync('deploys.csv', `${deployedAt},${version},${sha},${domain}\n`)
+  console.log('Upload complete. Checking the production URL with this machine’s DNS settings.')
+  run(process.execPath, ['scripts/verify-deploy.mjs'])
+}

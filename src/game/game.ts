@@ -1,0 +1,449 @@
+import { Tour } from './tour.ts'
+import { Rejoin } from './rejoin.ts'
+import { Companion } from './companion.ts'
+import { Crowd } from './crowd.ts'
+import { cars } from './cars.ts'
+import { Circuit, grid, Pilot, Progress, courses } from './circuit.ts'
+import { attach, advanceScore, recoverSky, skyContact } from './ride.ts'
+import { hitCars, hitCity, type ObstacleField } from './collision.ts'
+import { clamp, distance, mod } from './math.ts'
+import { Car, neutral, STEP, type Controls } from './physics.ts'
+import { Weather } from './weather.ts'
+import { mallRoof } from './mall.ts'
+import { Wipers } from './wipers.ts'
+import { Nitro } from './nitro.ts'
+import type { Duel } from '../net/duel.ts'
+import { gridLanes, occupied, racingSlots } from '../net/protocol.ts'
+
+export type Mode = 'garage' | 'countdown' | 'race' | 'roam' | 'results'
+export type Notice =
+  'start' | 'gate' | 'impact' | 'bump' | 'finish' | 'count' | 'reset' | 'star' | 'fall' | 'nitro'
+export const difficulties = ['Cruise', 'Sport', 'Pro']
+export class Game {
+  time = 0
+  private remainder = 0
+  player = new Car(cars[0])
+  rival = new Car(cars[1])
+  weather = new Weather()
+  wipers = new Wipers()
+  nitro = new Nitro()
+  crowd = new Crowd()
+  tour = new Tour()
+  rejoin = new Rejoin()
+  companion = new Companion()
+  selected = 0
+  course = 0
+  mode: Mode = 'garage'
+  paused = false
+  difficulty = 1
+  racePace = 1
+  circuit = new Circuit()
+  lap = new Progress(this.circuit)
+  aiLap = new Progress(this.circuit)
+  opponents = [{ slot: 1, car: this.rival, lap: this.aiLap }]
+  drivers = [this.player, this.rival]
+  pilot = new Pilot(this.circuit)
+  timer = 0
+  celebration = 0
+  topSpeed = 0
+  countdown = 0
+  combo = 0
+  drift = 0
+  driftTimer = 0
+  driftBest = 0
+  roamingDistance = 0
+  playerBumps = 0
+  rivalStuck = 0
+  online?: Duel
+  out = false
+  obstacles?: ObstacleField
+  onEvent: (notice: Notice, strength: number, car?: Car, second?: Car) => void = () => {}
+  get racing() {
+    return this.mode === 'race' || this.mode === 'countdown'
+  }
+  get place() {
+    const race = this.online
+    if (race?.room.order) return race.room.order.indexOf(race.slot) + 1
+    return this.leading ? 1 : 2
+  }
+  get watching() {
+    if (!this.out || !this.online) return
+    const leader = this.online.room.leader
+    return this.opponents.find((o) => o.slot === leader) ?? this.opponents[0]
+  }
+  get viewCar() {
+    return this.watching?.car ?? this.player
+  }
+  get viewLap() {
+    return this.watching?.lap ?? this.lap
+  }
+  private get rivalSpec() {
+    // Mochi never fires nitro. Keep the Yuzu paired with the faster
+    // Sakura, and let the Jet chase the same benchmark.
+    return this.player.spec.id === 'yuzu' ? cars[0] : cars[(this.selected + 1) % cars.length]
+  }
+  // Keep the grid in seat order for stable car colours and collision pairs.
+  // A disconnect or Pro retirement removes only that driver's chassis.
+  syncGrid() {
+    if (this.online) {
+      const slots = racingSlots(this.online.room)
+      this.opponents = this.opponents.filter((o) => slots.includes(o.slot))
+      this.drivers = slots.map((id) =>
+        id === this.online!.slot ? this.player : this.opponents.find((o) => o.slot === id)!.car,
+      )
+      if (this.opponents.length) {
+        this.rival = this.opponents[0].car
+        this.aiLap = this.opponents[0].lap
+      }
+    } else {
+      this.opponents = [{ slot: 1, car: this.rival, lap: this.aiLap }]
+      this.drivers = [this.player, this.rival]
+    }
+  }
+  get leading() {
+    if (this.out) return false
+    if (this.online && this.online.room.winner >= 0) return this.online.room.winner === this.online.slot
+    if (this.online && this.online.room.leader !== undefined)
+      return this.online.room.leader === this.online.slot
+    if (this.lap.finish) return !this.aiLap.finish || this.lap.finish < this.aiLap.finish
+    if (this.lap.next !== this.aiLap.next) return this.lap.next > this.aiLap.next
+    return this.lap.s >= this.aiLap.s
+  }
+  constructor() {
+    this.park()
+  }
+  select(id: number) {
+    this.selected = mod(id, cars.length)
+    this.player.spec = cars[this.selected]
+    this.park()
+  }
+  route(id: number) {
+    this.rejoin.reset()
+    this.course = mod(id, courses.length)
+    this.circuit = new Circuit(this.course)
+    this.pilot = new Pilot(this.circuit)
+    this.lap = new Progress(this.circuit)
+    this.aiLap = new Progress(this.circuit)
+  }
+  park() {
+    if (this.crowd.mall) this.crowd = new Crowd()
+    this.nitro = new Nitro()
+    this.rejoin.reset()
+    this.online = undefined
+    this.syncGrid()
+    this.out = false
+    this.rival.spec = this.rivalSpec
+    this.mode = 'garage'
+    this.paused = false
+    this.player.place(-1.7, grid.z, -0.797)
+    this.rival.place(3.51, -7, -0.096)
+  }
+  start(race: boolean, online?: Duel) {
+    this.remainder = 0
+    this.nitro = new Nitro()
+    this.out = false
+    this.online = online
+    if (online) {
+      this.time = 0
+      this.selected = online.self.car
+      this.player.spec = cars[online.self.car]
+      this.course = online.room.course
+      this.difficulty = online.room.pace
+      Object.assign(this.weather, new Weather(), {
+        preset: online.room.weather,
+        lighting: online.room.lighting,
+        night: +(online.room.lighting === 1),
+      })
+    }
+    this.mode = race ? 'countdown' : 'roam'
+    this.wipers.reset()
+    this.paused = false
+    this.route(this.course)
+    this.weather.begin(online?.room.start)
+    if (online || this.circuit.mall || this.crowd.mall) this.crowd = new Crowd(this.circuit.mall)
+    this.companion = new Companion()
+    this.timer = 0
+    this.rivalStuck = 0
+    this.celebration = 0
+    this.topSpeed = 0
+    this.drift = this.driftTimer = this.driftBest = this.combo = this.roamingDistance = this.playerBumps = 0
+    this.countdown = online ? -online.elapsed : race ? 3.21 : 0
+    this.racePace = this.difficulty
+    if (online) {
+      const ids = occupied(online.room)
+      this.player.place(gridLanes[ids.indexOf(online.slot)], grid.z, 0)
+      this.opponents = ids
+        .filter((id) => id !== online.slot)
+        .map((slot) => ({
+          slot,
+          car: new Car(cars[online.room.players[slot]!.car]).place(gridLanes[ids.indexOf(slot)], grid.z, 0),
+          lap: new Progress(this.circuit),
+        }))
+    } else {
+      this.player.place(-2.18, grid.z, 0)
+      this.rival.spec = this.rivalSpec
+      this.rival.place(2.18, grid.z - (race ? 0 : 9), 0)
+    }
+    this.syncGrid()
+    this.onEvent('start', +race)
+  }
+  boost() {
+    if (this.paused || this.out || (this.mode !== 'race' && this.mode !== 'roam') || this.lap.finish)
+      return false
+    if (!this.nitro.fire(this.player)) return false
+    this.onEvent('nitro', 1, this.player)
+    return true
+  }
+  get canRecover() {
+    return !this.online && !this.out && (this.racing || this.mode === 'roam')
+  }
+  recover() {
+    // Every manual input, including a controller shortcut, passes here.
+    // Finishing a physical fall still goes through drive() in every mode.
+    if (!this.canRecover) return
+    this.rejoin.reset()
+    if (this.player.ride) {
+      if (this.player.ride.air) return
+      recoverSky(this.player, this.lap)
+    } else if (this.racing) this.lap.restore(this.player)
+    else this.player.place(-2.18, grid.z, 0)
+    this.nitro.interrupt(this.player)
+    this.onEvent('reset', 1)
+  }
+  finish() {
+    if (this.mode === 'results') return
+    this.mode = 'results'
+    this.nitro.interrupt(this.player)
+    this.onEvent('finish', +this.leading)
+    for (const car of this.drivers) {
+      car.nitro = 0
+      car.vx = car.vz = car.speed = car.lateral = car.yaw = car.slip = car.brake = 0
+      if (car.ride) car.ride.du = car.ride.v = 0
+      car.steer = car.hand = car.ax = car.ay = 0
+      car.tyres.spin = car.tyres.front.spin = car.tyres.rear.spin = 0
+      car.gel.hit(0, 0, 0, 1, 4)
+    }
+  }
+  private drive(car: Car, input: Controls, wet: number, dt: number) {
+    const human = car === this.player
+    const lap = human ? this.lap : this.aiLap
+    if (!car.ride) {
+      car.step(input, wet * (1 - this.roof(car)), dt)
+      if (
+        this.circuit.track &&
+        car.z <= -348 &&
+        car.z >= -352 &&
+        car.vz < -1 &&
+        Math.abs(car.x) < 8.62 &&
+        (lap.next === 1 || !this.racing)
+      ) {
+        attach(car, this.circuit.track.entry - 348 - car.z, car.x, -car.vz, this.circuit.track).du = car.vx
+      }
+      return
+    }
+    const r = car.ride
+    const falling = r.air
+    const landed = r.drive(car, input, wet, this.difficulty, dt)
+    if (!falling && r.air && human)
+      this.onEvent('fall', r.air.cause === 'edge' ? 1 : r.air.cause === 'short' ? 2 : 0)
+    if (r.impact > 1.75 && (human || distance(this.player, car) < 21)) {
+      car.contact.x = car.x
+      car.contact.z = car.z
+      car.contact.speed = r.impact
+      this.onEvent('impact', r.impact, car)
+    }
+    if (landed) {
+      const out = human && this.racing && this.difficulty === 2 && r.air?.cause === 'edge'
+      recoverSky(car, lap)
+      if (human) {
+        this.nitro.interrupt(car)
+        this.onEvent('reset', 1)
+      }
+      if (out) {
+        this.out = true
+        this.rejoin.reset()
+        if (this.online) this.online.offTrack()
+        else this.finish()
+      }
+    }
+    if (r.s < r.track.entry && !r.air) {
+      car.ride = undefined
+      car.z = -347.9
+    }
+  }
+  private score(lap: Progress, car: Car) {
+    if (!car.ride) return lap.update(car, this.timer)
+    const pass = advanceScore(lap, car.ride, this.timer)
+    if (car.ride.s >= car.ride.track.exit && !car.ride.air) car.ride = undefined
+    return pass
+  }
+  // A room keeps time even if one player's renderer drops frames. Catch
+  // up using fixed tyre steps, bounded so a suspended tab cannot run away.
+  frame(input: Controls, elapsed: number) {
+    if (this.paused) return
+    const room = this.racing ? this.online : undefined
+    this.remainder += clamp(elapsed, 0, room ? 0.25 : 0.066)
+    const steps = Math.floor((this.remainder + 1e-10) / STEP)
+    this.remainder = Math.max(0, this.remainder - steps * STEP)
+    for (let remaining = steps - 1; remaining >= 0; remaining--) {
+      room?.setStepLag(remaining * STEP)
+      this.tick(input)
+    }
+  }
+  tick(input: Controls, dt = STEP) {
+    if (this.paused) return
+    // A boosted supercar can cross a thin rail between 120 Hz samples.
+    // Allow 46 cm of gel compression inside the 1.03 m bumper radius. Split
+    // the same game time, including track gates, tyre and gel dynamics.
+    let travel = 0
+    for (const car of this.drivers) travel = Math.max(travel, car.groundSpeed * dt)
+    const steps = Math.max(1, Math.ceil(travel / 0.5))
+    for (let i = 0; i < steps; i++) this.advance(input, dt / steps)
+  }
+  roof(car: Car) {
+    return car.ride?.tube ?? (this.circuit.mall && this.mode !== 'garage' ? mallRoof(car.x, car.z) : 0)
+  }
+  private advance(input: Controls, dt: number) {
+    this.time += dt
+    const player = this.player,
+      rival = this.rival
+    for (const car of this.drivers) car.contact.speed = 0
+    this.crowd.tick(
+      dt,
+      player,
+      rival,
+      this.mode === 'race' || this.mode === 'roam',
+      (p) => {
+        this.playerBumps++
+        this.onEvent('bump', p.tone, player)
+      },
+      this.obstacles,
+      this.drivers,
+    )
+    if (this.mode === 'garage') {
+      this.weather.tick(dt, true)
+      player.engine.step(player.spec, 0, input.rev ? 1 : 0, false, 0, dt, true)
+      player.gel.step(dt, 0, input.rev ? Math.sin(this.time * 48) * 11 : 0, 0)
+      return
+    }
+    if (this.mode === 'results') {
+      this.celebration += dt
+      for (const car of this.drivers) {
+        car.engine.step(car.spec, 0, 0, false, 0, dt, true)
+        car.settle(dt, this.weather.water)
+      }
+      return
+    }
+    this.weather.tick(dt)
+    this.wipers.tick(dt, this.weather.rain * (1 - this.roof(player)), this.difficulty === 2, player.speed)
+    const wet = this.weather.water,
+      online = this.online
+    if (this.mode === 'countdown') {
+      const count = Math.ceil(this.countdown)
+      this.countdown = online ? -online.elapsed : this.countdown - dt
+      if (Math.ceil(this.countdown) < count) this.onEvent('count', count - 1)
+      player.engine.step(player.spec, 0, input.gas, false, 0, dt, true)
+      if (online) {
+        for (const o of this.opponents) online.predict(o.car, o.lap, wet, dt, true, o.slot)
+        online.publish(player, this.lap, input)
+      } else rival.engine.step(rival.spec, 0, 0.29 + 0.072 * Math.sin(this.time * 12), false, 0, dt, true)
+      if (this.countdown <= 0) {
+        this.mode = 'race'
+        // Sample the held button exactly once at green. A released tap
+        // is cancelled and keeping it down never spends the next tank.
+        if (input.nitroHeld) this.boost()
+      }
+      return
+    }
+    this.timer = online ? Math.max(this.timer, online.elapsed) : this.timer + dt
+    this.racePace = Math.min(this.racePace, this.difficulty)
+    this.countdown = Math.max(-5, this.countdown - dt)
+    const pace = this.mode === 'roam' ? 0.74 : [0.663, 0.839, 1.016][this.difficulty]
+    const guide =
+      this.mode === 'roam' && !rival.ride
+        ? this.companion.drive(rival, player, this.tour, this.circuit, wet, dt)
+        : undefined
+    if (online) {
+      for (const o of this.opponents) online.predict(o.car, o.lap, wet, dt, false, o.slot)
+      if (this.out) return
+    } else {
+      const ai = this.aiLap.finish
+        ? { ...neutral(), brake: rival.speed > 0.67 ? 0.52 : 0 }
+        : (guide ?? this.pilot.drive(rival, player, wet, pace, dt))
+      this.drive(rival, ai, wet, dt)
+    }
+    this.nitro.tick(player, dt)
+    this.drive(player, input, wet, dt)
+    if (this.out) return
+    this.topSpeed = Math.max(this.topSpeed, player.groundSpeed)
+    for (let i = 0; i < this.drivers.length; i++) {
+      const a = this.drivers[i]
+      for (let j = i + 1; j < this.drivers.length; j++) {
+        const b = this.drivers[j]
+        const collision = a.ride || b.ride ? skyContact(a, b) : hitCars(a, b, dt)
+        const local = a === player || b === player
+        if (collision > 2 && (local || distance(a, player) < 12))
+          this.onEvent(
+            'impact',
+            collision * (local ? 1 : 0.47),
+            b === player ? b : a,
+            collision > 3.45 ? (b === player ? a : b) : undefined,
+          )
+      }
+    }
+    for (const car of this.drivers) {
+      const hit = car.ride ? 0 : hitCity(car, this.obstacles, dt)
+      if (hit > 2 && (car === player || distance(player, car) < 12))
+        this.onEvent('impact', hit * (car === player ? 1 : 0.47), car)
+    }
+    const drifting =
+      !player.ride?.air &&
+      !player.ride?.jump &&
+      player.slip > 0.248 &&
+      Math.abs(player.lateral) > 1.784 &&
+      Math.abs(player.speed) > 6
+    if (drifting) {
+      this.combo += Math.hypot(player.speed, player.lateral) * dt
+      this.drift = this.combo
+      this.driftBest = Math.max(this.driftBest, this.combo)
+      this.driftTimer = 1.62
+    } else {
+      this.driftTimer = Math.max(0, this.driftTimer - dt)
+      if (this.driftTimer < 1.32) this.combo = 0
+    }
+    // Recovery is reserved for an AI knocked off course and unable to get
+    // moving. Its previous checkpoint remains the last one credited.
+    if (this.mode === 'race') {
+      if (!online) this.score(this.aiLap, rival)
+      const passed = this.score(this.lap, player)
+      this.rejoin.update(this.lap, player, this.tour, this.timer)
+      online?.publish(player, this.lap, input, passed)
+      if (passed) {
+        if (this.lap.finish) {
+          if (!online) this.finish()
+        } else this.onEvent('gate', this.lap.next)
+      }
+      if (online || rival.ride) return
+      const missed = this.circuit.nearest(rival.x, rival.z).s - this.aiLap.goal.s > 18
+      const trouble = this.aiLap.off > 14 || missed || (Math.abs(rival.speed) < 1.75 && this.timer > 2)
+      this.rivalStuck = trouble && !this.aiLap.finish ? this.rivalStuck + dt : 0
+      if (!this.aiLap.finish && this.rivalStuck > 3.5) {
+        this.aiLap.restore(rival)
+        this.rivalStuck = 0
+        this.pilot.stuck = this.pilot.backing = 0
+      }
+    } else {
+      for (const car of [player, rival])
+        if (car.ride && car.ride.s >= car.ride.track.exit && !car.ride.air) car.ride = undefined
+      const stop = player.ride ? -1 : this.tour.tick(player, this.time)
+      if (stop >= 0) this.onEvent('star', stop)
+      this.roamingDistance += player.groundSpeed * dt
+      if (rival.ride) return
+      this.rivalStuck = guide ? 0 : clamp(this.rivalStuck + (Math.abs(rival.speed) < 1.2 ? dt : -dt), 0, 6)
+      if (this.rivalStuck >= 6) {
+        rival.place(2.18, grid.z, 0)
+        this.rivalStuck = 0
+      }
+    }
+  }
+}

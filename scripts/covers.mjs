@@ -1,0 +1,179 @@
+// Render the circuit art from the game scene with fixed trackside cameras.
+import { chromium } from 'playwright-core'
+import { preview } from 'vite'
+import { mkdirSync } from 'node:fs'
+import assert from 'node:assert/strict'
+const shots = [
+  {
+    name: 'neon',
+    course: 0,
+    car: 0,
+    pose: [-2, 4, -0.1],
+    other: [1.5, 0.7, 0.13],
+    night: 1,
+    eye: [1.72, 1.95, 10.6, -1.15, 0.43, 3.25, 44, 0.1],
+  },
+  {
+    name: 'harbour',
+    course: 1,
+    car: 1,
+    pose: [-347, 420, 1.69],
+    sun: 1.82,
+    high: 0.134,
+    eye: [-353.9, 2.41, 415.4, -346.1, 0.5, 420.14, 38, 0.1],
+  },
+  {
+    name: 'sugar',
+    course: 2,
+    car: 2,
+    pose: [-14.7, -59.5, -1.39],
+    other: [-9, -62, -1.08],
+    t: 0.67,
+    eye: [-20.1, 1.5, -54, -13.59, 0.25, -59, 41, -0.066],
+  },
+  {
+    name: 'skyline',
+    course: 3,
+    car: 0,
+    sky: [895, 0],
+    night: 1,
+    eye: [-66, 94, -786, 16, 86, -794, 56, 0.06],
+  },
+  {
+    name: 'mall',
+    course: 4,
+    car: 3,
+    pose: [0.2, -125, 0.13],
+    other: [-3.67, -126, -0.05],
+    eye: [3.37, 1.34, -131.5, -0.25, 1.86, -124, 62, -0.078],
+  },
+  {
+    name: 'tower',
+    course: 5,
+    car: 0,
+    sky: [2117, 0],
+    sun: 0.18,
+    high: 0.4,
+    eye: [4.2, 109, -983, -0.55, 100, -992, 58, -0.07],
+  },
+  {
+    name: 'country',
+    course: 6,
+    car: 3,
+    sky: [1931, 0],
+    sun: 1.73,
+    high: 0.334,
+    wet: 0.33,
+    eye: [-83.462, 63.307, -1470.92, -75.559, 64.311, -1474.61, 53, -0.046],
+  },
+]
+const out = process.env.OUT || 'public/circuits'
+mkdirSync(out, { recursive: true })
+const server = process.env.URL
+  ? null
+  : await preview({ preview: { port: 0, host: '127.0.0.1', open: false } })
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal'] })
+try {
+  const w = Number(process.env.WIDTH || 1440)
+  const p = await browser.newPage({ viewport: { width: w, height: Math.round(w * 0.6) } })
+  const issues = []
+  p.on('pageerror', (e) => issues.push(e.message))
+  p.on('console', (e) => {
+    if (['warning', 'error'].includes(e.type())) issues.push(e.text().slice(0, 200))
+  })
+  await p.goto(process.env.URL || 'http://127.0.0.1:' + server.httpServer.address().port, {
+    waitUntil: 'domcontentloaded',
+  })
+  await p.waitForFunction(() => window.game && document.getElementById('boot').hidden)
+  await p.evaluate(async () => {
+    const { game: g, stage, car: c } = window
+    const { renderer, camera } = stage
+    const frame = renderer.getAnimationLoop()
+    await renderer.setAnimationLoop(null)
+    const draw = stage.render.bind(stage)
+    stage.motionBlur = false
+    document.getElementById('ui').style.display = 'none'
+    let cam
+    stage.render = () => {
+      const [x, y, z, tx, ty, tz, fov, roll = 0] = cam
+      camera.up.set(0, 1, 0)
+      camera.position.set(x, y, z)
+      camera.lookAt(tx, ty, tz)
+      camera.rotateZ(roll)
+      camera.fov = fov
+      camera.updateProjectionMatrix()
+      draw(true)
+    }
+    const go = g.tick.bind(g)
+    g.tick = () => {}
+    window.compose = async ({
+      course,
+      car,
+      pose,
+      other,
+      eye,
+      t = 1.53,
+      night = 0,
+      sun = -0.078,
+      high = 0.231,
+      wet = 0.88,
+      sky,
+      beads = 0.46,
+    }) => {
+      g.select(car)
+      g.route(course)
+      g.start(false)
+      g.tour.found = new Set([0, 1, 2, 3, 4, 5, 6, 7])
+      g.time = g.crowd.time = t
+      if (sky) {
+        c.place(-2, -347.97, 0)
+        c.vz = -60
+        go({ turn: 0, gas: 0, brake: 0, drift: false })
+        const Ride = c.ride.constructor
+        c.ride = new Ride(sky[0], sky[1], 0, g.circuit.track)
+        c.ride.pose(c)
+      } else {
+        c.place(...pose)
+        g.crowd.tick(1 / 60, c, g.rival, false, () => {}, g.obstacles)
+      }
+      g.rival.place(...(other || [300, 300, 0]))
+      Object.assign(g.weather, {
+        water: wet,
+        cover: 0.09,
+        beads,
+        rain: 0,
+        night,
+        elevation: high,
+        azimuth: sun,
+      })
+      cam = eye
+      camera.position.set(eye[0], eye[1], eye[2])
+      camera.lookAt(eye[3], eye[4], eye[5])
+      camera.fov = eye[6]
+      for (let i = 0; i < 3; i++) {
+        renderer.info.reset()
+        renderer._nodes.nodeFrame.update()
+        frame(performance.now())
+        await renderer.backend.device.queue.onSubmittedWorkDone()
+        await new Promise(requestAnimationFrame)
+      }
+      return [c.x, c.elevation, c.z]
+    }
+  })
+  for (const s of shots) {
+    if (process.env.SHOT && process.env.SHOT !== s.name) continue
+    const xyz = await p.evaluate((s) => window.compose(s), s)
+    const f = out + '/' + s.name + '.jpg'
+    const jpg = await p.screenshot({ path: f, quality: 91 })
+    console.log(
+      f,
+      xyz.map((x) => x.toFixed(1)),
+      jpg.length,
+    )
+    assert.ok(jpg.length > 5500)
+    assert.deepEqual(issues, [])
+  }
+} finally {
+  await browser.close()
+  await server?.close()
+}

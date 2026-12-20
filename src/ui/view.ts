@@ -1,0 +1,222 @@
+import { icon, type Icon } from './icons.ts'
+import { gauge } from './map.ts'
+import { cars, type CarSpec } from '../game/cars.ts'
+import brand from './brand.svg?raw'
+
+export function nitroStats({ nitro }: CarSpec) {
+  return `${nitro.multiplier}× nitro · ${nitro.duration}s · ${nitro.recharge}s recharge`
+}
+
+function circle(action: string, glyph: Icon, title: string, extra = '') {
+  return `<button id="${action}" class="circle ${extra}" type="button" aria-label="${title}" title="${title}">${icon(glyph)}</button>`
+}
+function action(id: string, caption: string, glyph: Icon, extra = '') {
+  return `<button id="${id}" class="action ${extra}" type="button">${icon(glyph)}<span>${caption}</span></button>`
+}
+const keys = [
+  ['Play against a friend', 'J'],
+  ['Accelerate', 'W', '↑'],
+  ['Brake / reverse', 'S', '↓'],
+  ['Steer', 'A D', '← →'],
+  ['Nitro', 'Space'],
+  ['Handbrake drift', 'Q'],
+  ['Driver view', 'Tab'],
+  ['Cycle cameras', 'C'],
+  ['Wipers', 'E', 'B'],
+  ['Look back', 'V'],
+  ['Photo mode', 'H'],
+  ['City map', 'G'],
+  ['Recover car', 'R'],
+  ['Weather', 'T'],
+  ['Lighting', 'L'],
+  ['Next song', 'N'],
+  ['Mute all sound', 'M'],
+  ['Pause', 'Esc'],
+]
+export const view = `
+<header id="buttons">
+  <a id="github" class="circle" href="https://github.com/boxabirds/jellyracer" target="_blank" rel="noopener noreferrer"
+    aria-label="View Jellyracer on GitHub (opens in a new tab)" title="View Jellyracer on GitHub">${icon('github')}</a>
+  <button id="radio" type="button" aria-label="Play Jelly FM">
+    <span class="signal" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+    <span class="station"><span>Jelly FM</span><strong id="nowPlaying" hidden></strong></span>
+    <span id="radioAction">${icon('play')}</span>
+  </button>
+  ${circle('audio', 'sound', 'Mute sound (M)')}
+  ${circle('keys', 'keys', 'Controls (?)')}
+  ${circle('settings', 'gear', 'Settings (Esc)')}
+</header>
+<div id="radioToast" role="status" hidden></div>
+<section id="garage" aria-label="Car selection">
+  <div class="identity">
+    <h1 aria-label="Jellyracer">${brand}</h1>
+    <a id="credit" href="https://github.com/scottstts/Jelly-Baby" target="_blank" rel="noopener noreferrer">Jelly tech by <u>Scott Sun’s Jelly Baby</u> ↗</a>
+  </div>
+  <div id="selection">
+    <div class="selector">
+      <div class="dots" role="group" aria-label="Choose a car">
+        ${cars.map(({ name }, i) => `<button class="dot" data-id="${i}" aria-label="${name}" title="${name} (${i + 1})"></button>`).join('')}
+      </div>
+      <div class="namebar">
+        ${circle('prev', 'arrow', 'Previous car', 'flip')}
+        <h2 id="model"></h2>
+        ${circle('next', 'arrow', 'Next car')}
+      </div>
+      <div class="specInfo eyebrow">
+        <div id="specs"></div>
+        <div class="nitroStats">${icon('bolt')}<span id="garageNitro"></span></div>
+      </div>
+    </div>
+    <div id="launch">
+      <button id="course" class="course" title="Choose circuit (Q)" type="button">${icon('map')}<span id="courseName"></span><small id="length"></small>${icon('down')}</button>
+      <div class="row">
+        ${action('roam', 'Free roam', 'compass')}
+        ${action('race', 'Play', 'play', 'primary')}
+      </div>
+      <div id="onlineActions">
+        ${action('friends', 'Play against a friend', 'friends')}
+        ${action('recentGames', 'Recent games', 'history')}
+      </div>
+    </div>
+  </div>
+</section>
+<section id="hud" aria-label="Driving" hidden>
+  <div id="landingAim" hidden aria-hidden="true"></div>
+  <section id="rank">
+    <div id="raceInfo">
+      <div class="standing"><strong id="place"></strong><em id="fieldSize">/ 2</em></div>
+      <div class="splits"><span id="gates" class="eyebrow"></span><div id="time"></div></div>
+    </div>
+    <div id="roamInfo">
+      <span class="eyebrow">${icon('compass')} Free roam</span>
+      <div class="tripline"><span id="trip"></span><button id="stars" title="City map (G)" aria-label="Jelly stars and city map">${icon('star')}<span id="starTotal"></span></button></div>
+      <button id="challenge">${icon('flag')} Race Mochi</button>
+    </div>
+  </section>
+  <div id="navigation">
+    <div id="guidance"></div>
+    <div id="nextTurn"></div>
+    <button hidden id="regain" title="Return to the last safe point (R)">${icon('reset')} Back to track <kbd id="recoverKey">R</kbd></button>
+  </div>
+  ${['', '2', '3'].map((i) => `<div class="driverTag" id="rival${i}" hidden><span id="rivalName${i}"></span>${icon('down')}</div>`).join('')}
+  <div id="ownTag" class="driverTag" hidden><span>You</span>${icon('down')}</div>
+  <div id="count"></div>
+  <div id="drift"></div>
+  <button id="mapWrap" aria-label="City map" title="City map (G)"><canvas id="map" aria-label="Street map"></canvas><div class="eyebrow" id="district"></div></button>
+  <div id="gauge">
+    ${gauge()}<div id="gear"></div><strong id="speed">0</strong>
+    <span class="eyebrow">km/h</span>
+    <div id="revInfo"></div>
+    <button type="button" id="nitro" data-hold="Space" data-state="ready" aria-label="Activate nitro (Space)" aria-keyshortcuts="Space">
+      ${icon('bolt')}<span id="nitroLabel">Nitro</span><span id="nitroTime">Space</span>
+      <i><b id="charge"></b></i>
+    </button>
+  </div>
+  <div id="touch">
+    <div class="row"><button data-hold="KeyA" aria-label="Steer left">${icon('arrow', 'flip')}</button><button data-hold="KeyD" aria-label="Steer right">${icon('arrow')}</button></div>
+    <div class="row"><button data-hold="KeyQ">Drift</button><button data-hold="KeyS">Brake</button><button data-hold="KeyW" class="accelerate">Gas</button></div>
+    <div id="drivingTools">
+      ${circle('changeView', 'wheel', 'Driver view (Tab)')}
+      ${circle('wipe', 'wiper', 'Windscreen wipers (E)')}
+      ${circle('reset', 'reset', 'Recover car')}
+    </div>
+  </div>
+</section>
+<div id="note" role="status" hidden></div>
+<div id="shade" hidden>
+  <section id="panel" role="dialog" aria-modal="true" aria-labelledby="title">
+    <div id="titlebar"><h2 id="title"></h2><button id="photo" type="button" title="Photo mode (H)">${icon('camera')} Photo</button>${circle('close', 'close', 'Close')}</div>
+    <div id="recentPane" hidden>
+      <label class="eyebrow" for="inviteCode">Enter a 6-digit code</label>
+      <form id="joinGame">
+        <input id="inviteCode" type="text" inputmode="numeric" enterkeyhint="go" placeholder="123-456" autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="codeError">
+        <button class="action primary" id="joinCode" type="submit">Join</button>
+      </form>
+      <p id="codeError" role="status" hidden></p>
+      <button class="action" id="createRoom" type="button">${icon('friends')}<span>Host a game</span><small id="hostCourse"></small></button>
+      <div id="previousRooms" hidden>
+        <h3 class="eyebrow">Recent games</h3>
+        <div id="recentList"></div>
+      </div>
+    </div>
+    <div id="friendsPane" hidden>
+      <div id="roomBar">
+        <div id="roomCourse" class="eyebrow"></div>
+        <div id="waitFor" role="group" aria-label="Minimum number of drivers">
+          <span>Wait for</span>
+          ${[2, 3, 4].map((n) => `<button type="button" data-count="${n}" aria-label="Wait for ${n} drivers">${n}</button>`).join('')}
+        </div>
+      </div>
+      <div class="invitation">
+        <input type="text" aria-label="Race invitation URL" id="friendURL" readonly>
+        <button type="button" id="copyLink" title="Copy invite link" hidden>
+          <small>Room code</small><strong id="roomKey"></strong>
+        </button>
+        <button type="button" id="share">${icon('share')} Share</button>
+      </div>
+      <div class="formLine"><label for="driverName">Your name</label><small id="copyNote" role="status"></small></div>
+      <input id="driverName" type="text" autocomplete="off" autocapitalize="words" maxlength="16" placeholder="Driver name">
+      <div class="formLine" id="carLabel">Your car<span id="roomNitro" aria-live="polite"></span></div>
+      <div id="roomCars" role="group" aria-labelledby="carLabel"></div>
+      <div id="friendStatus">${icon('friends')} <span id="otherDriver">Waiting for a friend</span></div>
+      <div id="roomMessage" role="status"></div>
+      ${action('ready', 'Ready', 'flag', 'primary')}
+    </div>
+    <div id="settingsPane" hidden>
+      <p id="liveNotice" hidden>The race is live. Your car will brake while settings are open.</p>
+      <div id="tiltSettings" hidden>
+        <div class="setting"><label for="tilt">Tilt steering</label><button type="button" id="recenter" hidden>Recenter</button><input type="checkbox" role="switch" id="tilt" aria-describedby="tiltHelp"></div>
+        <div id="tiltHelp" role="status">Turn your phone like a steering wheel.</div>
+      </div>
+      <div class="setting"><label for="volume">Game sounds</label><input type="range" id="volume" min="0" max="100" step="1"></div>
+      <div class="setting"><label for="music">Background music</label><input type="checkbox" role="switch" id="music" aria-describedby="composer"></div>
+      <p id="composer">Original music by Julian Harris</p>
+      <div class="setting"><label for="musicVolume">Music volume <output id="musicLevel" for="musicVolume"></output></label><input type="range" id="musicVolume" min="0" max="100" step="1"></div>
+      <div class="setting"><label for="weatherOn">Weather</label><input type="checkbox" role="switch" id="weatherOn" checked></div>
+      <div class="setting"><label for="climate">Conditions</label><select id="climate"></select></div>
+      <div class="setting"><label for="lighting">Lighting</label><select id="lighting"></select></div>
+      <div class="setting"><label for="level">Difficulty</label><select id="level"></select></div>
+      <div class="setting"><label for="camera">Camera</label><select id="camera"><option>Chase</option><option>Wide</option><option>Cockpit</option></select></div>
+      <div class="setting"><label for="quality">Graphics</label><select id="quality"><option>Auto</option><option>Performance</option><option>High</option><option>Ultra</option></select></div>
+      <div class="setting"><label for="motion">Motion blur</label><input type="checkbox" id="motion"></div>
+      <div class="setting" id="rumble"><label for="vibration">Controller vibration</label><input type="checkbox" id="vibration"></div>
+      <div class="setting"><label for="monitor">Show FPS</label><input type="checkbox" id="monitor"></div>
+      <div id="pauseBtns"><div class="row">${action('restart', 'Restart', 'reset')}${action('home', 'Garage', 'garage')}</div>
+      ${action('resume', 'Resume', 'play', 'primary')}</div>
+    </div>
+    <div id="helpPane" hidden>
+      <p>Hold Space, the lightning bolt or gamepad A through the countdown to boost at Go. Release before Go to save it. During the race, tap to boost. Hold Q as you steer to drift.</p>
+      <p>Standard nitro gives 2× speed for 5 seconds and recharges in 20 seconds. Boba Jet has the lowest base speed but gets 3× speed for 7.5 seconds and recharges in 15 seconds.</p>
+      <p>Press Tab or tap the steering wheel for the driver's view. Use E or the windscreen button to switch the wipers on or off. They start automatically in rain on Cruise and Sport. On Pro you control them manually.</p>
+      ${keys.map(([label, ...buttons]) => `<div class="keyrow" ${buttons[0] === 'R' ? 'data-solo' : ''}><span>${label}</span><div>${buttons.map((b) => '<kbd>' + b + '</kbd>').join('')}</div></div>`).join('')}
+      <p>In the garage, press 1–${cars.length} to choose a car. Press Enter to browse circuits, use the arrows to choose one and press Enter to race. Space starts a quick race. F opens free roam. Drag to turn the car, tap to wobble or hold E to rev.</p>
+      <p>Press J in the garage to host a game or enter a friend’s six-digit code. For a group of three or four, set Wait for before everyone is ready. Rematch and Recent games reopen the same room.</p>
+      <p>Pass through every gate in order. If you miss a turn, follow the cyan arrows back to the course. <span data-solo>In solo play, press R or tap Back to track to return to your last safe position. In free roam, open the map to find all eight jelly stars or practise drifting in the plazas.</span></p>
+      <p>Tap Jelly FM in the garage to switch music on or off. On the road, tap it or press N to skip to the next song. Click the right stick on a gamepad.</p>
+      <p>On a gamepad, use the left stick to steer, RT for gas, LT to brake, A for nitro, X to drift, Y to switch camera and LB to look back. Press View for the map and Menu for settings. <span data-solo>LB + A starts a race from free roam. RB opens photo mode. Press D-pad up to recover.</span></p>
+    </div>
+    <div id="guidePane" hidden></div>
+    <div id="tracksPane" hidden></div>
+    <div id="resultsPane" hidden>
+      <div id="resultTime"></div>
+      <div id="resultMeta"></div>
+      ${action('nextCircuit', 'Next circuit', 'arrow', 'primary')}
+      <div class="row">${action('back', 'Garage', 'garage')}${action('again', 'Rematch', 'flag', 'primary')}</div>
+    </div>
+  </section>
+</div>
+<div id="fps" hidden></div>
+<section id="photoUI" aria-label="Photo mode" hidden>
+  <header><h2>${icon('camera')} Photo mode</h2>${circle('exitPhoto', 'close', 'Exit photo mode (Esc)')}</header>
+  <div id="cameraTools">
+    <div class="eyebrow" id="photoHint" role="status">Drag to orbit · Scroll or pinch to zoom</div>
+    <div class="row">
+      <button id="wider" class="circle" aria-label="Zoom out">−</button>
+      <button id="closer" class="circle" aria-label="Zoom in">+</button>
+      <label for="exposure" title="Exposure" aria-label="Exposure">${icon('sun')}</label>
+      <input type="range" id="exposure" aria-label="Exposure" min="-16" max="16" step="1" value="0">
+      ${action('savePhoto', 'Save PNG', 'camera', 'primary')}
+    </div>
+  </div>
+</section>
+`

@@ -1,0 +1,211 @@
+# Jellyracer driver’s guide
+
+[Play Jellyracer](https://jellyracer.away.software/) · [Choose a car](#choose-your-car) · [Circuits](#race-or-explore) · [Multiplayer](#play-against-a-friend) · [Controls](#controls) · [Credits](../README.md#credits)
+
+## A first lap
+
+Press **2** for the turquoise rally hatch. Hold **E** to rev it in the garage. Click **Play** or press **Enter**. Swipe through the previews or use the left and right arrows to choose **Neon Loop**. Pick a difficulty and click **Start race** or press **Enter** again. You can hold the throttle during the countdown.
+
+Watch for a red braking cue before each turn. It accounts for speed, grip and the water on the road. The tyres now hold a much tighter line through 90° turns. Ease off the brake as you turn in and feed the throttle back in on the exit. Use **Q** while steering for a deliberate slide.
+
+On the next straight, keep accelerating and tap **Space** once. The camera pulls wider as you speed up. The Sakura, Ramune and Yuzu get **2× speed for 5 seconds** and recharge in **20 seconds**. The lightning gauge shows the time left in the burst, then the recharge countdown. Each driver has a separate tank in races and free roam. Recovering the car ends a burst and starts the recharge.
+
+![Sakura GT using nitro on a straight](nitro.jpg)
+
+### Choose your car
+
+Press **4** in the garage or [open Boba Jet](https://jellyracer.away.software/?car=boba) to try the grape jelly compact. It has the gentlest launch and the lowest unboosted top speed. Its three exhausts light up for **7.5 seconds at 3× speed** and the tank recharges in **15 seconds**. Try it on the approach to the first ramp in [Skyline Rush](https://jellyracer.away.software/?map=skyline&car=boba).
+
+To boost off the grid, hold **Space**, gamepad **A** or the lightning button through the countdown. The gauge reads **Armed** until Go. Release early to save your tank. Holding the button will only spend one tank.
+
+![Boba Jet in the garage with its three exhausts and nitro specifications](boba-jet.jpg)
+
+| Car | Powertrain | Power | Base top speed | Handling |
+| --- | --- | ---: | ---: | --- |
+| 1 · Sakura GT | Rear-biased AWD, turbo inline-six | 351 kW | 268 km/h | Strong launch and balanced cornering |
+| 2 · Ramune RS | AWD, turbo inline-four | 283 kW | 234 km/h | Lightest car, quick steering, soft springs and the most grip |
+| 3 · Yuzu R | Rear drive, V10 | 536 kW | 318 km/h | Strongest at speed, needs a lighter throttle on wet exits |
+| 4 · Boba Jet | AWD, turbo inline-four | 184 kW | 205 km/h | Short wheelbase, slower launch and the strongest nitro |
+
+Top speeds are the gearing and governor targets. The table below compares standing starts and stops in the game. Each car accelerates through the gears on the starting straight, then brakes at 100 km/h. For the exact conditions and results, run `npm run handling`.
+
+| Engine sample | Dry 0–100 km/h | Wet 0–100 km/h | Dry braking | Wet braking |
+| --- | ---: | ---: | ---: | ---: |
+| [Sakura GT](sakura-gt.wav) | 3.02 s | 3.11 s | 31.4 m | 34.2 m |
+| [Ramune RS](ramune-rs.wav) | 3.21 s | 3.32 s | 30.1 m | 31.6 m |
+| [Yuzu R](yuzu-r.wav) | 3.82 s | 4.49 s | 35.0 m | 37.7 m |
+| [Boba Jet](boba-jet.wav) | 4.69 s | 4.80 s | 30.1 m | 32.5 m |
+
+To hear the gear changes, accelerate in the Ramune to 130 km/h, lift off and brake into a bend. Listen for the short throttle blips as the clutch disengages on the way down through the gears. The game generates these sounds live from the engine and exhaust model. The clips above are recordings of four repeatable test drives.
+
+## Try a drift
+
+[Watch the Sakura take the first right](drift.mp4) or try it from the garage with **1** and **F**. Start with Dynamic weather.
+
+1. Hold **W** until the speedometer shows about 90 km/h. Lift off and tap **S** briefly.
+2. Hold **D** and **Q** together to turn into the street beyond the train. Release **Q** after about half a second.
+3. Keep steering right with the throttle closed. As the nose points down the new street, release **D** and press **W** to drive out of the slide.
+
+The HUD shows how far you slid. The Sakura recorded 21.37 metres in this run. The exact distance depends on your timing, standing water and the residents at the crossing.
+
+[![Two jelly residents bouncing over the sliding Sakura GT](drift.jpg)](drift.mp4)
+
+## Race or explore
+
+![Play opens the circuit carousel, with a track diagram, distance, gate count and difficulty selector](circuits.jpg)
+
+Every circuit is open from the start. Beat Mochi on a circuit to put a trophy beside its name. Choose **Next** on the results screen to highlight the next circuit you have yet to win. **Rematch** keeps the current circuit. Press **Space** in the garage to skip straight to the selected race.
+
+| Circuit | Length | Gates |
+| --- | ---: | ---: |
+| Neon Loop | 1.82 km | 9 |
+| Harbour Run | 3.02 km | 9 |
+| Sugar Rush | 2.01 km | 13 |
+| [Skyline Rush](https://jellyracer.away.software/?map=skyline) | 4.85 km | 14 |
+| [Mall Chase](https://jellyracer.away.software/?map=mall) | 2.28 km | 11 |
+| [Spire Dive](https://jellyracer.away.software/?map=tower) | 4.74 km | 15 |
+| [Sundew Valley](https://jellyracer.away.software/?map=country) | 4.13 km | 15 |
+
+Pass the gates in order. The final gate is the finish. The map marks your next gate in pink. Beat Mochi to earn a trophy. The circuit picker remembers your best time and your highest trophy independently. The pacing options are **Cruise**, **Sport** and **Pro**. If you change pace mid-race, the lowest setting used counts for the trophy.
+
+Gate messages show your gap to Mochi until you set a personal best. Subsequent runs show the difference against your own splits. If you miss a turn, the cyan arrows and the minimap show the way to the next gate. Press **G** to see the whole detour. On Skyline Rush, follow the cyan line to the ramp if you missed the entrance. In solo play, press **R** or tap **Back to track**. You keep your completed gates and the clock keeps running. In multiplayer, drive back to the route using the arrows. Manual resets are disabled. A missed jump still bounces the car upright and returns it to the approach.
+
+![Cyan arrows and a turn distance guide the driver from a side street back to Neon Loop](rejoin.jpg)
+
+### Mall Chase
+
+Drive under the giant shopkeeper at the entrance to Mochi Mall. The indoor tiles reflect the signs and your headlights, even when the road outside is dry. Watch the moving stacks of shoppers. A taller stack throws you further off line and costs more speed. The pink dots on the minimap show where the stacks are crossing.
+
+![Two cars under the walkways in Mochi Mall](../public/circuits/mall.jpg)
+
+### Spire Dive
+
+Brake for Pearl Spire and hold about 130 km/h around the two banked spirals. Accelerate along the roof. Aim for 155–195 km/h at take-off. The circle marks where you'll land and turns green inside the opening. Steer left or right in flight and use the brake to shorten the jump. Miss the shaft and your car bounces back to the roof for another go. The tunnel drops 96 metres below the city.
+
+![The Sakura diving towards the shaft in Nova City](../public/circuits/tower.jpg)
+
+On the way back, the round tunnel opens into a lit underpass beneath the waterfront. Stay on the rising lane between the pink and mint rails. After the expansion joint, the ramp levels out onto Peach Heights. The ramp is exit only. Drivers coming from the city see red bollards and can cross above the tunnel on the waterfront road.
+
+Both [`?map=tower`](https://jellyracer.away.software/?map=tower) and [`?map=spire`](https://jellyracer.away.software/?map=spire) select Spire Dive in the garage.
+
+### Sundew Valley
+
+[Try a morning run in the Boba Jet](https://jellyracer.away.software/?map=country&car=boba&time=morning). Cross Sundew Bridge and brake before the cherry trees at Blossom Bend. The route winds through the apricot orchard and climbs among the firs. Watch for the yellow chevrons on the tight turn at Sundew Pass.
+
+Save nitro for the straight past the windmills. The grass verge slows the car and the rails bounce it back into the lane. After Plum Village, the mint arches of Rainbow Bridge point you back towards the city.
+
+![Boba Jet on Windmill Ridge under a rabbit balloon](../public/circuits/country.jpg)
+
+### Skyline Rush
+
+From the garage, press **Q** and choose **Skyline Rush**. Keep the throttle open on the harbour climb. The display shows the recommended entry speed for each stunt. A clean launch carries you across the gap to the first vertical loop. A slow car drops onto a jelly cushion, tumbles and rights itself before rejoining the route.
+
+![The first vertical loop above the city](skyline.jpg)
+
+The route cuts through the Orbit Hotel, rolls over the skyline and dives into the Midnight tube. Listen for the exhaust echoes underground. The second loop and roll bring you back to the original streets. Brake before the banks. Cruise helps hold your line. On Sport you can slide off a raised edge and recover. On Pro, going over an open edge costs you the race.
+
+### Play against a friend
+
+Choose **Play against a friend** or press **J** in the garage.
+
+1. **Host** a race with **Host a game**, or pick a circuit and difficulty in the carousel and choose **Race a friend**. For a group of three or four, set **Wait for** before everyone presses Ready. The default is two.
+2. **Share** the link or read out the six digits. The code looks like `012-345` and the link looks like `jellyracer.away.software/012345`. Tap the code to copy the link.
+3. **Join** by opening the link or by entering the code under **Play against a friend**. The dash is automatic. You can paste the link there too.
+4. Choose a name and car, then press **Ready**. Everyone can pick the same car. Names must be distinct and pass a basic profanity check. The countdown starts once the group reaches the requested size and every connected driver is ready.
+
+![Four drivers on the starting grid](grid.jpg)
+
+Choose **Rematch** on the results screen to ready up again on the same link. You can change your selection while waiting. Coming back another day? Open **Recent games** in the garage. This browser keeps the last six rooms with your name and car. The × removes an entry from this device. Anyone with the original link or code can reopen the same circuit, difficulty, weather and lighting.
+
+The map, name tags and results use the same colour for each driver. The room decides the order, keeping the previous positions for gaps under 30 cm between gates. The first valid finish wins. On Skyline Rush in Pro, leaving an open edge eliminates that driver. The others keep racing until one finishes or only one remains. If only one person stays connected, they return to the lobby. Opening settings during a live race leaves the clock running.
+
+Five seconds into a live Skyline Rush race, Sora edges ahead on the way to the harbour jump.
+
+| Nova · Ramune RS · 2nd | Sora · Sakura GT · 1st |
+| --- | --- |
+| [![Nova sees Sora just ahead on the right](duel-nova.jpg)](duel-nova.jpg) | [![Sora sees Nova alongside on the left](duel-sora.jpg)](duel-sora.jpg) |
+
+### Explore the city
+
+**Free roam** starts with **F**. Open the [city map](map.jpg) with **G**, select a numbered destination and follow the gold chevrons. Mochi plans a separate route and waits beside the star if they arrive first. Only you can collect it. For a quick first stop, select [Central Line](central-line.jpg) and drive straight ahead under the train.
+
+Collect all eight jelly stars in any order. Tap a selected stop again to clear your route. The stars, records and preferences are stored locally in this browser. Choosing **Collect again** resets only the stars.
+
+![Moonlit rain in a race against Mochi](rain.jpg)
+
+Try a slow nudge at a crossing. Each resident squashes in the direction of the bump, tumbles and springs back onto the pavement. More speed sends them farther. A hit on a car compresses the nearest part of its body, and the wobble travels through the rest of the jelly.
+
+![The six original resident designs lined up in Sakura Central](residents.png)
+
+From left to right, look for **Nori** with the bell, **Ume** with rabbit ears, **Soda** with headphones, **Mizu** with twin bunches, **Yoru** the festival fox and **Momo** with the cherries. Their colours change across the city.
+
+## Controls
+
+| Action | Keyboard or mouse | Standard controller |
+| --- | --- | --- |
+| Change car | 1–4 or left / right | LB / RB |
+| Open circuit picker | Play, Enter, Q or click circuit name | A or Y in garage |
+| Browse circuits | ← / → or A / D | D-pad left / right or LB / RB |
+| Play against a friend | J or click in garage | Click right stick in garage |
+| Start race or confirm selection | Enter | A |
+| Quick race in garage | Space | |
+| Free roam | F or W in garage | X in garage |
+| Accelerate and brake / reverse | W / S or ↑ / ↓ | RT / LT |
+| Steer | A / D or ← / → | Left stick |
+| [Nitro](#choose-your-car) | Space while driving | A |
+| Handbrake drift | Q while driving | X |
+| Start race from free roam | Enter | LB + A |
+| Driver view / previous exterior view | Tab | Y cycles cameras |
+| Chase, wide or cockpit / look back | C / hold V | Y / hold LB |
+| Windscreen wipers | E or B | Click left stick |
+| Next Jelly FM song | N or click Jelly FM | Click right stick |
+| City map | G or click minimap | View |
+| Recover in solo play | R | D-pad up |
+| Weather | T | D-pad down |
+| Lighting | L | Settings |
+| Mute | M | D-pad right |
+| Controls | ? | View in garage, D-pad left while driving |
+| Pause / resume | Esc or P | Menu or B |
+| Photo mode | H | RB when driving |
+
+Drag the car in the garage to rotate it. Tap the shell to wobble the jelly or hold to rev. On a touch screen, hold the steering and pedal buttons together. Tap the lightning bolt for nitro or hold **Drift** while steering. Tap the map, pause, camera and recovery controls as needed. In controller menus, move up or down to focus, left or right to adjust, A to choose and B to close.
+
+On a phone, turn on **Tilt steering** in Settings and allow motion access. Hold the phone at a comfortable angle and tap **Recenter**. Turn it like a steering wheel. The steering buttons take priority while held. If motion access is unavailable the buttons still work.
+
+![Landscape touch controls on the way to Central Line](touch.jpg)
+
+**Photo mode** freezes the simulation and hides the HUD, gates and navigation. Drag or use the arrow keys to orbit. Scroll, pinch or use + and − to zoom. Adjust exposure, then press Enter or choose **Save PNG**. With a controller, use the stick, triggers, D-pad left / right and A. Esc returns to the same instant.
+
+The mouse pointer hides at the countdown, at the start of a race and in free roam. Move the mouse to bring it back. It hides again after 1.8 seconds without movement. Menus, the route guide, photo mode and the results screen keep the pointer visible.
+
+## Weather and cockpit
+
+Weather is on by default. **T** cycles through Dynamic, After rain, Rain and Clear. Settings can turn weather off. The road dries gradually. In heavy rain, mist shortens the view.
+
+**Random** picks a new time of day at the start of each race or free drive. Friends in one room share the same sky. Use **L** or Settings to choose Sunrise, Midday, Sunset, Moonlight, Cycle or Random. Try looking along the eastbound streets in the morning or driving north in the evening. Towers briefly block the sun and lens flare at each intersection. Add `&time=morning`, `&time=midday`, `&time=evening` or `&time=night` to a circuit link for a specific view.
+
+Try **After rain** on the starting straight. Look for bright reflections in low spots between patches of rough asphalt. The tyres throw up water on the side that crosses a puddle. Braking takes longer and the car can pull towards the deeper water. The loss of grip increases with speed.
+
+![A splash from the left tyres as the Sakura GT passes through a puddle](puddle.jpg)
+
+Press **Tab** or tap the steering wheel near the top right of the phone screen to enter the cockpit. Do it again to return to your previous view. In Cruise and Sport the wipers start automatically in rain. On Pro you start them manually. Press **E**, click the left stick or tap the windscreen button to switch them on or off. Switching them off lets the blades finish their sweep and park.
+
+![Two wipers clearing rain from the windscreen](wipers.jpg)
+
+Settings also includes an FPS counter, controller vibration, motion blur and graphics quality. Auto adjusts internal resolution. Performance reduces it further.
+
+## Jelly FM
+
+Original music by Julian Harris. Jelly FM is on by default. Your first click, tap or keypress starts playback. Your music and mute preferences carry over to the next visit. The garage, starting line and results use `music/menu.mp3`, `music/starting-line.mp3` and `music/end-of-game.mp3`. Driving shuffles all seven MP3 and M4A tracks in `music/in-game/` before repeating. Add new recordings to that directory and rebuild to include them.
+
+Click Jelly FM in the garage to toggle music. On the road, press **N** or tap the station to skip a track. Settings has **Background music**, **Music volume** and a separate **Game sounds** slider. **M** mutes everything.
+
+## Watch the highlights
+
+[Watch the first turn in rain](rally.mp4) or [see a jelly collision at quarter speed](jelly-impact.mp4). The [23-second lap preview](detour.mp4) follows the Ramune RS through a puddle, into the cockpit and back to the racing line. Listen for **Lounge** by Julian Harris on Jelly FM.
+
+The [showreel guide](showreel.md) explains how to render the landscape and portrait edits from the game.
+
+## Offline play
+
+**Offline play** is available through `npm run pack:game` on a system with the `zip` command. Extract `captures/Jellyracer.zip`, open the resulting Jellyracer directory in a terminal and run `node play.mjs`. The portable copy needs only Node.js 24 and a WebGPU browser. Keep the terminal open while you play. **Race online** opens the hosted game in a new tab for multiplayer.
