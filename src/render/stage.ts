@@ -79,6 +79,12 @@ export class Stage {
   scale = 1
   probeHeight = 0
   planar = true
+  set panoramic(value: boolean) {
+    const far = value ? 4400 : 1250
+    if (this.camera.far === far) return
+    this.camera.far = far
+    this.camera.updateProjectionMatrix()
+  }
   constructor(renderer: T.WebGPURenderer) {
     this.renderer = renderer
     this.puddles.needsUpdate = true
@@ -229,6 +235,7 @@ export class Stage {
     this.lens.value.set(camera.position.x, camera.position.y, camera.position.z, exposure)
     this.lastFrame = time
     this.sky.position.copy(camera.position)
+    this.sky.scale.setScalar(1)
     this.updateProbe(this.light.weather.value.x, force)
     // Back depth and exit normals of the deformed shell, including the
     // view offset used for the finish camera. No road, tyres or trim.
@@ -237,6 +244,7 @@ export class Stage {
     renderer.setRenderTarget(this.backfaces)
     renderer.render(this.scene, this.exitView)
     if (this.planar) this.reflect()
+    this.sky.scale.setScalar(camera.far > 1250 ? 3.7 : 1)
     renderer.setRenderTarget(null)
     this.pipeline.render()
     this.dirty = false

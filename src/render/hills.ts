@@ -12,7 +12,9 @@ export class Hills {
   private cell(x: number, z: number) {
     return Math.floor(x / 36) + 256 * Math.floor(z / 36)
   }
-  constructor(track: Skyway) {
+  private natural: typeof meadowHeight
+  constructor(track: Skyway, natural = meadowHeight) {
+    this.natural = natural
     for (let s = track.entry; s < track.exit; s += 2.25) {
       const p = track.at(s)
       if (p.pos.z > -560) continue
@@ -45,7 +47,7 @@ export class Hills {
     return p ? Math.hypot(x - p.pos.x, z - p.pos.z) : Infinity
   }
   at(x: number, z: number) {
-    const natural = meadowHeight(x, z)
+    const natural = this.natural(x, z)
     const p = this.nearest(x, z)
     if (!p) return natural
     const dx = x - p.pos.x,

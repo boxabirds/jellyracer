@@ -94,5 +94,6 @@ test('Connections from every junction to every street gate clear the city blocks
         }
     }
   }
-  assert.equal(n, 3192)
+  // 62 street destinations including each mountain approach and return.
+  assert.equal(n, 62 * lanesX.length * lanesZ.length)
 })

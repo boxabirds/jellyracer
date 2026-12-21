@@ -7,6 +7,7 @@ import { CITY, DETAILS, SHADOW, material, shader } from './gpu.ts'
 // contact shadows are evaluated separately in the pavement shaders.
 export class Sunlight {
   valley = false
+  alpine = false
   readonly map = new T.RenderTarget(3584, 1856, {
     type: T.FloatType,
     format: T.RedFormat,
@@ -38,12 +39,19 @@ export class Sunlight {
     camera.top = this.valley ? 169 + 724 * sun.y : 121 + 467 * sun.y
     camera.bottom = -camera.top
     camera.right = this.valley ? 784 : 474 + 117 * Math.abs(sun.x)
+    if (this.alpine) {
+      camera.top = 578 + 1130 * sun.y
+      camera.bottom = -camera.top
+      camera.right = 1780
+    }
+    camera.far = this.alpine ? 4550 : 2180
     camera.left = -camera.right
     camera.layers.set(CITY)
     camera.layers.enable(DETAILS)
     camera.layers.enable(SHADOW)
     const focus = this.valley ? new T.Vector3(46, 54, -1060) : new T.Vector3(0, 64, 0)
-    camera.position.copy(focus).addScaledVector(sun, 1100)
+    if (this.alpine) focus.set(120, 228, -1390)
+    camera.position.copy(focus).addScaledVector(sun, this.alpine ? 2300 : 1100)
     camera.lookAt(focus)
     camera.coordinateSystem = T.WebGPUCoordinateSystem
     camera.updateProjectionMatrix()

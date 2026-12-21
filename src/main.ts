@@ -21,7 +21,8 @@ import type { Skyway } from './game/skyway.ts'
 import { courses } from './game/circuit.ts'
 import { Game } from './game/game.ts'
 import { roomId } from './net/protocol.ts'
-import { distance } from './game/math.ts'
+import { distance, smooth } from './game/math.ts'
+import { snowLine } from './game/snow.ts'
 const el = document.querySelector<HTMLElement>('#boot')!
 let failed = false
 function fail(message: string) {
@@ -194,9 +195,12 @@ async function main() {
       stage.camera.updateProjectionMatrix()
     }
     for (const [road, draw] of highways) draw(game, road === track)
-    const inValley = !!track?.country && car.z < -526
-    if (stage.sunlight.valley !== inValley) {
+    const inValley = !!track?.rural && car.z < -526
+    const inAlps = !!track?.alpine && inValley
+    stage.panoramic = inAlps
+    if (stage.sunlight.valley !== inValley || stage.sunlight.alpine !== inAlps) {
       stage.sunlight.valley = inValley
+      stage.sunlight.alpine = inAlps
       stage.bake()
     }
     const inside = !ready && !results && !photo.active && chase.inside && !car.ride?.air
@@ -205,6 +209,7 @@ async function main() {
     for (const v of fleet) v.root.visible = false
     for (const driver of game.drivers) {
       if (inside && driver === car) continue
+      if (inAlps && driver !== car && distance(driver, car) > 380) continue
       let v = fleet.find((v) => !v.root.visible && v.spec === driver.spec)
       if (!v) {
         v = new Vehicle(
@@ -217,7 +222,7 @@ async function main() {
       syncCar(v, driver, weather.beads)
     }
     crowd(game.crowd, ready)
-    world.update(game.time, inMall)
+    world.update(game.time, inMall, inAlps)
     marker.draw(game, photo.active)
     displayTour(game, photo.active)
     sprinkle(game)
@@ -235,11 +240,17 @@ async function main() {
         lights.paint.value.set(driver.spec.paint)
       } else lights.pose.value.x = 9999
     }
+    // Rain freezes into flakes and the high pass clears the storm deck.
+    // The particle system still samples the full precipitation rate.
+    const snowfall = inAlps ? snowLine(car.elevation) : 0
+    const aboveClouds = inAlps && weather.climate === 0 ? smooth((car.elevation - 220) / 150) : 0
+    const cloud = weather.cover * (1 - 0.79 * aboveClouds)
+    const rainfall = weather.rain * (1 - cover) * (1 - 0.74 * snowfall)
     stage.light.weather.value.set(
       game.time,
-      weather.rain * (1 - cover),
-      weather.water,
-      Math.max(weather.cover, cover),
+      rainfall,
+      weather.water * (1 - 0.85 * snowfall),
+      Math.max(cloud, cover),
     )
     stage.light.night.value = weather.night
     const arc = Math.cos(weather.elevation)
@@ -248,14 +259,10 @@ async function main() {
       Math.sin(weather.elevation),
       -Math.cos(weather.azimuth) * arc,
     )
-    stage.light.tone.value.set(
-      1 - 0.171 * weather.cover,
-      1 - 0.068 * weather.cover,
-      1 + 0.052 * weather.cover,
-    )
+    stage.light.tone.value.set(1 - 0.171 * cloud, 1 - 0.068 * cloud, 1 + 0.052 * cloud)
     if (!ready && [0, 2, 3].includes(weather.period)) {
       const gold =
-        Math.max(0, 1 - Math.abs(weather.elevation - 0.216) * 3.3) * (1 - weather.night) * (1 - weather.cover)
+        Math.max(0, 1 - Math.abs(weather.elevation - 0.216) * 3.3) * (1 - weather.night) * (1 - cloud)
       stage.light.tone.value.x *= 1 + 0.28 * gold
       stage.light.tone.value.y *= 1 + 0.08 * gold
       stage.light.tone.value.z *= 1 - 0.245 * gold
@@ -267,8 +274,8 @@ async function main() {
     sound.update(
       car,
       rival,
-      weather.rain * (1 - cover),
-      weather.water * (1 - cover),
+      rainfall,
+      weather.water * (1 - cover) * (1 - 0.85 * snowfall),
       document.hidden || game.paused ? 0 : ready || results ? 0.55 : 1,
       game.time,
     )

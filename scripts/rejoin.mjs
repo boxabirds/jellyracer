@@ -134,7 +134,7 @@ try {
     { xs: lanesX, zs: lanesZ, total: courses.length },
   )
   console.log('City routes checked', routes.count, 'blocked', routes.blocked.length)
-  assert.equal(routes.count, 3192)
+  assert.equal(routes.count, 62 * lanesX.length * lanesZ.length)
   assert.deepEqual(routes.blocked, [])
   assert.deepEqual(errors, [])
 } finally {

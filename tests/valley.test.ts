@@ -110,6 +110,22 @@ test('Rural verges slow an overshoot and an impact pushes the car back onto the 
   }
 })
 
+test('Grass resistance is per wheel, grows with speed and excludes the bridge', () => {
+  const coast = (u: number, v: number, station = 1840) => {
+    const car = new Car(cars[0])
+    const r = attach(car, station, u, v, track)
+    for (let i = 0; i < 36; i++) r.drive(car, neutral(), 0, 2, STEP)
+    return r
+  }
+  const high = coast(6.5, 53)
+  const penalty = coast(0, 53).v - high.v
+  assert.equal(high.grass, 0.5)
+  assert.equal(coast(5, 53).grass, 0)
+  assert.equal(coast(6.5, 53, 481).grass, 0)
+  assert.ok(penalty > 3.6)
+  assert.ok(penalty > 3 * (coast(0, 22).v - coast(6.5, 22).v))
+})
+
 test('The room accepts each Valley gate on its own section at the correct altitude', () => {
   const circuit = new Circuit(countryId)
   for (const [index, gate] of circuit.gates.entries()) {

@@ -5,8 +5,12 @@ fn mist(color:vec3f,p:vec3f,eye:vec3f,sun:vec3f,wx:vec4f,night:f32) -> vec3f {
   let sunset=pow(facing,28.)*(1.-wx.w);
   let day=mix(vec3f(.154,.128,.381),vec3f(.101,.145,.331),wx.w)+sunset*vec3f(.709,.221,.102);
   let midnight=mix(vec3f(.026,.02,.097),vec3f(.019,.061,.133),wx.w)+sunset*vec3f(.088,.138,.272);
-  let haze=mix(day,midnight,night);
-  let k=d*(.00207+wx.w*.002+wx.y*.00107);
+  // Thin, clear air above the inversion. The valley stays in a band
+  // of warm haze while the higher ridges remain readable behind it.
+  let alpine=smoothstep(77.,207.,eye.y)*smoothstep(0.,155.,max(-eye.z-1380.,abs(eye.x-120.)-496.));
+  let light=mix(vec3f(.583,.51,.93)+sunset*vec3f(.608,.171,.08),vec3f(.038,.061,.196),night);
+  let haze=mix(mix(day,midnight,night),light,alpine);
+  let k=d*mix(.00207+wx.w*.002+wx.y*.00107,.000216+.00011*wx.w+.00015*wx.y,alpine);
   let trans=exp(-k*(.387+k*.64));
   return mix(haze,color,trans);
 }

@@ -70,7 +70,9 @@ Choose Skyline Rush to race through the towers. Stay on the throttle
 up the jump and vertical loops. Follow the cyan arrows if you miss a turn.
 In Mall Chase, watch out for stacks of shoppers. In Spire Dive, aim
 for the shaft and follow the tunnel uphill to Peach Heights. In
-Meadow Run, ease off as you cross the bridge into Blossom Bend.
+Meadow Run, keep the tyres off the grass to avoid losing speed.
+Alpine Escape has ten hairpins. Brake on clear asphalt, steer into
+the bend and hold Q to drift. Release it as the road straightens.
 
 Race online opens the live Cloudflare game in a separate browser tab.
 There, pick your name and car and share the link or six-digit code with

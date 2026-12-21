@@ -5,6 +5,8 @@ export const skylineId = 3
 export const towerId = 5
 export const countryId = 6
 export const countryName = 'Meadow Run'
+export const alpineId = 7
+export const alpineName = 'Alpine Escape'
 export const spire = {
   x: 86,
   z: -636,
@@ -68,17 +70,24 @@ const incline = (t: number, a: number, b: number, da: number, db: number) =>
 const axis = (heading: number) => vec(Math.sin(heading), 0, -Math.cos(heading))
 const level = vec(0, 1, 0)
 const grid = vec(0, 0, 12)
+const bridgeHeight = (x: number, z: number) => passHeight(x, Math.max(-600, z))
 
 // Each station is built from a tangent and a surface normal. Transporting
 // both across the loop and corkscrew avoids the singularity at vertical.
 export class Skyway {
-  variant: 'skyline' | 'tower' | 'country'
+  variant: 'skyline' | 'tower' | 'country' | 'alpine'
   gap?: Section
   get dive() {
     return this.variant === 'tower'
   }
   get country() {
     return this.variant === 'country'
+  }
+  get alpine() {
+    return this.variant === 'alpine'
+  }
+  get rural() {
+    return this.country || this.alpine
   }
   nearestFlight(t: number) {
     // Arc length of z=distance*t, y=height*(1-t*t).
@@ -111,13 +120,19 @@ export class Skyway {
     this.sections.push(section)
     for (let i = this.points.length ? 1 : 0; i <= count; i++) {
       const { pos, forward, up } = pose(i / count)
-      if (this.country && this.entry && !this.exit) {
+      if ((this.country || (this.alpine && pos.z >= -644)) && this.entry && !this.exit) {
         // Drape the tangent path over the height field before integrating
         // distance. Banking, gravity and every gate use this same frame.
         const { x, z } = pos
-        pos.y = passHeight(x, z)
-        const a = passHeight(x - forward.x * 0.5, z - forward.z * 0.5)
-        const b = passHeight(x + forward.x * 0.5, z + forward.z * 0.5)
+        // Remove any approach gradient before substituting the bridge
+        // profile. Otherwise the rescaled tangent is too short.
+        const horizontal = Math.hypot(forward.x, forward.z)
+        forward.x /= horizontal
+        forward.z /= horizontal
+        const surface = this.country ? passHeight : bridgeHeight
+        pos.y = surface(x, z)
+        const a = surface(x - forward.x * 0.5, z - forward.z * 0.5)
+        const b = surface(x + forward.x * 0.5, z + forward.z * 0.5)
         const scale = 1 / Math.hypot(1, b - a)
         forward.x *= scale
         forward.z *= scale
@@ -363,6 +378,69 @@ export class Skyway {
     this.run('road', 'Rainbow Bridge', -348 - this.pos.z)
   }
 
+  // Two ridges either side of Meadow Run. Their switchbacks point across
+  // the valley. Matching the sum of the radii and the signed traverse
+  // lengths closes the route without making the descent a mirror image.
+  private mountain(gate: () => void) {
+    const road = (name: string, length: number, height: number) => this.run('road', name, length, height)
+    const turn = (name: string, radius: number, degrees: number) => {
+      this.arc(name, radius, (degrees * Math.PI) / 180, radius < 60 ? 0.134 : 0.081)
+      gate()
+    }
+    road('Sundew Bridge', 296, 13)
+    turn('Birch Junction', 96, -90)
+    road('Ferry Terrace', 564, 54)
+    turn('Lower Falls', 104, 90)
+    road('Larch Road', 276, 84)
+    turn('Frostline', 110, -57)
+    road('Crystal Rise', 428, 135)
+    turn('Lemon Drop', 49, 180)
+    road('Lantern Ridge', 350, 173)
+    turn('First Light', 55, -180)
+    road('Powder Bowl', 475, 227)
+    turn('Blue Ice', 44, 180)
+    road('Chairlift Run', 425, 277)
+    turn('Cloud Nine', 51, -180)
+    road('Glacier Wall', 501, 342)
+    turn('Ice Crown', 53, 180)
+    road('West Lookout', 409, 389)
+    turn('North Col', 144, -78)
+    road('Sky Lodge', 260, 416)
+    // Face the city on the long way down. Leave the south shoulder
+    // open across the summit so the villages below come into view.
+    const eastX = 240 - this.pos.x - 126 * Math.SQRT1_2
+    const eastZ = this.pos.z - 126 * (1 - Math.SQRT1_2)
+    const bearing = (154 * Math.PI) / 180
+    turn('Sunrise Pass', 150, -45)
+    const south = -608 * Math.cos(bearing) - 118 * Math.sin(bearing) + 155 * (1 - Math.sin(bearing))
+    road('Summit Road', this.pos.z + south - eastZ, 448)
+    turn('Alpine Summit', 118, 154)
+    road('Skyline Vista', 608, 374)
+    turn('Meadow Balcony', 155, -64)
+    road('East Ridge', eastX - this.pos.x, 374)
+    turn('Eagle Crest', 126, 45)
+    road('City Overlook', 260, 362)
+    turn('East Col', 144, -78)
+    road('Diamond Chute', 369, 344)
+    turn('Ribbon Falls', 51, 180)
+    road('Meadow Vista', 473, 290)
+    turn('Peppermint', 48, -180)
+    road('Snowbell Run', 437, 243)
+    turn('Sugar Twist', 57, 180)
+    road('Bunny Slope', 512, 178)
+    turn('Cotton Tail', 42, -180)
+    road('Alpenglow', 357, 134)
+    turn('Last Flurry', 54, 180)
+    road('Juniper Run', 398, 84)
+    turn('The Pines', 110, -57)
+    road('Orchard View', 276, 53)
+    turn('Riverside', 104, 90)
+    road('Apricot Run', 564, 13)
+    turn('Rainbow Bend', 96, -90)
+    this.heading = Math.PI
+    this.run('road', 'Rainbow Bridge', -348 - this.pos.z, 0)
+  }
+
   constructor(variant: Skyway['variant'] = 'skyline') {
     this.variant = variant
     const gate = () => this.gates.push(this.length)
@@ -372,6 +450,7 @@ export class Skyway {
     this.entry = this.length
     if (variant === 'tower') this.spiral(gate)
     else if (this.country) this.valley(gate)
+    else if (this.alpine) this.mountain(gate)
     else this.nova(gate)
     this.gap = this.sections.find((s) => s.kind === 'jump')
     this.exit = this.length
@@ -462,7 +541,7 @@ export class Skyway {
   // Cover starts before the road crosses grade and opens again after
   // daylight reaches the ramp. Damping for rain and audio follows it.
   private makeCovers(): [number, number][] {
-    if (this.country) return []
+    if (this.rural) return []
     if (this.dive) {
       return [[this.gap!.end + 6, this.returnStation(quay.portalZ)]]
     }
@@ -484,6 +563,7 @@ export class Skyway {
 export const skyway = new Skyway()
 export const towerTrack = new Skyway('tower')
 export const countryTrack = new Skyway('country')
+export const alpineTrack = new Skyway('alpine')
 export const trackFor = (course: number) =>
   course === skylineId
     ? skyway
@@ -491,7 +571,9 @@ export const trackFor = (course: number) =>
       ? towerTrack
       : course === countryId
         ? countryTrack
-        : undefined
+        : course === alpineId
+          ? alpineTrack
+          : undefined
 export const trackCorners = (skyway: Skyway) =>
   skyway.gates.slice(0, -1).map((s) => {
     const { pos } = skyway.at(s)

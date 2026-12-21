@@ -35,7 +35,8 @@ for (const course of testAll ? [0, 1, 2] : [+process.env.COURSE || 0])
           g.onEvent = (name, size) => {
             if (name === 'impact') hits.push([+g.timer.toFixed(3), +size.toFixed(2), ...state(g.player)])
           }
-          while (g.mode !== 'results' && steps++ < 120 * 157) {
+          const timeout = 120 * Math.max(157, g.circuit.length / 25)
+          while (g.mode !== 'results' && steps++ < timeout) {
             const input =
               g.mode === 'race'
                 ? pilot.drive(g.player, g.rival, g.weather.water, pace)

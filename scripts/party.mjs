@@ -17,6 +17,7 @@ const racers = []
 const full = process.env.LAP === '1'
 const course = full ? Number(process.env.COURSE || 0) : 3
 const skyline = course === 3
+const rural = course === 6 || course === 7
 const models = full ? [1, 0, 2, 3] : [3, 3, 3, 3]
 const names = ['Nova', 'Sora', 'Mira', 'Kai']
 const open = async (url, index) => {
@@ -166,10 +167,14 @@ try {
               if (driver.ride?.up.y < -0.9) window.observed.inverted |= 1 << i
               if (driver.ride?.tube > 0.8) window.observed.covered |= 1 << i
               if (driver.ride?.jump && driver.ride.track.dive) window.observed.diving |= 1 << i
-              if (driver.ride?.track.country) {
+              if (driver.ride?.track.rural) {
                 if (driver.ride.s > 445 && driver.ride.s < 600 && driver.elevation > 8)
                   window.observed.bridge |= 1 << i
-                if (driver.ride.s > 1610 && driver.ride.s < 2060 && driver.elevation > 56)
+                if (
+                  driver.ride.track.alpine
+                    ? driver.elevation > 440
+                    : driver.ride.s > 1610 && driver.ride.s < 2060 && driver.elevation > 56
+                )
                   window.observed.ridge |= 1 << i
               }
             }
@@ -182,7 +187,7 @@ try {
   await mode('race')
   await each((p) => p.waitForFunction(() => document.querySelector('#fieldSize').textContent === '/ 4'))
   if (full) {
-    for (let seconds = 0; seconds < 185; seconds += 5) {
+    for (let seconds = 0; seconds < (course === 7 ? 520 : 185); seconds += 5) {
       await a.waitForTimeout(5000)
       const race = await a.evaluate(() => [
         game.mode,
@@ -209,16 +214,16 @@ try {
     assert.equal(order[0], winner)
     assert.equal(gates[winner], finish)
     console.log('Four-player finish', results[0])
-    if (skyline || course === 5 || course === 6) {
+    if (skyline || course === 5 || rural) {
       const observations = await each((p) => p.evaluate(() => window.observed))
       console.log('Driver visibility throughout the course', observations)
       for (const entry of observations)
         assert.deepEqual(entry, {
           inverted: skyline ? 15 : 0,
-          covered: course === 6 ? 0 : 15,
+          covered: rural ? 0 : 15,
           diving: course === 5 ? 15 : 0,
-          bridge: course === 6 ? 15 : 0,
-          ridge: course === 6 ? 15 : 0,
+          bridge: rural ? 15 : 0,
+          ridge: rural ? 15 : 0,
         })
     }
   } else {

@@ -21,6 +21,15 @@ const valleyMap = `<rect x="-968" y="-1610" width="1850" height="2107" fill="#20
   <text x="506" y="-996">VILLAGE</text>
   <text x="363" y="-513" fill="#93d7ff">JELLY RIVER</text>
   </g>`
+const alpineMap = `<rect x="-1490" y="-2870" width="3220" height="3380" fill="#203478"/>
+  <rect x="-1490" y="-2870" width="3220" height="3380" fill="url(#bayWaves)"/>
+  <path d="M-1490 -590V-2870H1730V-590Z" fill="#265786"/>
+  <path d="M-1490 -1130V-2870H1730V-1130L1200 -1250 540 -1780 -455 -1780 -780 -1265Z" fill="#96c2ff48"/>
+  <path d="M-562 -590V-1270Q110 -1854 674 -1270V-590Z" fill="#116451"/>
+  <g font-weight="900" font-size="62" text-anchor="middle" fill="#cffaff">
+    <text x="204" y="-2712">448 M</text><text x="120" y="-1200">MEADOW RUN</text>
+    <text x="-935" y="-2190">CLIMB</text><text x="1020" y="-2190">DESCENT</text>
+  </g>`
 
 function path(points: XZ[], color: string, width: number) {
   return (
@@ -66,13 +75,13 @@ function diagram(game: Game) {
           .join('')
       : ''
   return `<div id="cityPlot">
-    <svg viewBox="${skyline ? '-968 -1610 1850 2107' : '-432 -492 864 984'}" aria-hidden="true">
+    <svg viewBox="${skyline ? (game.circuit.track?.alpine ? '-1490 -2870 3220 3380' : '-968 -1610 1850 2107') : '-432 -492 864 984'}" aria-hidden="true">
     <defs>
       <pattern id="bayWaves" width="54" height="36" patternUnits="userSpaceOnUse">
         <path d="M0 12q13 12 27 0t27 0" stroke="#94c3ff49" stroke-width="2" fill="none"/>
       </pattern>
     </defs>
-    ${skyline ? (game.circuit.track?.country ? valleyMap : '<rect x="-968" y="-1610" width="1850" height="2107" fill="#171232"/><rect x="-650" y="-1580" width="1140" height="1040" rx="130" fill="#37205b"/><text x="-580" y="-770" font-size="52" fill="#aefbff" font-weight="800">NOVA CITY</text>') : ''}
+    ${skyline ? (game.circuit.track?.alpine ? alpineMap : game.circuit.track?.country ? valleyMap : '<rect x="-968" y="-1610" width="1850" height="2107" fill="#171232"/><rect x="-650" y="-1580" width="1140" height="1040" rx="130" fill="#37205b"/><text x="-580" y="-770" font-size="52" fill="#aefbff" font-weight="800">NOVA CITY</text>') : ''}
     <rect x="-432" y="-492" width="864" height="984" fill="#203478"/>
     <rect x="-432" y="-492" width="864" height="984" fill="url(#bayWaves)"/>
     <rect x="-373" y="-433" width="746" height="866" rx="17" fill="#2c204a" stroke="#b0bcff" stroke-width="3"/>
@@ -107,19 +116,21 @@ export function guide(game: Game) {
             ? game.rejoin.path.length > 1
               ? 'Follow the cyan line to ' +
                 (game.rejoin.ramp
-                  ? game.circuit.track?.country
+                  ? game.circuit.track?.rural
                     ? 'Sundew Bridge.'
                     : 'the ramp by the river.'
                   : 'gate ' + (game.lap.next + 1) + '.') +
                 ' Rejoin the yellow route and cross each gate in order.'
               : 'Drive back to the yellow route and cross the pink gate.'
-            : game.circuit.track?.country
-              ? 'Cross Sundew Bridge and brake before the orchard. Save nitro for the windmills on the ridge. Follow the chevrons downhill to Rainbow Bridge and the city.'
-              : game.circuit.track?.dive
-                ? 'Spiral up Pearl Spire at 130 km/h, accelerate on the roof and aim for the glowing hole. Steer in flight. Braking shortens your jump.'
-                : game.circuit.mall
-                  ? 'Go straight through the mall entrance. Dodge the moving stacks to keep your speed through the shops.'
-                  : 'Follow the yellow route through every gate. Your next gate is pink.'
+            : game.circuit.track?.alpine
+              ? 'Climb to 448 m and drift through ten hairpins. Brake before the bend, steer in and hold Drift (Q). Release as the road opens up. White snow patches cut grip.'
+              : game.circuit.track?.country
+                ? 'Brake before the orchard. Grass drags the car down, so keep your wheels on the asphalt. Save nitro for the windmills on the ridge.'
+                : game.circuit.track?.dive
+                  ? 'Spiral up Pearl Spire at 130 km/h, accelerate on the roof and aim for the glowing hole. Steer in flight. Braking shortens your jump.'
+                  : game.circuit.mall
+                    ? 'Go straight through the mall entrance. Dodge the moving stacks to keep your speed through the shops.'
+                    : 'Follow the yellow route through every gate. Your next gate is pink.'
       }</p>
     <div class="eyebrow">Gate ${game.viewLap.next + 1} / ${game.circuit.gates.length}</div>
     <p>${((game.circuit.length - game.viewLap.s) / 1000).toFixed(2)} km to the finish</p>

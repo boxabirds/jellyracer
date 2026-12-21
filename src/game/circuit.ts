@@ -9,6 +9,8 @@ import {
   towerTrack,
   countryName,
   countryTrack,
+  alpineName,
+  alpineTrack,
 } from './skyway.ts'
 import { roadYaw, skyPilot } from './ride.ts'
 import { mall, mallId } from './mall.ts'
@@ -89,6 +91,12 @@ export const courses = [
     key: 'country',
     feature: 'River bridges · Winding hills',
     corners: trackCorners(countryTrack),
+  },
+  {
+    name: alpineName,
+    key: 'alpine',
+    feature: '10 hairpins · Snow drifts',
+    corners: trackCorners(alpineTrack),
   },
 ]
 /** Arcs tangent to the streets. s is arc length from the grid, in metres. */

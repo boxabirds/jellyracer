@@ -106,7 +106,7 @@ export class Car {
     this.gel.hit(-localX, -offset - localZ, localX, localZ, closing)
     this.bounce = Math.max(this.bounce, clamp(closing / 18))
   }
-  step(input: Controls, wet: number, dt = STEP) {
+  step(input: Controls, wet: number, dt = STEP, traction = 1) {
     const { spec, vx, vz, heading } = this
     const { mass, axle, drive } = spec
     const s = Math.sin(heading),
@@ -141,7 +141,7 @@ export class Car {
     const delta = this.steer,
       cos = Math.cos(delta),
       sin = Math.sin(delta)
-    const norm = clamp(grip * (1 + 0.00011 * driveAbs * driveAbs), 0.68, 1.95)
+    const norm = clamp(grip * (1 + 0.00011 * driveAbs * driveAbs), 0.68, 1.95) * traction
     const down = clamp(0.5 - (this.ax * 0.5) / (g * axle * 2), 0.335, 0.685)
     // Spring loads from the last substep carry the transient pitch and
     // left/right load transfer. The quasi-static term anticipates pitch.

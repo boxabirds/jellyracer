@@ -6,11 +6,12 @@ Jellyracer uses the Three.js `WebGPURenderer` with its own scene and shaders. Th
 
 ## Model sources
 
-The modelling language is [Sculta](https://github.com/wrong-nebula/sculta). The project pins the Rust WebAssembly kernel through `sculta-3d`. The scripts in `models/` construct Sculta programs with reusable functions in `kit.mjs`. The vehicle bodies use lofts, rounded solids and wheel openings. The model generator and renderer read the same axle, track, tail and exhaust positions from `src/game/cars.ts`. The 33 models include four chassis, a common wheel, cockpit parts, six original residents, trees, street furniture, transit and festival scenery.
+The modelling language is [Sculta](https://github.com/wrong-nebula/sculta). The project pins the Rust WebAssembly kernel through `sculta-3d`. The scripts in `models/` construct Sculta programs with reusable functions in `kit.mjs`. The vehicle bodies use lofts, rounded solids and wheel openings. The model generator and renderer read the same axle, track, tail and exhaust positions from `src/game/cars.ts`. The 36 models include four chassis, a common wheel, cockpit parts, six original residents, trees, street furniture, transit and festival scenery.
 
 - `npm run models` runs the kernel in strict mode and rejects failed evaluations and approximate boolean operations. It writes `public/models/*.glb`, with editable generated programs and four-view previews in `captures/sculta/`.
 - `npm run models -- sakura ramune yuzu boba wheel` rebuilds just that selection.
 - `npm run models -- fir orchard cottage windmill sails lamb blossoms bunny` rebuilds the eight Sculta models for Meadow Run.
+- `npm run models -- spruce gondola snowpal` rebuilds the snow-covered fir, cable car and snow figure for Alpine Escape.
 - Streets, architecture, shop signs, the sky and the race fixtures are made at runtime. Blocks batch their geometry by material. A local canvas atlas draws shop fronts, interior layers, illustrated posters and signage. The menu links to [Scott Sun’s Jelly Baby](https://github.com/scottstts/Jelly-Baby).
 
 ## The simulation
@@ -27,7 +28,7 @@ The modelling language is [Sculta](https://github.com/wrong-nebula/sculta). The 
 - **Mochi.** A look-ahead driver follows rounded street corners, estimates braking distance and chooses a passing side in circuit coordinates. The rival uses the same throttle, steering, brake and contact models as the player. A stranded rival can recover to previously verified progress.
 - **Shared destinations.** In free roam, selecting a star dispatches Mochi from their current position. The driver chooses wide approaches, checks turning clearance on departure and replans after braking for a U-turn. If the destination appears inside the stopping distance, the driver can reverse through a clear gap. Mochi leaves room for you to collect the star, then merges back onto the circuit. The rival cannot take a star from the player.
 - **Race and tour.** Gates only count in order in the intended direction. A recovery cannot award a missed gate. The free-roam guide computes shortest paths over junctions and plaza entrances, checks line segments against the actual street geometry and updates the connection as you drive. In a race, `src/game/rejoin.ts` uses the same graph to approach the next gate from the correct side. If the next gate is over the harbour, it routes to the ramp entrance. One path drives the HUD instructions, road arrows and both maps.
-- **Circuit picker.** Play opens a swipeable carousel with a route drawn from the same centreline and gates that the scorer uses. The game stores best splits and the highest trophy separately. The next-circuit button looks for the next unclaimed trophy and wraps around the list. Run `npm run covers` to render the four posters from fixed game cameras. Rebuild to include the updated JPEGs in the production bundle.
+- **Circuit picker.** Play opens a swipeable carousel with a route drawn from the same centreline and gates that the scorer uses. The game stores best splits and the highest trophy separately. The next-circuit button looks for the next unclaimed trophy and wraps around the list. Run `npm run covers` to render the circuit posters from fixed game cameras. Rebuild to include the updated JPEGs in the production bundle.
 
 ## Skyline Rush
 
@@ -56,6 +57,14 @@ The terrain sampler cuts a banked bed 23 cm below the road and blends into the f
 Trees, sheep, cottages and flowering hedges share buffers by model and colour. Each batch fits 192 transforms into a 12 KiB uniform buffer. The sun sees all of them, including those outside the driving view. The road and river use the camera frustum and its reflection across the water. The rear-view mirror and local cube probe share a separate set of nearby objects in all directions. The terrain and road share the same shadow map. Wind, grazing, turning sails and drifting festival balloons animate independently of the physics step.
 
 The cockpit and shadow pass use different layer numbers. Keep all layer declarations in `src/render/gpu.ts`. The tests in `tests/visibility.test.ts` cover these layers, the reflected view of a tree above the frame, off-camera shadows and the last partial instance batch.
+
+## Alpine Escape
+
+The ascent and descent meet at 448 m. Each side has five 180° hairpins. The different radii and traverse lengths have matching sums so that the pass finishes exactly on the return street. The game uses the 3D arc length for progress, gear changes, checkpoints and online poses. On the approach to a hairpin the driver can turn in with the handbrake. The car yaws into the corner, carries a controlled slide and regains straight-line drive as the steering unwinds.
+
+`src/game/snow.ts` builds a single-channel snow map indexed by station and lateral offset. The shader and four tyre contacts sample the same values. Snow reduces both tyre force and the available cornering force. On Meadow Run each tyre on grass contributes rolling drag and the rear wheels throw clods of dirt.
+
+The terrain follows the road survey and blends back into Meadow Run. Distant tiles use fewer triangles while sharing every edge vertex. The view at Skyline Vista includes the original valley road, windmills, balloons and a simplified version of the city built from the same tower footprints and heights.
 
 ## WebGPU rendering
 
@@ -129,10 +138,10 @@ Use Node.js 24. Browser tests use the installed Google Chrome through `playwrigh
 | `npm run test:browser` | Production UI, WebGPU failures, adaptive resolution, keyboard, touch and controller emulation, audio, photo export, weather, wipers, scenery, Skyline Rush, loop recovery, map and records. Includes the Chrome checks below |
 | `node scripts/startup.mjs` | Tap while the app script or city models are delayed. Confirm the garage music starts under Chrome’s media activation rules. Set `WEBKIT=1` to repeat in WebKit |
 | `node scripts/carousel.mjs` | Swipe through circuit previews in both directions, select a difficulty and test Tab, E and their touch equivalents |
-| `node scripts/records.mjs` | Win all seven races, follow each next-circuit prompt, check the results on small screens and verify trophies and split times after reload |
+| `node scripts/records.mjs` | Win all eight races, follow each next-circuit prompt, check the results on small screens and verify trophies and split times after reload |
 | `node scripts/cursor.mjs` | Check the pointer during free roam, countdown, racing, mouse movement, inactivity, pause, photo mode, route guidance and results. Use `WEBKIT=1` to repeat in WebKit |
 | `node scripts/puddles.mjs` | Drive the same line twice with different water levels and check tyre contact and visible splash particles |
-| `node scripts/rejoin.mjs` | Recover from a wrong turn, a missed gate and a missed ramp. Check 3,192 paths against the buildings and solid street props |
+| `node scripts/rejoin.mjs` | Recover from a wrong turn, a missed gate and a missed ramp. Check 3,472 paths against the buildings and solid street props |
 | `node scripts/radio.mjs` | Measure decoded audio on both decks through every race state, shuffle, mute and reload. Set `WEBKIT=1` for a separate WebKit run |
 | `npm run test:traffic` | Clean laps, digital inputs, difficulty combinations, 128 companion trips and 172 accelerated races with city obstacles |
 | `npm run test:races` | Seven real-time browser races with frame timing, gate screenshots and a rematch check |
@@ -146,6 +155,8 @@ Use Node.js 24. Browser tests use the installed Google Chrome through `playwrigh
 | `COURSE=6 LAP=1 node scripts/party.mjs` | Check every driver's elevation on Sundew Bridge and Windmill Ridge on all four clients |
 | `COURSE=5 WIDE=1 VERTICAL=1 node scripts/skyline.mjs` | Capture the tunnel mouth and city merge from the wide portrait camera |
 | `COURSE=6 COCKPIT=1 LIGHT=1 RAIN=2 node scripts/skyline.mjs` | Check the full country course in heavy rain from the cockpit |
+| `node scripts/alpine.mjs` | Inspect the Alpine Escape climb, hairpins, snow, night driving and valley views |
+| `COURSE=7 CAR=2 NAME=alpine-run node scripts/race.mjs` | Race Mochi over the pass and verify all 27 gates |
 | `COURSE=6 node scripts/sections.mjs` | Measure GPU queue time, draw calls and triangle counts at fixed stations with an uncapped browser |
 | `npm run soundcheck` | Ten-second stereo WAV renders of all four engines in `captures/audio/` |
 | `npm run handling` | Standing start, peak slip and braking distance in the dry and wet |
@@ -220,6 +231,14 @@ The rally recording starts on the grid with Jelly FM and switches to the dashboa
 The 22.6-second detour recording follows a Ramune RS from the garage through circuit selection and the first gate of Neon Loop. It uses the Pro setting, plays **Lounge** by Julian Harris, changes the weather to Rain and switches to the cockpit before operating the wipers. The driver deliberately misses the turn. The recording checks that the cyan recovery prompt appears, resets through the R key and crosses the correct gate. The output is `captures/detour/detour.mp4` at 1920 × 1080 and 60 fps.
 
 ## Measurements
+
+### Alpine Escape
+
+On a local 1.12.0 build, the Ramune RS completed all 27 gates in 369.725 seconds with no barrier hits. The test used headless Chrome on Apple M2 with a 1280 × 832 viewport at 2×, automatic render resolution, dynamic weather, sound and an AI rival. The final buffers measured 1881 × 1222 pixels. Across 22,182 animation callbacks the mean rate was 60.00 FPS, the 95th percentile interval was 16.7 ms and the 99th percentile was 16.8 ms. This measures the browser callback rate on one machine.
+
+```sh
+URL=http://127.0.0.1:5173/ COURSE=7 LIGHTING=3 CAR=2 NAME=alpine-run node scripts/race.mjs
+```
 
 ### Meadow Run
 

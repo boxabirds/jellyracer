@@ -16,10 +16,23 @@ import type { Stage } from './stage.ts'
 import type { makeSigns } from './signs.ts'
 
 export async function loadValley() {
-  const [fir, orchard, cottage, windmill, sails, lamb, blossoms, bunny] = await Promise.all(
-    ['fir', 'orchard', 'cottage', 'windmill', 'sails', 'lamb', 'blossoms', 'bunny'].map(sculta),
-  )
-  return { fir, orchard, cottage, windmill, sails, lamb, blossoms, bunny }
+  const [fir, orchard, cottage, windmill, sails, lamb, blossoms, bunny, spruce, gondola, snowpal] =
+    await Promise.all(
+      [
+        'fir',
+        'orchard',
+        'cottage',
+        'windmill',
+        'sails',
+        'lamb',
+        'blossoms',
+        'bunny',
+        'spruce',
+        'gondola',
+        'snowpal',
+      ].map(sculta),
+    )
+  return { fir, orchard, cottage, windmill, sails, lamb, blossoms, bunny, spruce, gondola, snowpal }
 }
 export type ValleyModels = Awaited<ReturnType<typeof loadValley>>
 type Tiles = ReturnType<typeof makeSigns>['tiles']
@@ -27,7 +40,7 @@ const gold = 0xffbb40,
   jam = 0xd44b57,
   sugar = 0xffedc5,
   ink = 0x392050
-const farm: Palette = {
+export const farm: Palette = {
   cream: [sugar, 0],
   brick: [0x9c5861, 0],
   roof: [0xf35732, -2],
@@ -101,7 +114,7 @@ function backdrop(root: T.Group, city: T.Material, hills: Hills) {
   root.add(peaks)
 }
 
-function floatingFestival(
+export function floatingFestival(
   root: T.Group,
   city: T.Material,
   track: Skyway,

@@ -1,6 +1,6 @@
 import { DynamicMesh } from './mesh.ts'
 import * as T from 'three/webgpu'
-import { attribute, cameraPosition, positionGeometry, positionWorld, uv } from 'three/tsl'
+import { attribute, cameraPosition, positionGeometry, positionWorld, uniform, uv } from 'three/tsl'
 import type { Stage } from './stage.ts'
 import type { Game } from '../game/game.ts'
 import { FX, material, shader } from './gpu.ts'
@@ -8,10 +8,12 @@ import { random, clamp, smooth } from '../game/math.ts'
 import rain from './rain.wgsl?raw'
 import { Splash } from './splash.ts'
 import { TyreSplash } from './tyre-splash.ts'
+import { snowLine } from '../game/snow.ts'
 
-const streak = `fn streak(p:vec3f,eye:vec3f,tex:vec2f,w:vec4f)->vec4f{
-  let a=sin(tex.y*3.14159)*(.14+.23*w.y)*smoothstep(.2,3.,distance(p,eye));
-  return vec4f(.723,.835,1.29,a);
+const streak = `fn streak(p:vec3f,eye:vec3f,tex:vec2f,w:vec4f,snow:f32)->vec4f{
+  let a=sin(tex.y*3.14159)*(.14+.23*w.y);
+  let flake=.78*(1.-smoothstep(.14,.49,length(tex-.5)));
+  return vec4f(.723+snow*.42,.835+snow*.43,1.29,mix(a,flake,snow)*smoothstep(.9,3.5,distance(p,eye)));
 }`
 const vapor = `fn mistParticle(tex:vec2f,rgba:vec4f)->vec4f{
   let q=tex-.5;
@@ -41,6 +43,7 @@ export class Effects {
   jelly: Splash
   private sheets: TyreSplash
   rain: T.Mesh
+  private snow = uniform(0)
   spray: DynamicMesh
   skids: DynamicMesh
   private color = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
@@ -54,7 +57,10 @@ export class Effects {
     this.jelly = new Splash(stage)
     this.sheets = new TyreSplash(stage)
     const { light } = stage
-    const m = material('Rain streaks', shader(streak, positionWorld, cameraPosition, uv(), light.weather))
+    const m = material(
+      'Rain and snow',
+      shader(streak, positionWorld, cameraPosition, uv(), light.weather, this.snow),
+    )
     m.positionNode = shader(
       rain,
       positionGeometry,
@@ -64,6 +70,7 @@ export class Effects {
       light.motion,
       attribute('seed', 'vec4'),
       uv(),
+      this.snow,
     )
     m.transparent = true
     m.depthWrite = false
@@ -138,8 +145,11 @@ export class Effects {
   update(stage: Stage, game: Game) {
     const { weather, viewCar: player } = game
     stage.light.motion.value.set(player.vx, player.vz, player.slip, player.speed)
-    this.rain.visible = weather.rain > 0.004 && game.roof(player) < 0.45
-    this.rain.geometry.setDrawRange(0, 6 * Math.ceil(weather.rain * 13800))
+    const snow = (this.snow.value = player.ride?.track.alpine ? snowLine(player.elevation) : 0)
+    const flakes = weather.enabled && weather.climate === 0 ? 0.162 : 0
+    const rate = Math.max(flakes * snow, weather.rain * (1 - 0.42 * snow))
+    this.rain.visible = rate > 0.004 && game.roof(player) < 0.45
+    this.rain.geometry.setDrawRange(0, 6 * Math.ceil(rate * 13800))
     const dt = clamp(game.time - this.last, 0, 0.06)
     this.jelly.update(dt)
     stage.wake.tick(dt)
@@ -160,7 +170,7 @@ export class Effects {
           continue
         for (let axle = 0; axle < 2; axle++) {
           const wheels = axle === 0 ? car.tyres.front : car.tyres.rear
-          if (!axle && wheels.spin < 0.02 && weather.water < 0.36) continue
+          if (!axle && wheels.spin < 0.02 && weather.water < 0.36 && !ride?.track.rural) continue
           const scrub = Math.max(axle ? car.slip : 0, wheels.spin * 0.54)
           const longitudinal = (axle ? -1 : 1) * car.spec.axle
           for (const side of [-1, 1]) {
@@ -170,7 +180,8 @@ export class Effects {
             const patch = ride || game.roof(car) > 0.5 ? 0 : stage.wake.disturb(x, z, weather.water, speed)
             const tread = smooth((car.film[corner] - 0.083) / 0.788)
             const pool = Math.max(patch * 0.91, tread)
-            if (!axle && wheels.spin < 0.02 && pool <= 0) continue
+            const loose = ride?.track.rural ? ride.loose(car, corner) : 0
+            if (!axle && wheels.spin < 0.02 && pool <= 0 && loose <= 0) continue
             const surge = pool * clamp((speed - 2) / 20)
             const spray =
               tread * clamp((speed - 3) / 26 + wheels.spin * 0.51) * (axle ? 1 : 0.58) + surge * 0.72
@@ -182,6 +193,30 @@ export class Effects {
               (ride
                 ? ride.height + ride.forward.y * longitudinal + ride.right.y * side * car.spec.track[axle]
                 : car.wheelY[corner])
+            if (loose > 0.03) {
+              const snow = ride!.track.alpine
+              const strength = loose * clamp((speed - 3) / 30) * (axle ? 1 : 0.48)
+              const count = Math.floor(strength * dt * (snow ? 205 : 182) + this.rng())
+              for (let j = 0; j < count; j++) {
+                const ago = dt * this.rng(),
+                  life = 0.26 + this.rng() * 0.48
+                const outward = side * (1 + this.rng() * 3.9)
+                const chunk = this.rng() < 0.56
+                const carry = this.rng() * 0.21
+                this.puffs.push({
+                  x: x - car.vx * ago,
+                  z: z - car.vz * ago,
+                  y: ground + 0.13 - ride!.vy * ago,
+                  vx: carry * car.vx + c * outward - 3 * s,
+                  vz: carry * car.vz + s * outward + 3 * c,
+                  vy: 1.15 + this.rng() * (2.4 + strength * 2.1) + ride!.vy * carry,
+                  life,
+                  max: life,
+                  size: chunk ? 0.054 + this.rng() * 0.152 : 0.455 + this.rng() * 0.72,
+                  kind: snow ? (chunk ? 7 : 8) : chunk ? 5 : 6,
+                })
+              }
+            }
             this.sheets.emit(
               corner + i * 4,
               car,
@@ -263,14 +298,19 @@ export class Effects {
       p.y += p.vy * dt
       p.vy -= dt * (p.kind >= 3 ? 9.81 : p.kind === 2 ? 14 : 4)
       const f = p.life / p.max
-      const s = p.size * (p.kind === 3 ? 1 : p.kind === 2 ? f : 0.67 + 2.1 * (1 - f))
+      const s =
+        p.size * (p.kind === 3 || p.kind === 5 || p.kind === 7 ? 1 : p.kind === 2 ? f : 0.67 + 2.1 * (1 - f))
       pose.position.set(p.x, p.y, p.z)
       pose.quaternion.copy(stage.camera.quaternion)
       pose.scale.set(s, p.kind === 3 ? s * 1.61 : s, s)
       pose.updateMatrix()
       const i = this.spray.active++
       this.spray.setMatrixAt(i, pose.matrix)
-      if (p.kind === 4) this.color.setXYZW(i, 0.86, 1.08, 1.45, f * 0.24)
+      if (p.kind === 8) this.color.setXYZW(i, 0.73, 0.85, 1.23, f * 0.39)
+      else if (p.kind === 7) this.color.setXYZW(i, 0.98, 1.13, 1.43, Math.sqrt(f))
+      else if (p.kind === 6) this.color.setXYZW(i, 0.38, 0.174, 0.053, f * 0.47)
+      else if (p.kind === 5) this.color.setXYZW(i, 0.094, 0.041, 0.037, Math.sqrt(f))
+      else if (p.kind === 4) this.color.setXYZW(i, 0.86, 1.08, 1.45, f * 0.24)
       else if (p.kind === 3) this.color.setXYZW(i, 1.017, 1.332, 1.86, Math.sqrt(f) * 0.82)
       else if (p.kind === 2) this.color.setXYZW(i, 3.1, 1.284, 1.213, f)
       else if (p.kind === 1) this.color.setXYZW(i, 0.663, 0.503, 0.777, f * 0.151)

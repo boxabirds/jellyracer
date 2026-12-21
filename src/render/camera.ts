@@ -111,7 +111,7 @@ export class Chase {
     const vibration = this.shake * Math.sin(this.phase * 71)
     const ride = car.ride
     const merge =
-      ride && !ride.air && (ride.track.dive || ride.track.country)
+      ride && !ride.air && (ride.track.dive || ride.track.rural)
         ? smooth(1 + (ride.s - ride.track.exit) / 30)
         : 0
     if (ride && !merge) {

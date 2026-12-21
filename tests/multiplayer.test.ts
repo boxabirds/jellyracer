@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Circuit } from '../src/game/circuit.ts'
 import { Game } from '../src/game/game.ts'
-import { skyway, towerId, towerTrack } from '../src/game/skyway.ts'
+import { skyway, towerId, towerTrack, alpineId, alpineTrack } from '../src/game/skyway.ts'
 import { attach } from '../src/game/ride.ts'
 import { neutral } from '../src/game/physics.ts'
 import { Duel } from '../src/net/duel.ts'
@@ -264,6 +264,42 @@ function session(room: Room) {
     },
   }
 }
+
+test('The room accepts the 448 metre summit and all Alpine Escape gates in order', () => {
+  const group = session({ ...lobby(4), course: alpineId })
+  for (const i of [0, 1, 2, 3]) group.ready(i)
+  const start = group.advance(367)
+  const circuit = new Circuit(alpineId)
+  for (const [i, gate] of circuit.gates.entries()) {
+    const p = alpineTrack.at(gate.s)
+    const pose: Pose = [
+      gate.x,
+      gate.z,
+      gate.heading,
+      p.forward.x * 31,
+      p.forward.z * 31,
+      0,
+      4100,
+      3,
+      1,
+      0,
+      0,
+      0,
+      i + 1,
+      gate.s,
+    ]
+    if (gate.s > alpineTrack.entry && gate.s < alpineTrack.exit) {
+      const sky: Pose = [...pose, gate.s, 0, 31, 0, p.pos.y, 0, 0, 0, 0, 0]
+      const invalid = sky.slice()
+      invalid[18] += 20
+      group.tell(2, { type: 'pose', start, pose: invalid })
+      assert.equal(group.room.gates[2], i)
+      group.tell(2, { type: 'pose', start, pose: sky })
+    } else group.tell(2, { type: 'pose', start, pose })
+    assert.equal(group.room.gates[2], i + 1)
+  }
+  assert.equal(group.room.winner, 2)
+})
 
 test('only the host can choose valid rounds before the start and everyone confirms the new length', () => {
   const group = session(lobby(2))

@@ -69,6 +69,7 @@ Every circuit is open from the start. Beat Mochi on a circuit to put a trophy be
 | [Mall Chase](https://jellyracer.away.software/?map=mall) | 2.28 km | 11 |
 | [Spire Dive](https://jellyracer.away.software/?map=tower) | 4.74 km | 15 |
 | [Meadow Run](https://jellyracer.away.software/?map=country) | 4.13 km | 15 |
+| [Alpine Escape](https://jellyracer.away.software/?map=alpine) | 13.86 km | 27 |
 
 Pass the gates in order. The final gate is the finish. The map marks your next gate in pink. Beat Mochi to earn a trophy. The circuit picker remembers your best time and your highest trophy independently. The pacing options are **Cruise**, **Sport** and **Pro**. If you change pace mid-race, the lowest setting used counts for the trophy.
 
@@ -96,9 +97,21 @@ Both [`?map=tower`](https://jellyracer.away.software/?map=tower) and [`?map=spir
 
 [Try a morning run in the Boba Jet](https://jellyracer.away.software/?map=country&car=boba&time=morning). Cross Sundew Bridge and brake before the cherry trees at Blossom Bend. The route winds through the apricot orchard and climbs among the firs. Watch for the yellow chevrons on the tight turn at Sundew Pass.
 
-Save nitro for the straight past the windmills. The grass verge slows the car and the rails bounce it back into the lane. After Plum Village, the mint arches of Rainbow Bridge point you back towards the city.
+Save nitro for the straight past the windmills. A wheel on the grass throws dirt and slows the car. The faster you enter the verge, the harder it pulls you back. After Plum Village, the mint arches of Rainbow Bridge point you back towards the city.
 
 ![Boba Jet on Windmill Ridge under a rabbit balloon](../public/circuits/country.jpg)
+
+### Alpine Escape
+
+[Take the Ramune RS up the mountain at sunrise](https://jellyracer.away.software/?map=alpine&car=ramune&time=morning). Cross Sundew Bridge and turn left along the river. The chevrons lead up to ten hairpins, five on the climb and five on the descent.
+
+1. Accelerate along the straights. Brake on the dark asphalt before each **Drift Zone** arch. Snow reaches into the road from either shoulder and reduces steering and braking grip.
+2. Aim for about 105 km/h at the first hairpin. When the road starts to turn, steer right and hold **Q** or the on-screen **Drift** button. Balance the throttle to keep the slide going.
+3. Release Drift as the chevrons end. Straighten up and use nitro when the road opens out.
+
+At 448 m, turn round the summit and look to the right on Skyline Vista. The road drops towards the city with the windmills and orchards of Meadow Run below. Look for the gondolas on the way back to Rainbow Bridge.
+
+![A snowy road overlooking the city from Alpine Escape](../public/circuits/alpine.jpg)
 
 ### Skyline Rush
 

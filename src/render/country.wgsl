@@ -1,6 +1,7 @@
 fn country(p:vec3f,norm:vec3f,eye:vec3f,coord:vec2f,paint:vec4f,driver:vec4f,others:vec4f,
   wx:vec4f,night:f32,sun:vec3f,probe:texture_cube<f32>,es:sampler,
-  grit:texture_2d<f32>,gs:sampler,sunMatrix:mat4x4f,sunMap:texture_2d<f32>) -> vec4f {
+  grit:texture_2d<f32>,gs:sampler,sunMatrix:mat4x4f,sunMap:texture_2d<f32>,
+  snow:texture_2d<f32>,ss:sampler) -> vec4f {
   let n=normalize(norm);
   let view=normalize(eye-p);
   let sunlit=directLight(p,n,sunMatrix,sunMap);
@@ -14,6 +15,11 @@ fn country(p:vec3f,norm:vec3f,eye:vec3f,coord:vec2f,paint:vec4f,driver:vec4f,oth
   let py=clamp(fwidth(m),.01,2.);
   let detail=1.-smoothstep(32.,126.,length(eye-p));
   let grain=textureSample(grit,gs,coord*vec2f(.6,.32));
+  let dimensions=textureDimensions(snow);
+  let sampleUV=vec2f(.5+coord.x/18.,(.5+m*.5)/f32(dimensions.y));
+  let depth=textureSampleLevel(snow,ss,sampleUV,0.).r;
+  let scuff=textureSample(grit,gs,coord*vec2f(.36,.24));
+  let powder=smoothstep(.08,.82,depth+(grain.g-.5)*.31*detail+(scuff.r-.5)*.22);
   let q=vec2f(coord.x,-m);
   let basin=textureSample(grit,gs,q*.0395).b*.74+textureSample(grit,gs,q*.17).b*.26;
   let damp=surfaceWater(vec2f(0.),0.,basin,wx.z).x;
@@ -44,6 +50,9 @@ fn country(p:vec3f,norm:vec3f,eye:vec3f,coord:vec2f,paint:vec4f,driver:vec4f,oth
   color+=mix(sunset,vec3f(.098,.167,.37),night)*shine*(.126+wet*1.72);
   let catsEye=1.-smoothstep(.03,.09+py,abs(fract(m/14.+.5)-.5)*14.);
   color+=catsEye*vec3f(1.,.48,.11)*(1.-smoothstep(.042,.09+px,abs(lane-5.55)));
+  let packed=mix(vec3f(.38,.57,.84),vec3f(.88,.936,1.1),depth);
+  let frost=packed*(light+vec3f(.072,.096,.22))*(1.+gritColor*.45+(scuff.g-.5)*.18);
+  color=mix(color,frost+max(0.,grain.b-.88)*detail*direct,powder);
   if(paint.w>.5){
     let trim=vec3f(.064,.157,.162)*light+min(mirror,vec3f(1.))*(.108+.29*fres);
     return vec4f(mist(trim,p,eye,sun,wx,night),1.);

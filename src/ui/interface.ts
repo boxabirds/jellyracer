@@ -6,6 +6,7 @@ import { difficulties, type Game } from '../game/game.ts'
 import { angle, distance } from '../game/math.ts'
 import { wallDistance } from '../game/collision.ts'
 import { valleySpeed } from '../game/ride.ts'
+import { driftSpeed, hairpin } from '../game/snow.ts'
 import { targetZ } from '../game/skyway.ts'
 import { stops } from '../game/tour.ts'
 import { climates, lightingModes } from '../game/weather.ts'
@@ -995,7 +996,7 @@ export class Interface {
       this.direction('straight', false, 'AIRBORNE', Math.max(0, goal ? goal.end - s : 0), false)
       return
     }
-    if (skyway.country && s < skyway.entry + 106) {
+    if (skyway.rural && s < skyway.entry + 106) {
       this.direction('straight', false, 'SUNDEW BRIDGE', skyway.entry + 106 - s, false)
       return
     }
@@ -1033,6 +1034,25 @@ export class Interface {
       )
       return
     }
+    if (skyway.alpine) {
+      const pin = hairpin(goal)
+      const side = goal.turn < 0 ? 'LEFT' : 'RIGHT'
+      const speed = player.groundSpeed * 3.6
+      const limit = 5 * Math.round(0.72 * (pin ? driftSpeed(goal.radius) : Math.sqrt(9.3 * goal.radius)))
+      const brake = speed > limit + 9 && ahead < (speed ** 2 - limit ** 2) / 203 + 39
+      const warning = r && r.snow > 0.38 && ahead > 60
+      const label = brake
+        ? 'Brake to ' + limit + ' km/h'
+        : warning
+          ? 'SNOW · LOW GRIP'
+          : pin && ahead < 64
+            ? 'DRIFT ' + side
+            : pin
+              ? 'HAIRPIN ' + side
+              : side + ' · ' + limit + ' km/h'
+      this.direction('turn', goal.turn < 0, label, ahead > 0 ? ahead : goal.end - s, brake || !!warning)
+      return
+    }
     const limit = skyway.country
       ? 5 * Math.round(valleySpeed(goal.radius) * 0.72)
       : goal.radius > 140
@@ -1065,7 +1085,7 @@ export class Interface {
     if (game.rejoin.cause) {
       const { sign, left, text } = game.rejoin.directions(player)
       const label = game.rejoin.ramp
-        ? circuit.track?.country
+        ? circuit.track?.rural
           ? 'FIND THE BRIDGE'
           : 'FIND THE RAMP'
         : game.rejoin.cause === 'wrong'
@@ -1325,8 +1345,10 @@ export class Interface {
       this.mapAt = t
       text(
         'district',
-        player.ride?.point.section.name ??
-          (game.roof(player) > 0.4 ? 'Mochi Mall' : district(player.x, player.z)),
+        player.ride?.track.alpine
+          ? player.ride.point.section.name + ' · ' + Math.round(player.ride.height) + ' m'
+          : (player.ride?.point.section.name ??
+              (game.roof(player) > 0.4 ? 'Mochi Mall' : district(player.x, player.z))),
       )
     }
     const aim = byId('landingAim')

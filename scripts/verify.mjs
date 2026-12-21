@@ -46,6 +46,7 @@ try {
     await run('skyline', { COURSE: 5, FALL: 1, SERIES: '-recovery' })
     await run('skyline', { COURSE: 6, LIGHT: 4, RAIN: 3, CAR: 3 })
     await run('skyline', { COURSE: 6, LIGHT: 1, RAIN: 2, COCKPIT: 1, SERIES: '-night' })
+    await run('alpine')
   }
   if (requested === 'traffic' || requested === 'all') {
     await run('lap')

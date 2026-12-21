@@ -53,11 +53,27 @@ export function followSky(
     camera.fov = 70 + portrait * 34 + speed * 8
   } else {
     const spiral = !r.air && r.point.section.kind === 'spiral' ? smooth((1 - r.up.y) * 4) : 0
-    const spin = orbit + r.yaw * 0.49 + spiral * 0.132
+    let lookThrough = 0
+    let panorama = 0
+    if (r.track.alpine) {
+      const before = r.track.at(r.s - 9).forward,
+        after = r.track.at(r.s + 13).forward
+      lookThrough = (before.x * after.z - before.z * after.x) * 0.25
+      const a = r.point.section
+      if (a.name === 'Skyline Vista') panorama = smooth((r.s - a.start) / 128) * smooth((a.end - r.s) / 128)
+      lookThrough += 0.137 * panorama
+    }
+    const spin = orbit + r.yaw * (r.track.alpine ? 0.33 : 0.49) + spiral * 0.132 + lookThrough
     if (spiral) camera.up.lerp(horizon, 0.39 * spiral).normalize()
     const heading = back.copy(f).multiplyScalar(Math.cos(spin)).addScaledVector(side, Math.sin(spin))
-    const arm = (wide ? 10.75 : 7.56) + speed * 0.63 + portrait * 2.23 + (r.air ? 2.1 : 0)
-    const lift = (wide ? 5.21 : 3.45) + 0.33 * speed + 0.52 * portrait + shock * 0.085 + spiral * 0.81
+    const arm = (wide ? 10.75 : 7.56) + speed * 0.63 + portrait * 2.23 + (r.air ? 2.1 : 0) + 1.54 * panorama
+    const lift =
+      (wide ? 5.21 : 3.45) +
+      0.33 * speed +
+      0.52 * portrait +
+      shock * 0.085 +
+      spiral * 0.81 +
+      (r.track.alpine ? 0.88 + panorama * 1.53 : 0)
     camera.position
       .copy(p)
       .addScaledVector(heading, -arm)
@@ -75,6 +91,7 @@ export function followSky(
       .addScaledVector(heading, wide ? 8.28 : 6.98)
       .addScaledVector(normal, 1.34 + (r.air ? -0.15 : clamp(r.point.normalBend * 31, -0.49, 1.25)))
     focus.addScaledVector(normal, -aiming * 1.57)
+    focus.addScaledVector(normal, -panorama * 0.67)
     camera.lookAt(focus)
     camera.rotateZ(car.ay * 0.00158 + shock * 0.009)
     camera.fov = (wide ? 54 : 60) + speed * 10 + portrait * 20 + spiral * 6

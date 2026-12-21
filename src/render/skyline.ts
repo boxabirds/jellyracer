@@ -13,6 +13,8 @@ import {
 } from 'three/tsl'
 import { buildSpire } from './spire.ts'
 import { buildValley, type ValleyModels } from './valley.ts'
+import { buildAlpine } from './alpine.ts'
+import { snowSheet, snowWidth } from '../game/snow.ts'
 import countryCode from './country.wgsl?raw'
 import {
   skyway,
@@ -157,7 +159,7 @@ function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Materi
       false,
     )
   } else batch(skyway.entry, skyway.exit, false)
-  if (skyway.country) return
+  if (skyway.rural) return
   const bar = (p: Axis, q: Axis, r: number, c: number, k = 0) =>
     rim.rod([p.x, p.y, p.z], [q.x, q.y, q.z], r, c, k)
   for (const [a, b] of skyway.covers) {
@@ -630,10 +632,15 @@ export function buildSkyline(
   const asphalt = texture(stage.grain)
   const drivers = uniform(new T.Vector4(-100, 0, -100, 0))
   const others = uniform(new T.Vector4(-100, 0, -100, 0))
+  const snow = skyway.alpine ? snowSheet(skyway) : new Uint8Array(snowWidth)
+  const powder = new T.DataTexture(snow, snowWidth, snow.length / snowWidth, T.RedFormat)
+  powder.magFilter = powder.minFilter = T.LinearFilter
+  powder.needsUpdate = true
+  const cover = texture(powder)
   const mat = material(
-    skyway.country ? 'Valley asphalt' : 'Jellyway',
+    skyway.alpine ? 'Ploughed mountain pass' : skyway.country ? 'Valley asphalt' : 'Jellyway',
     shader(
-      (skyway.country ? countryCode : trackCode) + common + surfaceWater,
+      (skyway.rural ? countryCode : trackCode) + common + surfaceWater,
       positionWorld,
       normalWorld,
       cameraPosition,
@@ -648,22 +655,26 @@ export function buildSkyline(
       sampler(environment),
       asphalt,
       sampler(asphalt),
-      ...(skyway.country ? stage.sunlight.nodes : []),
+      ...(skyway.rural ? [...stage.sunlight.nodes, cover, sampler(cover)] : []),
     ),
   )
   mat.side = T.DoubleSide
   infrastructure(group, mat, city, skyway)
   const nova = skyway.variant === 'skyline'
   const splash = nova ? cushions(group, stage, city) : undefined
-  const landscape = skyway.country ? buildValley(group, stage, city, tiles, skyway, valley) : undefined
-  if (!skyway.country) {
+  const landscape = skyway.alpine
+    ? buildAlpine(group, stage, city, tiles, skyway, valley)
+    : skyway.country
+      ? buildValley(group, stage, city, tiles, skyway, valley)
+      : undefined
+  if (!skyway.rural) {
     roadFurniture(group, city, tiles, skyway)
     highRises(group, city, tiles, skyway)
   }
   const spireUpdate = skyway.dive ? buildSpire(group, city, mat, tiles, skyway) : undefined
   if (nova) hotel(group, city, tiles)
   const traffic = nova ? skyTaxis(group, city) : undefined
-  const plane = skyway.country ? undefined : streets(group, stage, skyway)
+  const plane = skyway.rural ? undefined : streets(group, stage, skyway)
   stage.scene.add(group)
   return (game: Game, visible: boolean) => {
     group.visible = visible

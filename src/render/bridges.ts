@@ -14,7 +14,7 @@ const iris = 0x493684,
   plum = 0x79365c
 const xyz = (p: Axis) => [p.x, p.y, p.z]
 const sides = [-1, 1]
-function crossing(d: District, x: number, returning: boolean) {
+export function crossing(d: District, x: number, returning: boolean) {
   // The west crossing hangs from two parabolic candy cables. On the
   // return the cars pass through a tied arch with a clear view of town.
   d.at(x, 0)

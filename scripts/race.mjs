@@ -48,7 +48,8 @@ try {
       tick(g.mode === 'race' ? pilot.drive(g.player, g.rival, g.weather.water, pace) : input)
     }
   }, +process.env.PACE || 0.965)
-  const end = Date.now() + 166000
+  const metres = await page.evaluate(() => game.circuit.length)
+  const end = Date.now() + Math.max(166000, metres * 39)
   let prev = -1
   while (Date.now() < end) {
     const state = await page.evaluate(() => [

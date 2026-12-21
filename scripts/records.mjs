@@ -29,7 +29,8 @@ try {
       const g = game
       const pilot = new g.pilot.constructor(g.circuit)
       let guard = 0
-      while (g.mode !== 'results' && guard++ < 120 * 191) {
+      const timeout = 120 * Math.max(191, g.circuit.length / 25)
+      while (g.mode !== 'results' && guard++ < timeout) {
         g.tick(
           g.mode === 'race'
             ? pilot.drive(car, g.rival, g.weather.water, 0.972)

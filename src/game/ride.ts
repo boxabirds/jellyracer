@@ -15,6 +15,7 @@ import {
   type TrackPoint,
 } from './skyway.ts'
 import { angle, clamp, damp, smooth } from './math.ts'
+import { driftSpeed, hairpin, snowAt, snowLine } from './snow.ts'
 
 const gravity = 9.81
 export const inMouth = (x: number, z: number) =>
@@ -37,7 +38,12 @@ export function speedPlan(s: number, pace: number, track: Skyway = skyway) {
   const toStreet = Math.max(0, track.exit - s - 24)
   desired = Math.min(desired, Math.sqrt((44 * pace) ** 2 + 2 * 6.7 * toStreet))
   for (const sec of track.sections) {
-    if (!sec.radius || sec.end < s || sec.start > s + 260) continue
+    if (!sec.radius || sec.end < s || sec.start > s + (track.alpine ? 400 : 260)) continue
+    if (track.alpine) {
+      const limit = (hairpin(sec) ? driftSpeed(sec.radius) * 0.967 : Math.sqrt(9.3 * sec.radius)) * pace
+      desired = Math.min(desired, Math.sqrt(limit ** 2 + 13 * Math.max(0, sec.start - s - 23)))
+      continue
+    }
     if (track.country) {
       const limit = valleySpeed(sec.radius) * pace
       desired = Math.min(desired, Math.sqrt(limit ** 2 + 15.5 * Math.max(0, sec.start - s - 22)))
@@ -101,6 +107,19 @@ export class Ride {
   vertical = 0
   normal = gravity
   impact = 0
+  snow = 0
+  grass = 0
+  driftAngle = 0
+  // Individual contacts are also used by the renderer, including remote
+  // cars whose poses arrive over the wire rather than through drive().
+  loose(car: Car, corner: number) {
+    const half = car.spec.track[corner >> 1] * (corner % 2 ? 1 : -1)
+    const length = car.spec.axle * (corner < 2 ? 1 : -1)
+    const u = this.u + half * Math.cos(this.yaw) + length * Math.sin(this.yaw)
+    if (this.track.alpine)
+      return snowAt(this.track, this.s + length * Math.cos(this.yaw) - half * Math.sin(this.yaw), u)
+    return this.track.country ? smooth((-this.pos.z - 618) / 52) * smooth((Math.abs(u) - 6.46) / 0.52) : 0
+  }
   private steering = 0
   private freeYaw = 0
   private lastHeading = 0
@@ -319,45 +338,77 @@ export class Ride {
       this.leave(car, 'slow')
       return false
     }
-    const water = wet * (1 - this.tube * 0.94) * smooth((p.up.y - 0.68) / 0.31)
+    const frost = this.track.alpine ? snowLine(this.height) : 0
+    const water = wet * (1 - this.tube * 0.94) * smooth((p.up.y - 0.68) / 0.31) * (1 - frost * 0.86)
+    if (this.track.rural) {
+      const loose = (this.loose(car, 0) + this.loose(car, 1) + this.loose(car, 2) + this.loose(car, 3)) * 0.25
+      this.grass = this.track.country ? loose : 0
+      this.snow = this.track.alpine ? loose : 0
+    }
+    const contact = 1 - 0.65 * this.snow - 0.31 * this.grass
     const speed = this.v
     const forward = speed * speed
     const curveDemand = forward * p.sideBend + gravity * p.right.y
     const film = (car.film[0] + car.film[1] + car.film[2] + car.film[3]) * 0.25
     const grip =
-      gripLimit(p, speed, water, car.spec.grip) * (1 - 0.16 * film * smooth((Math.abs(speed) - 9) / 39))
+      gripLimit(p, speed, water, car.spec.grip) *
+      (1 - 0.16 * film * smooth((Math.abs(speed) - 9) / 39)) *
+      contact
     this.steering = damp(this.steering, input.turn, 11.2, dt)
+    // Flick the rear into a hairpin, then keep driving the front wheels
+    // along the tangent. Countersteering opens the arc. Releasing the
+    // handbrake straightens the car before the next acceleration zone.
+    const bend =
+      this.track.alpine && input.drift && speed > 10
+        ? this.track.sections.find((a) => hairpin(a) && a.start < this.s + 28 && a.end > this.s)
+        : undefined
+    const slide = bend ? bend.turn * smooth((this.steering * bend.turn + 0.18) / 0.55) : 0
+    this.driftAngle = damp(this.driftAngle, slide * smooth((speed - 8) / 14) * 0.51, slide ? 7.9 : 6.9, dt)
+    const driftLock = Math.abs(this.driftAngle) / 0.51
     car.x = this.u
     car.z = -this.s
-    car.heading = this.yaw
+    car.heading = this.yaw - this.driftAngle
     car.vx = this.du
     car.vz = -speed
     car.yaw = 0
-    car.step({ ...input, turn: input.turn * 0.59 }, water, dt)
+    car.step(
+      { ...input, drift: input.drift && !slide, turn: input.turn * 0.59 * (1 - driftLock) },
+      water,
+      dt,
+      contact,
+    )
     const steerGain = smooth(Math.abs(speed) / 9)
-    const drift = input.drift ? 0.48 : 1
+    const drift = input.drift && !slide ? 0.48 : 1 + 0.92 * driftLock
     const traction = grip * drift
     const demand = curveDemand * (level === 0 ? 1 : level === 1 ? 0.939 : 0.827)
     const restoring = (level === 0 ? 2.81 : level === 1 ? 1.11 : 0.48) * this.u
-    const bias = input.turn ? 0.09 : 1
+    const bias = input.turn ? 0.09 + 0.91 * driftLock : 1
     const force = clamp(
       demand -
         bias * restoring -
-        this.du * (input.drift ? 0.54 : 1.76) +
-        this.steering * grip * 1.42 * steerGain,
+        this.du * (input.drift && !slide ? 0.54 : 1.76) +
+        this.steering * grip * 1.42 * steerGain * (1 - 0.91 * driftLock),
       -traction,
       traction,
     )
     const lateral = force - curveDemand
     this.du += lateral * dt
     const grade = gravity * p.forward.y
-    const verge = this.track.country ? smooth((Math.abs(this.u) - 6.12) / 1.22) : 0
-    const roadDrag = Math.min(2.14, Math.abs(this.du) * 0.115) + verge * Math.abs(speed) * 0.22
+    // Grass ploughing resistance increases with the square of speed.
+    // Clipping it with two wheels is cheaper than riding the outside rail.
+    const turf = this.grass * Math.min(46, 0.16 * Math.abs(speed) + forward * 0.0094)
+    const roadDrag =
+      Math.min(2.14, Math.abs(this.du) * 0.115) +
+      turf +
+      this.snow * Math.abs(speed) * 0.058 +
+      driftLock * 0.89
     this.v = clamp(-car.vz - (grade + roadDrag * Math.sign(speed)) * dt, -11, deckSpeedLimit * car.driveRatio)
     this.yaw = damp(
       this.yaw,
       clamp(
-        Math.atan2(this.du, Math.max(9, Math.abs(this.v))) + this.steering * (input.drift ? 0.29 : 0.059),
+        Math.atan2(this.du, Math.max(9, Math.abs(this.v))) +
+          this.steering * (input.drift && !slide ? 0.29 : 0.059) +
+          this.driftAngle,
         -0.61,
         0.61,
       ),
@@ -374,7 +425,7 @@ export class Ride {
       this.shiftZ *= left <= 0 ? 0 : smooth(left / 110) / smooth((left + Math.max(0, this.v) * dt) / 110)
     }
     const side = Math.sign(this.u)
-    const wall = this.track.country || kind === 'tower' || this.tube > 0.12
+    const wall = this.track.rural || kind === 'tower' || this.tube > 0.12
     if (Math.abs(this.u) > deckHalfWidth - 0.49) {
       const lost =
         !wall &&
@@ -388,7 +439,7 @@ export class Ride {
       if (this.du * side > 0) {
         this.impact = Math.abs(this.du) * 1.24
         car.gel.hit(-side, 0, -side, 0, this.impact)
-        this.v *= 0.91
+        this.v *= this.track.alpine ? 1 - clamp(0.086 + this.impact * 0.019, 0.1, 0.48) : 0.91
         this.du = -side * Math.max(1.22, this.impact * 0.45)
       }
       this.u = side * (deckHalfWidth - 0.53)
@@ -419,7 +470,7 @@ export function skyPilot(car: Car, other: Car | null, pace: number): Controls {
   const r = car.ride!
   const target = speedPlan(r.s, pace, r.track)
   const bend = r.point.sideBend
-  let aim = -clamp(bend * 224, -2.6, 2.6)
+  let aim = r.track.alpine ? clamp(bend * 103, -1.1, 1.1) : -clamp(bend * 224, -2.6, 2.6)
   if (other?.ride && Math.abs(other.ride.s - r.s) < 42) {
     aim = other.ride.u > r.u ? -2.44 : 2.44
   }
@@ -434,6 +485,16 @@ export function skyPilot(car: Car, other: Car | null, pace: number): Controls {
   }
   const turn = clamp((aim - r.u) * 0.176 - r.du * 0.112 + bend * 6, -1, 1)
   const diff = target - r.v
+  if (r.track.alpine) {
+    const pin = r.track.sections.find((a) => hairpin(a) && a.start < r.s + 13 && a.end > r.s)
+    if (pin && r.v > 14)
+      return {
+        gas: clamp(0.36 + diff * 0.41),
+        brake: clamp(-diff * 0.21),
+        turn: pin.turn * 0.69,
+        drift: true,
+      }
+  }
   return { gas: clamp(0.356 + diff * 0.44), brake: clamp(-diff * 0.19), turn, drift: false }
 }
 

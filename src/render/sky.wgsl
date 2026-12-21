@@ -37,8 +37,17 @@ fn atmosphere(world:vec3f,eye:vec3f,sun:vec3f,wx:vec4f,night:f32,volume:texture_
     glow=mix(solar,halo+vec3f(1.634,2.031,2.436)*disc*rock,night);
   }
   sky+=glow*(1.-over);
-  if(v.y<-.01){
+  if(v.y<-.01 && eye.y<79.){
     return vec4f(mix(vec3f(.12,.076,.175),vec3f(.025,.029,.051),smoothstep(0.,.33,-v.y)),1.);
+  }
+  if(v.y<0.){
+    let air=mix(vec3f(.583,.51,.93),vec3f(.038,.061,.196),night);
+    let theta=atan2(v.x,v.z);
+    let island=.017*sin(theta*9.)+.008*sin(theta*36.)+.004*cos(theta*107.);
+    let ridge=smoothstep(.028,.036,-v.y+island);
+    let coast=smoothstep(.077,.083,-v.y-.61*island);
+    let tint=mix(sky,air,smoothstep(0.,.081,-v.y));
+    return vec4f(tint*(1.-.139*ridge-.118*coast),1.);
   }
   // Integrate the view ray through a wind-advected, sunlit cumulus layer.
   var light=vec3f(0.);

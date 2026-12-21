@@ -40,7 +40,7 @@ function structure(stage: Stage, d: District, mat: T.Material, animated = false)
 
 // A second city on the far side of the inlet. Buildings grow taller with
 // distance from the quays. Gaps between clusters keep the sunset visible.
-function skyline(stage: Stage, mat: T.Material) {
+function skyline(stage: Stage, mat: T.Material, far: District, near: T.Mesh[]) {
   const rnd = random(574)
   const pastels = [0x8f43b3, 0x5b589f, 0x5481cb, 0x425492, 0x9e62ce, 0x37388b, 0xad417e]
   for (let side = 0; side < 4; side++) {
@@ -48,6 +48,14 @@ function skyline(stage: Stage, mat: T.Material) {
     const length = side % 2 ? LIMIT_Z : LIMIT_X,
       edge = side % 2 ? LIMIT_X : LIMIT_Z
     d.slab(0, 0.844, edge + 178, 2 * length + 405, 2.6, 103, 4, 1, midnight)
+    far.at(0, 0, Math.PI * 0.5 * side)
+    if (side !== 2) {
+      far.box(0, 0, edge + 178, 2 * length + 405, 4, 106, midnight)
+      for (const offset of [-300, -60, 180, 300]) {
+        far.box(offset, 2.8, edge + 67, 13, 3, 135, ink)
+        far.box(offset, 4.51, edge + 67, 2, 0.6, 135, aqua, 1.35)
+      }
+    }
     d.box(0, 2.09, edge + 126.8, 2 * length + 398, 0.35, 0.8, aqua, 1.64)
     for (let row = 0; row < 3; row++) {
       let x = -length - 108
@@ -59,6 +67,10 @@ function skyline(stage: Stage, mat: T.Material) {
         const color = pastels[Math.floor(rnd() * pastels.length)]
         const rim = enamel[Math.floor(rnd() * enamel.length)]
         const rad = Math.min(width, depth) * (0.21 + 0.25 * rnd())
+        if (side !== 2) {
+          far.slab(x, h / 2, z, width, h, depth, rad, 0, color, -3, 1)
+          far.box(x, h - 1, z, width * 0.86, 1.34, depth * 0.86, rim, 1.86)
+        }
         if (side !== 2 || Math.abs(x) > 34) {
           d.slab(x, h * 0.5, z, width, h, depth, rad, 1.6, color, rnd() < 0.5 ? -3 : -4, 2)
           d.slab(x, h - 2, z, width + 0.433, 0.52, depth + 0.373, rad, 0, rim, 2.54, 2)
@@ -135,6 +147,7 @@ function skyline(stage: Stage, mat: T.Material) {
     d.box(0, 0.04, edge + 10.87, 2 * span, 0.13, 0.094, coral, 2.4)
     const mesh = structure(stage, d, mat)
     if (side === 2) mesh.name = 'North waterfront'
+    else near.push(mesh)
   }
 }
 
@@ -235,9 +248,15 @@ function wheel(stage: Stage, mat: T.Material, cabin: T.BufferGeometry, x: number
   }
 }
 
-export async function landmarks(stage: Stage, mat: T.Material, collisions: Obstacle[]) {
+export async function landmarks(
+  stage: Stage,
+  mat: T.Material,
+  collisions: Obstacle[],
+  far: District,
+  near: T.Mesh[],
+) {
   const [railcar, ferry, cabin] = await Promise.all(['railcar', 'ferry', 'cabin'].map(sculta))
-  skyline(stage, mat)
+  skyline(stage, mat, far, near)
   const lines = viaducts(stage, mat, collisions)
   const cabins = new Batch().model(cabin, transport).geometry()
   const rotate = wheel(stage, mat, cabins, 113, 473)

@@ -137,6 +137,7 @@ export async function residents(stage: Stage) {
     // The residents are instanced per species. Cull before batching so
     // characters down side aisles don't enter either camera's draw list.
     const camera = stage.camera
+    if (camera.position.z < -700 && camera.position.y > 74) return
     camera.getWorldDirection(forward)
     const horizontal = Math.hypot(forward.x, forward.z)
     const cosHalf = Math.cos(Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) + 0.16)

@@ -28,9 +28,10 @@ Click a circuit to open it in the garage. Press **Space** to race or **F** to ex
 | [Skyline Rush](https://jellyracer.away.software/?map=skyline) | 4.85 km | Vertical loops, barrel rolls and a tunnel through a hotel |
 | [Mall Chase](https://jellyracer.away.software/?map=mall) | 2.28 km | Stacks of shoppers that scatter across the aisles |
 | [Spire Dive](https://jellyracer.away.software/?map=spire) | 4.74 km | A spiral climb and a rooftop jump into a tunnel |
-| [Meadow Run](https://jellyracer.away.software/?map=country) | 4.13 km | Two bridges, orchards and eight banked bends |
+| [Meadow Run](https://jellyracer.away.software/?map=country) | 4.13 km | Two bridges, orchards and grass that slows your car |
+| [Alpine Escape](https://jellyracer.away.software/?map=alpine) | 13.86 km | A 448 m summit, snow patches and ten hairpins |
 
-[![A rooftop jump towards the tunnel entrance on Spire Dive](public/circuits/tower.jpg)](https://jellyracer.away.software/?map=spire)
+[![The Sakura GT descending towards Meadow Run and the city on Alpine Escape](public/circuits/alpine.jpg)](https://jellyracer.away.software/?map=alpine)
 
 ## Controls
 
@@ -50,7 +51,7 @@ Phones support touch and tilt steering. See the [full controls](docs/drivers-gui
 
 ## Run locally
 
-Use Node.js 24 and npm. The repository includes the 33 generated Sculta models and the music, so you can start with a clean checkout.
+Use Node.js 24 and npm. The repository includes the generated Sculta models and the music, so you can start with a clean checkout.
 
 ```sh
 git clone https://github.com/boxabirds/jellyracer.git

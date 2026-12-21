@@ -456,7 +456,7 @@ export function makeSigns() {
   series('shop', 2432, 512, 384, 8, 16, shop)
   series('counter', 3200, 512, 384, 8, 16, counter)
   series('sky', 3968, 512, 128, 8, 8, wayfinding)
-  series('travel', 1664, 256, 64, 1, 9, (g, i) => {
+  series('travel', 1664, 256, 64, 1, 12, (g, i) => {
     const names = [
       'PEARL SPIRE',
       'SPIRE DIVE',
@@ -467,8 +467,17 @@ export function makeSigns() {
       'ORCHARD',
       'MEADOWS',
       'JELLY BAY',
+      'ALPINE ESCAPE',
+      'DRIFT ZONE',
+      'SUMMIT 448 M',
     ]
-    fade(g, 256, 64, i < 4 ? '#32138b' : '#055680', i < 4 ? '#dd1972' : '#0aa483')
+    fade(
+      g,
+      256,
+      64,
+      i >= 9 ? '#3f1d86' : i < 4 ? '#32138b' : '#055680',
+      i >= 9 ? '#de2057' : i < 4 ? '#dd1972' : '#0aa483',
+    )
     label(g, names[i], 128, 34, 37, 232, '#fff2c7', 4)
   })
   const map = artTexture(c)

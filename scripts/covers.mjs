@@ -66,6 +66,17 @@ const shots = [
     wet: 0.33,
     eye: [-83.462, 63.307, -1470.92, -75.559, 64.311, -1474.61, 53, -0.046],
   },
+  {
+    name: 'alpine',
+    course: 7,
+    car: 0,
+    sky: [6980, -0.42],
+    sun: -2.427,
+    high: 0.116,
+    wet: 0.13,
+    beads: 0.12,
+    eye: [15.55, 426.33, -2414.62, 15.15, 419.96, -2399.31, 59, -0.039],
+  },
 ]
 const out = process.env.OUT || 'public/circuits'
 mkdirSync(out, { recursive: true })

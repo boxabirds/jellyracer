@@ -66,7 +66,12 @@ export class Minimap {
     g.translate(-p.x, -p.z)
     g.lineCap = 'round'
     g.lineJoin = 'round'
-    if (game.circuit.track?.country) {
+    if (game.circuit.track?.alpine) {
+      g.fillStyle = '#6f9cdc51'
+      g.fillRect(-1770, -2960, 3540, 2420)
+      g.fillStyle = '#2d8cdb94'
+      g.fill(this.river)
+    } else if (game.circuit.track?.country) {
       g.fillStyle = '#177d6863'
       g.fillRect(-950, -1940, 1900, 1400)
       g.fillStyle = '#2d8cdb94'

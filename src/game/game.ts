@@ -435,7 +435,7 @@ export class Game {
       !player.ride?.air &&
       !player.ride?.jump &&
       player.slip > 0.248 &&
-      Math.abs(player.lateral) > 1.784 &&
+      (Math.abs(player.lateral) > 1.784 || Math.abs(player.ride?.driftAngle ?? 0) > 0.18) &&
       Math.abs(player.speed) > 6
     if (drifting) {
       this.combo += Math.hypot(player.speed, player.lateral) * dt

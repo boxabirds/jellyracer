@@ -103,6 +103,8 @@ export async function metropolis(stage: Stage) {
   const props: Prop[] = []
   const collisions: Obstacle[] = [...foundations]
   const details: { mesh: T.Mesh; b: Obstacle }[] = []
+  const blocksInTown: T.Mesh[] = []
+  const skyline = new District()
   const obstacle = (d: District, x: number, z: number, w: number, l: number, r: number, flex?: Bend) => {
     collisions.push({
       x: d.worldX(x, z),
@@ -142,6 +144,12 @@ export async function metropolis(stage: Stage) {
     const bevel = 1.81 + rnd() * 1.62
     const k = [-1, -4, -3, -1, -3][style]
     const top = h + 4.6
+    // Keep every tower in its real footprint at mountain distance.
+    // Only the silhouette, facade and lit roofline span multiple pixels.
+    skyline.at(d.worldX(x, z), d.worldZ(x, z))
+    skyline.slab(0, top * 0.5, 0, w, top, w, radius, 0, color, k, 1)
+    skyline.box(0, top, 0, w * 0.88, 0.98, w * 0.88, hue, 1.41)
+    if (style === 1 || style === 4) skyline.box(0, top + 2.21, 0, w * 0.675, 4.86, w * 0.675, color, -2)
     d.slab(x, 4.6 + h * 0.5, z, w, h, w, radius, bevel, color, k)
     if (style === 0 || style === 2) {
       const levels = Math.floor(h / 10)
@@ -292,6 +300,7 @@ export async function metropolis(stage: Stage) {
       }
     for (let i = 0; i < 4; i++) boulevard(d, detail, b, i, district)
     const mesh = new T.Mesh(d.geometry(), mat)
+    blocksInTown.push(mesh)
     mesh.matrixAutoUpdate = false
     scene.add(mesh)
     const extra = new T.Mesh(detail.geometry(), mat)
@@ -352,16 +361,24 @@ export async function metropolis(stage: Stage) {
     return { mesh, bend, flavor }
   })
   const [animate, festival] = await Promise.all([
-    landmarks(stage, mat, collisions),
+    landmarks(stage, mat, collisions, skyline, blocksInTown),
     buildPlazas(stage, mat, tiles, collisions),
   ])
   let previous = 0
-  function update(time: number, mall = false) {
+  const distant = new T.Mesh(skyline.geometry(), mat)
+  distant.name = 'City panorama'
+  distant.layers.set(DETAILS)
+  distant.visible = false
+  scene.add(distant)
+  function update(time: number, mall = false, panorama = false) {
     const dt = time - previous
     previous = time
     animate(time)
     festival(time)
     const eye = stage.camera.position
+    const high = panorama && eye.z < -995
+    distant.visible = high
+    for (const b of blocksInTown) b.visible = !high
     for (const { b, mesh } of details)
       mesh.visible =
         Math.hypot(b.x - eye.x, b.z - eye.z) < 236 &&

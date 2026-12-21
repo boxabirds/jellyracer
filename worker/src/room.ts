@@ -96,8 +96,8 @@ function validPose(p: unknown, circuit: Circuit, car: number, nitro = 0): p is P
       return false
   } else if (p.length !== 14) return false
   return (
-    Math.abs(p[0]) < (skyline ? 755 : 600) &&
-    Math.abs(p[1]) < (skyline ? 1750 : 650) &&
+    Math.abs(p[0]) < (skyway?.alpine ? 1650 : skyline ? 755 : 600) &&
+    Math.abs(p[1]) < (skyway?.alpine ? 2800 : skyline ? 1750 : 650) &&
     Math.abs(p[2]) < 100000 &&
     Math.hypot(p[3], p[4]) < limit &&
     Math.abs(p[5]) < 20 &&
@@ -114,7 +114,7 @@ function validPose(p: unknown, circuit: Circuit, car: number, nitro = 0): p is P
     (p[11] === 0 || p[11] === 1) &&
     Number.isInteger(p[12]) &&
     p[13] >= -20 &&
-    p[13] < 5000
+    p[13] < (skyway?.alpine ? circuit.length + 10 : 5000)
   )
 }
 

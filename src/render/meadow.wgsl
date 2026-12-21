@@ -21,6 +21,11 @@ fn fields(p:vec3f,normal:vec3f,eye:vec3f,wx:vec4f,night:f32,sun:vec3f,
   var dye=mix(petals,clover,boundary*.884)*(.72+.36*b.r+.16*(c.g-.5)+.077*rows*near);
   let beach=1.-smoothstep(1.05,4.42,p.y+.7*a.r);
   dye=mix(dye,vec3f(.928,.607,.303)*(.74+.52*b.g),beach);
+  let frost=smoothstep(76.,132.,p.y+(a.g-.5)*29.+(b.r-.5)*13.);
+  let slope=1.-smoothstep(.48,.855,n.y+(a.r-.5)*.53+(b.g-.5)*.23);
+  let stone=mix(vec3f(.105,.078,.217),vec3f(.225,.313,.484),a.b)*(.68+.49*b.g);
+  let snow=mix(vec3f(.474,.714,1.07),vec3f(1.12,1.125,1.25),.28+.62*a.r+.18*b.g);
+  dye=mix(dye,mix(snow,stone,slope),frost);
   let shade=directLight(p,n,atlas,depthMap);
   let facing=max(0.,dot(n,sun))*shade*(1.-wx.w*.82);
   let golden=1.-smoothstep(.25,.62,sun.y);
@@ -28,6 +33,8 @@ fn fields(p:vec3f,normal:vec3f,eye:vec3f,wx:vec4f,night:f32,sun:vec3f,
   let daylight=vec3f(.284,.342,.456)+sunshine*facing;
   let moon=vec3f(.036,.073,.179)+vec3f(.088,.171,.323)*facing;
   var color=dye*mix(daylight,moon,night)*(.87+.13*n.y);
+  color+=frost*vec3f(.038,.055,.123)*(1.-slope);
+  color+=frost*step(.958,c.r)*near*facing*vec3f(.99,1.15,1.52);
   let rim=fresnel(.04,max(0.,dot(n,v)));
   color+=vec3f(.072,.076,.096)*rim*(.44+wx.z*.71)*(1.-.82*night);
   let glint=pow(max(0.,dot(reflect(-v,n),sun)),24.)*facing*.28;
