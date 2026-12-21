@@ -478,6 +478,27 @@ p {
   top: calc(var(--edge) * 0.68);
   left: var(--edge);
 }
+#mirrorMount {
+  display: none;
+}
+/* The glass is live WebGPU geometry. Reserve its space below the
+   driver position when the upper-right windscreen contains controls. */
+@media (max-aspect-ratio: 5/4), (max-height: 520px) and (max-width: 760px) {
+  #hud.cockpit #mirrorMount {
+    position: absolute;
+    display: block;
+    top: calc(100% + 7px);
+    left: 6px;
+    width: clamp(98px, 29vw, 136px);
+    aspect-ratio: 3.28;
+    pointer-events: none;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #hud.cockpit #mirrorMount {
+    width: min(22vw, 31vh);
+  }
+}
 #raceInfo,
 #roamInfo {
   background: linear-gradient(90deg, #140c32d9, #210d3d85);
@@ -1931,6 +1952,18 @@ body:has(.photographing) #world:active {
   }
   #hud:has(#roamInfo:not([hidden])) #navigation {
     top: calc(137px + env(safe-area-inset-top));
+  }
+  #hud.cockpit #navigation {
+    top: calc(130px + env(safe-area-inset-top));
+  }
+  #hud.cockpit:has(#roamInfo:not([hidden])) #navigation {
+    top: calc(171px + env(safe-area-inset-top));
+  }
+  #hud.cockpit #count {
+    top: max(28%, calc(191px + env(safe-area-inset-top)));
+  }
+  #ui:has(#hud.cockpit) #note {
+    top: calc(233px + env(safe-area-inset-top));
   }
 }
 @media (max-width: 375px) and (orientation: portrait) {

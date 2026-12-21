@@ -75,20 +75,25 @@ export class PowerField {
   private clock = 0
   private serial = 0
   private counterAt = 8
-  private ai = loadout()
+  private readonly ai = loadout()
   private aiBlind = 0
+  nextLap(rival = false) {
+    // Only the bottles return. Keep any charges the driver saved.
+    const kit = rival ? this.ai : this.kit
+    kit.collected.length = 0
+  }
   constructor(circuit?: Circuit, pace = 1) {
     this.items = circuit ? layout(circuit, pace) : []
   }
   available(id: number) {
     return !spent(this.kit, id)
   }
-  pickup(car: Car, roam: boolean) {
+  pickup(car: Car, roam: boolean, kit = this.kit) {
     const r = car.ride
     if (r?.jump || r?.air) return
     for (const item of this.items) {
-      if (this.kit.stock[item.kind] >= maxCharges || !touches(item, car.x, car.z, r?.s, r?.u)) continue
-      if (!collect(this.kit, item)) continue
+      if (kit.stock[item.kind] >= maxCharges || !touches(item, car.x, car.z, r?.s, r?.u)) continue
+      if (!collect(kit, item)) continue
       if (roam) this.returns.set(item.id, this.clock + 30)
       return item
     }
@@ -202,8 +207,10 @@ export class PowerField {
     return 1 - 0.34 * clamp(this.aiBlind * 2)
   }
   // A defensive response when a faster player is bearing down. Cruise
-  // lets beginners practise unopposed. Limit the AI to its starting kit.
+  // lets beginners practise unopposed. Mochi needs to hit a bottle just
+  // like the player, including before the first chance to defend.
   defend(car: Car, player: Car, pace: number) {
+    this.pickup(car, false, this.ai)
     if (
       !pace ||
       this.clock < this.counterAt ||

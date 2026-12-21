@@ -17,10 +17,10 @@ The modelling language is [Sculta](https://github.com/wrong-nebula/sculta). The 
 
 ## The simulation
 
-`src/game/game.ts` advances gameplay at 120 Hz. Rendering has its own clock. Solo pause and photo mode freeze the simulation. Solo play caps a long frame at 66 ms. Online play can catch up by 250 ms per frame because the server clock keeps running. Each physics step uses its own point in room time, including during the countdown. A visibility change resets the frame timestamp so resuming a background tab cannot apply a long stretch of stale input.
+`src/game/game.ts` advances gameplay at 120 Hz. Rendering has its own clock. Solo pause and photo mode freeze the simulation. Solo play caps a long frame at 66 ms. Normal online frames can catch up by 250 ms. When rendering stops, the game releases the inputs and brakes on the room clock. WebSocket packets and a timer drive hidden tabs. After a full suspension the game catches up on return, limiting the work to 30 seconds of tyre simulation. This covers even the longest nitro cycle. The race clock still advances by the entire absence.
 
 - **Driving.** A two-axle tyre model resolves slip angles and combined longitudinal and lateral demand. The four damped springs sample road height separately. Their loads affect tyre grip. Each wheel samples the same depressions and standing water as the asphalt shader. Tyre grip drops with local water depth and speed. The resistance to expelling water acts at each contact patch. A puddle under just one side creates a small yaw moment. Brake balance follows load transfer, with a limited stabilising moment under trail braking. Pulling the handbrake reduces rear grip and releases the assist.
-- **City corners.** Both axles get additional lateral grip with steering input and speed. The extra force tapers off in water and releases for a handbrake slide. Straight-line acceleration and stopping distance depend on the selected car and surface conditions. Use Q to break the rear loose.
+- **City corners.** Both axles get additional lateral grip with steering input and speed. The extra force tapers off in water and releases for a handbrake slide. Straight-line acceleration and stopping distance depend on the selected car and surface conditions. Hold either Shift key while steering to break the rear loose.
 - **Nitro.** A single press spends one tank. The standard cars get 2× speed for 5 seconds and recharge in 20 seconds. Boba Jet gets 3× speed for 7.5 seconds and recharges in 15 seconds. Each burst includes a 300 ms rise and a 420 ms release. Only the forward component of velocity scales with the drive ratio. Wheels, travel, collision checks and checkpoint timing use actual ground speed. The engine runs at the corresponding input speed. Both timers use simulation time and stop when paused. Recovering interrupts an active burst and starts a full recharge. Road speed opens the camera lens, and the exhaust jets, valve noise and HUD follow the same boost level.
 - **Engine.** The powertrain integrates flywheel speed, turbo response, clutch slip, gear ratios, ignition cuts and engine braking. On downshifts the throttle opens with the clutch disengaged to match the input shaft speed. The four cars differ in mass, axle placement, steering, torque split, tyre grip, spring rates, power and rev range.
 - **Wheelspin.** A backward Euler step models the longitudinal slip speed of each axle. A bounded iteration solves for wheel speed and clutch torque together. Each tyre pair has an equivalent rotational mass and limits for braking and traction control. The resulting slip drives the tachometer through the gearbox, wheel rotation, tyre noise, spray and rubber marks.
@@ -69,11 +69,11 @@ The terrain follows the road survey and blends back into Meadow Run. Distant til
 
 ## Power-ups
 
-`src/game/pickups.ts` lays out bottles every 130, 220 or 365 metres from the 100 m mark. It skips jumps and inversions. The race simulation and the Worker share the pickup test. The road coordinate and lane offset separate different levels of a spiral. Each driver has a small bitset of collected bottles and a count for each type.
+`src/game/pickups.ts` lays out bottles every 130, 220 or 365 metres from the 100 m mark. It skips jumps and inversions. The race simulation and the Worker share the pickup test. The road coordinate and lane offset separate different levels of a spiral. Every driver starts with zero charges. Mochi, human players and the room use the same collection rules. Each driver's bitset of collected bottles clears at the line. The stock of up to two charges per type carries over until the end of the race.
 
 `src/game/powers.ts` simulates the oil and smoke at the same fixed step as the tyres. Glue rotates the velocity along the steered heading on streets. On a banked road it supplies the lateral force required by the bend. Oil takes priority over glue, kicks the car sideways on contact and cuts the available tyre force to 16 percent. The remaining charge time keeps counting down.
 
-Oil meshes follow the actual camber, elevation and curved road surface. A WebGPU shader combines the local reflection probe with a thin-film colour pattern. Smoke uses instanced quads with a procedural density texture. Individual exhaust jets bridge the distance between smoke samples at high speed.
+Oil meshes follow the actual camber, elevation and curved road surface. A WebGPU shader combines the local reflection probe with a thin-film colour pattern. Smoke uses instanced quads with a procedural density texture. Individual exhaust jets bridge the distance between smoke samples at high speed. The cockpit mirror draws the bottle labels, oil, glue highlights and smoke from its own camera. The stage then reorients the effects for the main camera.
 
 ## WebGPU rendering
 
@@ -107,17 +107,19 @@ Jelly FM uses two local media elements, crossfades, per-song loudness trims and 
 
 Each six-digit code identifies a Cloudflare Durable Object bound as `ROOMS`. The UI groups the digits in threes. Both `/012345` and `/012-345` load the same game and resolve to the same object. Old `?room=` links still work. The host requests a fresh code and retries on a collision. Guests entering an unknown numeric code return to the entry form. Codes are shareable identifiers. Anyone with the code can join an open lobby.
 
-The object stores the circuit, round count, pace, weather and lighting for a future visit. Older rooms default to one round. Active driver names, selections, grid slots, readiness and scores live with the WebSocket attachments across hibernation. The browser stores its six most recent rooms, including the local name, car and other driver names, under `jellyracer.rooms.v1`. Removing a recent entry affects only that browser.
+The object stores the circuit, lap count, pace, weather and lighting for a future visit. Older rooms default to one lap. Active driver names, selections, grid slots, readiness, gate counts and inventories live with the WebSocket attachments across hibernation. The browser stores its six most recent rooms, including the local name, car and other driver names, under `jellyracer.rooms.v1`. Removing a recent entry affects only that browser.
 
-The Worker and the solo game both use `src/game/rounds.ts` to score a series. The Worker locks the grid until the final result, so a late joiner cannot take over another driver's points. All remaining drivers must confirm each new round. Two or more can continue if someone leaves. With one driver left the room returns to the lobby and clears the scores.
+The circuit selector sets one to ten continuous laps. Each car sends a cumulative gate count and its distance within the current lap. The Worker checks crossings in order through the last gate of the final lap. Gate zero of a new lap follows the last gate of the previous lap with no change of race clock or driver state. Solo records store the splits for the quickest completed lap. The game awards trophies only at the final result.
 
-The host sets the minimum grid size from two to four. The server checks driver names and schedules the start 3.5 seconds ahead when every connected driver is ready and the minimum is met. A race in progress is closed to new entries. The host role passes to another driver on disconnect. Rematch reuses the connection, code and selections and resets each car’s progress and nitro.
+The host sets the minimum grid size from two to four. The server checks driver names and schedules the start 3.5 seconds ahead when every connected driver is ready and the minimum is met. A race in progress is closed to new entries. The host role passes to another driver on disconnect. Rematch reuses the connection, code and selections. Each car returns to the grid with a full nitro tank and empty power-up slots.
+
+The room gives each tab a fresh private ticket at the start of a race. If a browser freezes and drops its socket while another player is connected, the Worker holds the seat and its inventory on the remaining sockets. The returning tab presents its ticket in the WebSocket handshake. Tickets stay out of share links and shared room data. A disconnected driver cannot block the finish or a new race once the required grid size is met. Peers brake a car after 400 ms without a pose and keep simulating collisions.
 
 Each browser simulates its own car, estimates the server clock with round trips and publishes motion at about 20 Hz, plus immediate gate crossings. Each peer predicts up to three opponents independently. On a loop it uses track distance and local angles. During a fall it follows world coordinates. Every car has its own shell, suspension, nitro, spray, lights and map marker. A driver sends a normalised boost level. Peers apply the selected car’s multiplier and the Worker checks the speed against the same car’s boosted limit on the elevated circuit. The nearest rival supplies the spatial engine channel.
 
 The Worker validates ordered crossings and compares progress at a common time. At 200 km/h a car covers 2.8 metres in the 50 ms between updates. Using a common time stops that delay from favouring a more recent packet. Positions hold for differences below 30 cm. The first valid final crossing received by the room wins. A Pro edge departure removes that driver from the running order and allows them to watch the remaining drivers. These are friendly races with client-side physics.
 
-Power actions carry the car pose and round start time. The room checks the active grid, race clock, pose, current gate and available charges. It confirms pickup proximity before updating the driver's socket attachment. Only a spent charge is relayed to the other drivers. They place the slick at the original position and adjust effect timers for transit time.
+Power actions carry the car pose and race start time. The room checks the active grid, race clock, pose, current gate and available charges. It confirms pickup proximity before updating the driver's socket attachment. Only a spent charge is relayed to the other drivers. They place the slick at the original position and adjust effect timers for transit time.
 
 ## Deployment
 
@@ -158,7 +160,11 @@ Use Node.js 24. Browser tests use the installed Google Chrome through `playwrigh
 | `npm run test:races` | Seven real-time browser races with frame timing, gate screenshots and a rematch check |
 | `npm run test:performance` | Measure night rain in two districts and the cockpit, then repeat the Skyline chase with frame limiting disabled |
 | `npm run test:all` | Unit and browser suites, including traffic and real-time races |
-| `node scripts/nitro.mjs` | Four cars, both boost profiles, camera response, cooldown, pause, held keys and Q drift |
+| `node scripts/nitro.mjs` | Four cars, both boost profiles, camera response, cooldown, pause, held keys, both Shift keys and release of one while holding the other |
+| `node scripts/rounds.mjs` | Three continuous laps, split times, a single podium and the saved lap selector |
+| `node scripts/mirror.mjs` | Compare rear-view pixels for bottles, slicks, glue and smoke on desktop and touch layouts |
+| `node scripts/live-tabs.mjs` | Switch and freeze a real Chrome tab with a second WebSocket driver, then verify reconnection, the race clock and controls. Use the local Worker on port 8787 |
+| `node scripts/laps-online.mjs` | Race four simulated drivers through two laps on the Worker, check the leader change and rematch in the same room |
 | `npm run test:online` | Run with the local Worker on port 8787. Exercise the lobby, two touch clients, four drivers, typed codes, direct links, a rematch and recent games |
 | `LAP=1 node scripts/party.mjs` | Four WebGPU clients race through a full lap and compare results before a rematch |
 | `COURSE=3 LAP=1 node scripts/party.mjs` | Check each of the four cars on each client during a loop inversion and tunnel traversal |
@@ -303,7 +309,7 @@ In 1.7.0 the suspension stops discard velocity into the travel limit and the spr
 
 The 36 cornering cases in `tests/nitro.test.ts` cover three cars, both directions, coasting and accelerating, and water settings of 0, 0.8 and 1. Each car starts turning 24 m before the middle of a junction at 90 km/h. Steering returns to centre at 1.45 radians and the driver accelerates for 0.6 seconds. Across all cases, the peak sideslip angle fell from 12.34° in 1.5.1 to 2.61° in 1.6.0. All 36 exit directions were between 88.41° and 92.29°.
 
-On the straight, the test compares two copies of each car after the same four-second launch. It measures speed and distance during the steady portion of the burst. The browser test also checks the wider lens, cockpit view, pause, recharge, a held Space key and a deliberate Q drift.
+On the straight, the test compares two copies of each car after the same four-second launch. It measures speed and distance during the steady portion of the burst. The browser test also checks the wider lens, cockpit view, pause, recharge, a held Space key and drifting with either Shift key.
 
 ### Heavy rain at night
 

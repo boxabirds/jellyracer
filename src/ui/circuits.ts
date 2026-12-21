@@ -43,7 +43,7 @@ function poster(i: number) {
     <img alt="" draggable="false" data-src="/circuits/${courses[i].key}.jpg">
     <div class="posterType"><b>${number(i)}</b> ${courses[i].feature}</div>
     <div class="trackTime" id="best${i}" hidden></div>
-    <div class="posterCopy"><h3>${c.name}</h3><div>${(c.length / 1000).toFixed(2)} km <i></i> ${c.gates.length} gates</div></div>
+    <div class="posterCopy"><h3>${c.name}</h3><div data-length="${c.length}" data-gates="${c.gates.length}"></div></div>
     ${outline(c)}
   </article>`
 }
@@ -85,6 +85,7 @@ export class CircuitPicker {
     this.rounds = el('courseRounds') as HTMLSelectElement
     this.rounds.onchange = () => {
       game.rounds = +this.rounds.value
+      this.showDistance()
       onRules()
       onSelect()
     }
@@ -135,6 +136,15 @@ export class CircuitPicker {
     }
     rail.onpointerup = rail.onpointercancel = rail.onlostpointercapture = end
   }
+  private showDistance() {
+    const laps = this.game.rounds
+    for (const card of this.cards) {
+      const info = card.querySelector<HTMLElement>('[data-length]')!
+      const km = ((Number(info.dataset.length) * laps) / 1000).toFixed(2)
+      const detail = laps > 1 ? laps + ' laps' : info.dataset.gates + ' gates'
+      info.innerHTML = `${km} km <i></i> ${detail}`
+    }
+  }
   open(records: Records, clock: (s: number) => string) {
     let won = 0
     records.list.forEach(({ time, medal }, i) => {
@@ -157,6 +167,7 @@ export class CircuitPicker {
       `<strong>${won} / ${count}</strong> <span>${won === count ? 'All circuits won' : 'Beat Mochi on each circuit'}</span>`
     this.pace.selectedIndex = this.game.difficulty
     this.rounds.value = String(this.game.rounds)
+    this.showDistance()
     this.select(this.game.course, true)
   }
   name(i: number) {

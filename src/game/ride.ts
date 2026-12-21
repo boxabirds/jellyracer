@@ -516,8 +516,7 @@ export function advanceScore(lap: Progress, r: Ride, time: number) {
   if (r.air) return false
   if (!r.jump) lap.safe = r.s
   if (r.s >= lap.goal.s) {
-    lap.splits.push(time)
-    lap.next++
+    lap.cross(time)
     return true
   }
   return false

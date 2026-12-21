@@ -36,7 +36,7 @@ F           Explore
 G           City map and jelly stars
 W A S D     Drive, steer, brake and reverse
 Space       Nitro while driving
-Q           Handbrake drift while driving
+L/R Shift   Handbrake drift while steering
 1           Glue for five seconds while driving
 2           Drop an oil slick behind your car
 3           Smoke exhaust for five seconds
@@ -49,7 +49,7 @@ E           Hold in the garage to rev
 N           Next Jelly FM track when driving
 M           Mute music and game sounds
 H           Photo mode
-Esc         Pause and settings
+Esc         Pause and settings in solo play
 ?           Show all controls
 
 Jelly FM starts on the first click or tap. Original music by Julian Harris.
@@ -62,25 +62,26 @@ Cars 1–3 get 2× speed for 5 seconds and recharge in 20 seconds.
 Press 4 for Boba Jet. It has the lowest base speed and the strongest
 nitro, with 3× speed for 7.5 seconds and a 15-second recharge.
 
-Choose 1 to 10 rounds beside Difficulty. Each round is one race on the
-selected circuit. You earn a point for every driver you beat. Choose
-Next round to keep playing. Rematch starts the scores over.
+Choose 1 to 10 laps beside Difficulty. Keep driving across the stripe.
+The first driver to finish all laps wins. Your speed, nitro and saved
+charges carry through. Rematch starts a new race.
 
-Start with one charge of each power. Drive through the matching bottles
-to carry up to two of each. Cruise has the most refills. An oil slick
+Everyone starts empty. Drive through jelly bottles to collect up to two
+charges of each power. Bottles return every lap. Cruise has the most.
+Check the rear-view mirror in the cockpit for oil and smoke. An oil slick
 lasts 12 seconds and overrides glue. On a gamepad, hold LB and use
 D-pad left for glue, down for oil or right for smoke.
 
 For a first run try the Ramune RS. Pin Central Line in free roam
 and drive straight ahead. Mochi will meet you beside the star.
-For a slide, tap Q as you steer and roll back onto the throttle.
+For a slide, tap either Shift key while steering, then feed in the gas.
 Choose Skyline Rush to race through the towers. Stay on the throttle
 up the jump and vertical loops. Follow the cyan arrows if you miss a turn.
 In Mall Chase, watch out for stacks of shoppers. In Spire Dive, aim
 for the shaft and follow the tunnel uphill to Peach Heights. In
 Meadow Run, keep the tyres off the grass to avoid losing speed.
 Alpine Escape has ten hairpins. Brake on clear asphalt, steer into
-the bend and hold Q to drift. Release it as the road straightens.
+the bend and hold Shift to drift. Release it as the road straightens.
 
 Race online opens the live Cloudflare game in a separate browser tab.
 There, pick your name and car and share the link or six-digit code with

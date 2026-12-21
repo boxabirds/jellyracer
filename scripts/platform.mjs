@@ -43,11 +43,21 @@ try {
   assert.ok(await page.evaluate(() => renderAPIs.has('webgpu')))
   const key = (key) => page.keyboard.press(key)
   assert.equal(await page.evaluate(() => stage.motionBlur), false)
+  // Watch inside the page. A busy GPU can delay a round trip to the
+  // test runner beyond the whole lifetime of a short notification.
+  await page.evaluate(() => {
+    const note = document.getElementById('note')
+    window.shown = []
+    new MutationObserver(() => {
+      if (note.getBoundingClientRect().height > 0 && getComputedStyle(note).visibility === 'visible')
+        window.shown.push(note.textContent)
+    }).observe(note, { attributes: true, childList: true, subtree: true })
+  })
   await key('t')
-  await page.locator('#note').filter({ hasText: 'After rain' }).waitFor()
+  await page.waitForFunction(() => window.shown.includes('After rain'))
   assert.equal(await page.evaluate(() => game.weather.lighting), randomLighting)
   await key('l')
-  await page.locator('#note').filter({ hasText: 'Sunset lighting' }).waitFor()
+  await page.waitForFunction(() => window.shown.includes('Sunset lighting'))
   await key('l')
   await page.waitForFunction(() => game.weather.night > 0.96)
   assert.equal(await page.evaluate(() => game.weather.lighting), 1)

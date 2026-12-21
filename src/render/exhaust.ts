@@ -5,7 +5,7 @@ import { cloudLife } from '../game/powers.ts'
 import type { Game } from '../game/game.ts'
 import type { Stage } from './stage.ts'
 import { DynamicMesh } from './mesh.ts'
-import { FX, material, shader } from './gpu.ts'
+import { POWERS, material, shader } from './gpu.ts'
 
 // Precompute the density and light variation once. Each cloud spins and
 // expands independently, without an octave loop per overdrawn pixel.
@@ -60,30 +60,31 @@ export function makeExhaust(stage: Stage) {
   const quad = new T.PlaneGeometry()
   quad.setAttribute('vapor', opacity)
   const mesh = new DynamicMesh(quad, mat, capacity)
-  mesh.layers.set(FX)
+  mesh.layers.set(POWERS)
   mesh.renderOrder = 6
   mesh.name = 'Smoke exhaust'
   stage.scene.add(mesh)
   const pose = new T.Object3D()
   const direction = new T.Vector3(),
     offset = new T.Vector3()
+  const facingCamera = new T.Quaternion()
   const add = (size: number, strength: number, shade: number, angle: number) => {
     if (mesh.active >= capacity || strength < 0.002) return
     const i = mesh.active++
     opacity.setXY(i, strength, shade)
     pose.scale.set(size, size * 0.92, 1)
-    pose.quaternion.copy(stage.camera.quaternion)
+    pose.quaternion.copy(facingCamera)
     pose.rotateZ(angle)
     pose.updateMatrix()
     mesh.setMatrixAt(i, pose.matrix)
   }
-  return (game: Game) => {
+  return (game: Game, camera: T.PerspectiveCamera) => {
     mesh.active = 0
     if (!game.racing && game.mode !== 'roam') {
       mesh.visible = false
       return
     }
-    const { camera } = stage
+    facingCamera.copy(camera.quaternion)
     camera.getWorldDirection(direction)
     const car = game.viewCar
     const sin = Math.sin(car.heading),

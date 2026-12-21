@@ -10,7 +10,18 @@ import {
   texture,
   uv,
 } from 'three/tsl'
-import { ACTORS, CABIN, GROUND, DETAILS, PROBE, artTexture, canvas2d, material, shader } from './gpu.ts'
+import {
+  ACTORS,
+  CABIN,
+  GROUND,
+  DETAILS,
+  POWERS,
+  PROBE,
+  artTexture,
+  canvas2d,
+  material,
+  shader,
+} from './gpu.ts'
 import type { Stage } from './stage.ts'
 import { Batch, sculta, type Palette } from './mesh.ts'
 import type { Game } from '../game/game.ts'
@@ -186,6 +197,7 @@ export async function makeCabin(stage: Stage) {
   rear.layers.enable(ACTORS)
   rear.layers.enable(GROUND)
   rear.layers.enable(DETAILS)
+  rear.layers.enable(POWERS)
   rear.layers.enable(PROBE)
   const mirror = new T.RenderTarget(384, 108, { type: T.HalfFloatType })
   const mirrorTex = texture(mirror.texture)
@@ -219,7 +231,13 @@ export async function makeCabin(stage: Stage) {
     obj.position.set(x * k * depth, y * k * depth, -depth)
     obj.scale.setScalar(k * depth)
   }
-  return function drive(game: Game, visible: boolean, song: string) {
+  return function drive(
+    game: Game,
+    visible: boolean,
+    song: string,
+    displayPowers: (game: Game, camera: T.PerspectiveCamera) => void,
+    mount?: DOMRect,
+  ) {
     root.visible = visible
     light.wipe.value.set(-1, 0, 0, 0)
     if (!visible) return
@@ -254,14 +272,22 @@ export async function makeCabin(stage: Stage) {
       drawRadio(radio.pen, 'JELLY FM', song || 'STANDBY', car.spec.paint)
       radio.map.needsUpdate = true
     }
-    housing.visible = aspect > 1.25 && !matchMedia('(pointer:coarse)').matches
+    housing.visible = !!mount || aspect > 1.25
     if (housing.visible) {
-      anchor(housing, aspect * 0.218, 0.326, 0.421, k)
+      if (mount) {
+        const x = (mount.left + mount.width / 2 - innerWidth / 2) / innerHeight
+        const y = 0.5 - (mount.top + mount.height / 2) / innerHeight
+        anchor(housing, x, y, 0.421, k)
+        housing.scale.multiplyScalar(mount.width / (0.341 * innerHeight))
+      } else anchor(housing, aspect * 0.218, 0.326, 0.421, k)
       if (time - mirrorTime > 0.049 || mirrorTime > time) {
         rear.position.copy(camera.position)
         rear.quaternion.copy(camera.quaternion)
         rear.rotateY(Math.PI)
         rear.rotateX(-0.091)
+        // Face the bottle labels towards this lens and build the smoke
+        // from behind. The main pass prepares its own view afterwards.
+        displayPowers(game, rear)
         const target = renderer.getRenderTarget()
         renderer.setRenderTarget(mirror)
         renderer.render(scene, rear)

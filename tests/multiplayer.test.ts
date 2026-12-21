@@ -92,6 +92,90 @@ test('A long presentation stall has bounded catch-up and publishes the latest po
   assert.equal(duel.elapsed, 3)
 })
 
+test('Switching tabs releases the controls while the room keeps racing, even across a suspended countdown', () => {
+  const g = new Game()
+  let now = 1000
+  const updates: Pose[] = []
+  const duel = new Duel(
+    0,
+    { ...lobby(2), start: 3000 },
+    () => now,
+    (pose) => updates.push(pose),
+    () => {},
+  )
+  g.start(true, duel)
+  g.paused = true
+  assert.equal(g.paused, false)
+  now = 4000
+  g.continueOnline()
+  assert.equal(g.mode, 'race')
+  assert.equal(g.timer, 1)
+  assert.ok(updates.length)
+  assert.ok(g.boost())
+  g.powers.apply(g.player, 0)
+  g.player.vz = -20
+  g.player.speed = 20
+  const z = g.player.z
+  for (const delta of [23, 80, 103, 57, 737]) {
+    now += delta
+    g.continueOnline()
+    const before = g.time
+    g.continueOnline()
+    assert.equal(g.time, before)
+  }
+  assert.ok(Math.abs(g.player.glue - 4) < 1e-6)
+  assert.ok(g.player.z < z - 6 && !g.player.throttle)
+  now += 5900
+  g.continueOnline()
+  assert.equal(g.timer, 7.9)
+  assert.ok(g.nitro.cooldown > 18 && g.nitro.cooldown < 18.2)
+  assert.ok(Math.abs(g.player.speed) < 0.81)
+  assert.equal(g.player.glue, 0)
+  assert.equal(g.mode, 'race')
+  now += 120000
+  g.continueOnline()
+  assert.equal(g.timer, 127.9)
+  assert.ok(g.nitro.ready)
+  assert.ok(g.time < 40)
+  g.park()
+  g.start(false)
+  g.paused = true
+  const time = g.time
+  g.continueOnline()
+  g.frame(neutral(), 1)
+  assert.equal(g.time, time)
+})
+
+test('A stale pose brakes on the peer, can be bumped, and follows fresh inputs again', () => {
+  let now = 2000
+  const race = new Duel(
+    0,
+    { ...lobby(2), start: 1000 },
+    () => now,
+    () => {},
+    () => {},
+  )
+  const game = new Game()
+  game.start(true, race)
+  const { rival, aiLap } = game
+  const pose: Pose = [2.18, -30, 0, 0, -21, 0, 3500, 2, 1, 0, 0, 0, 0, 42]
+  race.receive(pose, now)
+  const advance = (seconds: number) => {
+    for (let i = 0; i < 120 * seconds; i++) {
+      now += 1000 / 120
+      race.predict(rival, aiLap, 0, 1 / 120, false)
+    }
+  }
+  advance(6)
+  assert.ok(rival.z < -48 && Math.abs(rival.speed) < 0.82)
+  rival.x += 2
+  advance(1)
+  assert.ok(rival.x > 4)
+  race.receive([1, -97, 0, 0, -22, 0, 4200, 3, 1, 0, 0, 0, 0, 109], now)
+  advance(0.1)
+  assert.ok(rival.z < -97 && rival.speed > 20)
+})
+
 test('Manual reset is solo only. A missed roof jump still auto-rights in multiplayer', () => {
   for (const count of [2, 3, 4]) {
     const room = { ...lobby(count), course: towerId, start: 1000 }
@@ -250,12 +334,12 @@ function session(room: Room) {
     get room() {
       return ctx.getWebSockets()[0].saved.room
     },
-    disconnect(i: number) {
+    disconnect(i: number, code = 1000) {
       sockets[i].readyState = 3
-      server.webSocketClose(sockets[i] as unknown as Peer)
+      server.webSocketClose(sockets[i] as unknown as Peer, code)
     },
     ready(i: number, name = 'Player ' + i) {
-      tell(i, { type: 'ready', name, ready: true, car: 2 })
+      tell(i, { type: 'ready', name, ready: true, car: 2, continuous: true })
     },
     wake() {
       server = wake()
@@ -269,7 +353,69 @@ function session(room: Room) {
   }
 }
 
-test('The room checks pickup locations, personal charges and round identity across hibernation', () => {
+test('A frozen browser cannot cancel the race, block a finish or keep the other drivers from a rematch', () => {
+  for (const count of [2, 3]) {
+    const group = session({ ...lobby(count), rounds: 2 })
+    for (let i = 0; i < count; i++) group.ready(i)
+    const start = group.advance(160)
+    const circuit = new Circuit()
+    const tickets = group.sockets.slice(0, count).map((s) => {
+      const packet = s.latest
+      assert.ok(packet?.type === 'state' && packet.ticket)
+      return packet.ticket
+    })
+    assert.equal(new Set(tickets).size, count)
+    const bottle = layout(circuit, 1)[0]
+    group.tell(0, {
+      type: 'power',
+      action: { take: 0 },
+      start,
+      pose: [bottle.x, bottle.z, 0, 0, -20, 0, 3000, 3, 1, 0, 0, 0, 0, 100],
+    })
+    group.disconnect(0, count === 2 ? 1001 : 1006)
+    group.wake()
+    assert.equal(group.room.start, start)
+    assert.equal(group.room.winner, -1)
+    assert.equal(group.room.host, 1)
+    assert.equal(JSON.stringify(group.sockets[1].latest).includes(tickets[0]), false)
+    const attachment = group.sockets[1].saved as { away?: { ticket: string; kit: { stock: number[] } }[] }
+    assert.equal(attachment.away?.[0].ticket, tickets[0])
+    assert.deepEqual(attachment.away?.[0].kit.stock, [1, 0, 0])
+    for (let lap = 0; lap < 2; lap++) {
+      for (const [i, gate] of circuit.gates.entries()) {
+        const passed = lap * circuit.gates.length + i + 1
+        const pose: Pose = [
+          gate.x,
+          gate.z,
+          gate.heading,
+          24 * Math.sin(gate.heading),
+          -24 * Math.cos(gate.heading),
+          0,
+          4600,
+          3,
+          1,
+          0,
+          0,
+          0,
+          passed,
+          gate.s,
+        ]
+        group.tell(1, { type: 'pose', pose, start })
+      }
+      assert.equal(group.room.winner, lap === 0 ? -1 : 1)
+      group.wake()
+    }
+    if (count === 3) {
+      group.ready(1)
+      group.ready(2)
+      assert.ok(group.room.start > start)
+      assert.equal(group.room.players[0], null)
+      assert.deepEqual(group.room.order, [1, 2])
+    }
+  }
+})
+
+test('The room checks pickup locations, personal charges and race identity across hibernation', () => {
   const group = session(lobby(4))
   for (const i of [0, 1, 2, 3]) group.ready(i)
   const item = layout(new Circuit(0), 1)[0]
@@ -285,6 +431,12 @@ test('The room checks pickup locations, personal charges and round identity acro
   assert.equal(action(0, { use: 0 }, pose, start - 1), undefined)
   assert.equal(action(0, { use: 0 }, pose.with(12, 4) as Pose), undefined)
   assert.equal(action(0, { use: 0 }, pose.with(0, -4000) as Pose), undefined)
+  for (const use of [0, 1, 2] as const) assert.equal(action(0, { use }), undefined)
+  assert.equal(action(0, { take: 0 }, pose.with(1, -9) as Pose), undefined)
+  assert.equal(action(0, { take: 255 }), undefined)
+  assert.equal(action(0, { use: 0 }), undefined)
+  action(0, { take: 0 })
+  group.wake()
   assert.equal(action(0, { use: 0 })?.type, 'pose')
   for (const peer of group.sockets.slice(1)) {
     assert.equal(peer.latest?.type, 'pose')
@@ -295,21 +447,15 @@ test('The room checks pickup locations, personal charges and round identity acro
   }
   group.wake()
   assert.equal(action(0, { use: 0 }), undefined)
-  assert.equal(action(0, { take: 0 }, pose.with(1, -9) as Pose), undefined)
-  assert.equal(action(0, { take: 255 }), undefined)
-  assert.equal(action(0, { use: 0 }), undefined)
   assert.equal(action(0, { take: 0 }), undefined)
   group.wake()
-  assert.equal(action(0, { use: 0 })?.type, 'pose')
-  action(0, { take: 0 })
   assert.equal(action(0, { use: 0 }), undefined)
   // Every driver has their own copy of the pickup. Two consecutive
   // actions and a gate packet may all arrive within 20 ms.
   action(1, { take: 0 })
   assert.equal(action(1, { use: 0 })?.type, 'pose')
-  assert.equal(action(1, { use: 0 })?.type, 'pose')
   assert.equal(action(1, { use: 0 }), undefined)
-  assert.equal(action(1, { use: 2 })?.type, 'pose')
+  assert.equal(action(1, { use: 2 }), undefined)
   assert.deepEqual(group.room.gates, [0, 0, 0, 0])
 })
 
@@ -422,88 +568,155 @@ test('only the host can choose valid rounds before the start and everyone confir
   group.tell(1, { type: 'ready', ready: true, name: 'Mira', car: 0, rounds: 1 })
   assert.equal(group.sockets[1].latest?.type, 'error')
   assert.equal(group.room.start, 0)
+  group.tell(1, { type: 'ready', ready: true, name: 'Mira', car: 0, rounds: 10 })
+  assert.ok(group.sockets[1].latest?.type === 'error' && group.sockets[1].latest.reason.includes('Refresh'))
+  assert.equal(group.room.start, 0)
   group.ready(1)
   group.tell(0, { type: 'rounds', count: 2 })
-  assert.equal(group.room.series?.total, 10)
+  assert.equal(group.room.rounds, 10)
+  assert.ok(group.room.start > 0)
 })
 
-test('ordered finishes carry across rounds and hibernation, then reset for a rematch', () => {
+test('Every driver crosses the stripe independently, and only the full distance decides a rematch', () => {
   const group = session({ ...lobby(4), rounds: 2 })
   const circuit = new Circuit()
-  const race = (winner: number, seconds: number) => {
-    const start = group.advance(seconds)
-    for (const [i, gate] of circuit.gates.entries()) {
-      const pose: Pose = [
-        gate.x,
-        gate.z,
-        gate.heading,
-        Math.sin(gate.heading) * 25,
-        -Math.cos(gate.heading) * 25,
+  for (const slot of [2, 3, 0, 1]) group.ready(slot)
+  const start = group.advance(155)
+  const count = circuit.gates.length
+  const pass = (slot: number, index: number, reported = index + 1) => {
+    const gate = circuit.gates[index % count]
+    const pose: Pose = [
+      gate.x,
+      gate.z,
+      gate.heading,
+      Math.sin(gate.heading) * 25,
+      -Math.cos(gate.heading) * 25,
+      0,
+      4300,
+      4,
+      1,
+      0,
+      0,
+      0,
+      reported,
+      reported === count ? 0 : gate.s,
+    ]
+    group.tell(slot, { type: 'pose', start, pose })
+  }
+  const lap = (slot: number, offset = 0) => {
+    for (let i = 0; i < count; i++) pass(slot, i + offset)
+  }
+  // A first-lap lead can't win the race. A waking room keeps the lead
+  // even though that driver's local station is back at zero.
+  lap(1)
+  group.wake()
+  assert.equal(group.room.winner, -1)
+  assert.equal(group.room.time, 0)
+  assert.equal(group.room.start, start)
+  for (let i = 0; i < count - 1; i++) pass(0, i)
+  assert.deepEqual(group.room.gates, [count - 1, count, 0, 0])
+  assert.equal(group.room.leader, 1)
+  pass(1, count, 2 * count)
+  pass(1, count - 1, count + 1)
+  pass(1, count, 1)
+  assert.equal(group.room.gates[1], count)
+  group.tell(0, { type: 'rounds', count: 1 })
+  group.tell(0, { type: 'minimum', count: 3 })
+  assert.equal(group.room.rounds, 2)
+  assert.equal(group.room.minimum, 2)
+  pass(0, count - 1)
+  lap(3)
+  pass(0, count)
+  group.wake()
+  assert.equal(group.room.leader, 0)
+  assert.equal(group.room.winner, -1)
+  for (let i = count + 1; i < count * 2; i++) pass(0, i)
+  group.wake()
+  for (const socket of group.sockets) {
+    assert.equal(socket.saved.room.winner, 0)
+    assert.equal(socket.saved.room.order?.[0], 0)
+    assert.deepEqual(socket.saved.room.gates, [2 * count, count, 0, count])
+  }
+  lap(1, count)
+  assert.equal(group.room.winner, 0)
+  for (const slot of [0, 1, 2, 3]) group.ready(slot)
+  assert.ok(group.room.start > start)
+  assert.equal(group.room.rounds, 2)
+  assert.equal(group.room.winner, -1)
+  assert.deepEqual(group.room.gates, [0, 0, 0, 0])
+})
+
+test('Power refills renew for each driver at their own line crossing without restoring spent charges', () => {
+  const group = session({ ...lobby(2), rounds: 2 })
+  for (const i of [0, 1]) group.ready(i)
+  const start = group.advance(88),
+    c = new Circuit()
+  const bottle = layout(c, 1)[0]
+  const power = (slot: number, passed: number, action: Action) => {
+    const pose: Pose = [bottle.x, bottle.z, 0, 0, -23, 0, 3400, 3, 1, 0, 0, 0, passed, bottle.s]
+    const last = group.sockets[1 - slot].latest
+    group.tell(slot, { type: 'power', start, pose, action })
+    return last !== group.sockets[1 - slot].latest
+  }
+  for (const i of [0, 1]) {
+    assert.equal(power(i, 0, { use: 0 }), false)
+    power(i, 0, { take: 0 })
+    assert.ok(power(i, 0, { use: 0 }))
+  }
+  for (const [i, g] of c.gates.entries())
+    group.tell(0, {
+      type: 'pose',
+      start,
+      pose: [
+        g.x,
+        g.z,
+        g.heading,
+        25 * Math.sin(g.heading),
+        -25 * Math.cos(g.heading),
         0,
-        4300,
-        4,
+        4000,
+        3,
         1,
         0,
         0,
         0,
         i + 1,
-        gate.s,
-      ]
-      group.tell(winner, { type: 'pose', start, pose })
-    }
-    assert.equal(group.room.winner, winner)
-    group.wake()
-    for (const socket of group.sockets) assert.deepEqual(socket.saved.room.series, group.room.series)
-  }
-  for (const slot of [2, 3, 0, 1]) group.ready(slot)
-  race(1, 70)
-  assert.deepEqual(group.room.series?.points, [2, 3, 1, 0])
-  group.tell(0, { type: 'rounds', count: 1 })
-  group.tell(0, { type: 'minimum', count: 3 })
-  assert.equal(group.room.rounds, 2)
-  assert.equal(group.room.minimum, 2)
-  group.ready(0, 'Changed')
-  assert.equal(group.sockets[0].latest?.type, 'error')
-  group.ready(0)
-  group.tell(0, { type: 'ready', ready: false })
-  for (const slot of [1, 2, 3]) group.ready(slot)
+        g.s,
+      ],
+    })
   group.wake()
-  assert.equal(group.room.winner, 1)
-  group.ready(0)
-  assert.equal(group.room.series?.round, 2)
-  assert.deepEqual(group.room.gates, [0, 0, 0, 0])
-  race(0, 80)
-  assert.deepEqual(group.room.series?.points, [5, 5, 2, 0])
-  assert.deepEqual(group.room.series?.order, [1, 0, 2, 3])
-  for (const slot of [0, 1, 2, 3]) group.ready(slot)
-  assert.equal(group.room.series?.round, 1)
-  assert.deepEqual(group.room.series?.points, [0, 0, 0, 0])
-  assert.deepEqual(group.room.series?.best, [0, 0, 0, 0])
+  const n = c.gates.length
+  assert.equal(power(0, n, { use: 0 }), false)
+  power(0, 0, { take: 0 })
+  assert.equal(power(0, n, { use: 0 }), false)
+  power(0, n, { take: 0 })
+  power(1, 0, { take: 0 })
+  assert.ok(power(0, n, { use: 0 }))
+  assert.equal(power(1, 0, { use: 0 }), false)
 })
 
-test('Pro retirements clear between rounds and losing the rest of the grid abandons the scorecard', () => {
+test('On Pro the last active car must still finish every lap, and an all-DNF rematch starts clean', () => {
   const group = session({ ...lobby(4), minimum: 4, rounds: 3, course: 3, pace: 2 })
-  for (const slot of [0, 1, 2, 3]) group.ready(slot)
+  for (const i of [0, 1, 2, 3]) group.ready(i)
   const start = group.advance(8)
   for (const slot of [0, 1, 2, 2]) group.tell(slot, { type: 'offTrack', start })
-  assert.deepEqual(group.room.series?.points, [0, 0, 0, 3])
-  assert.deepEqual(group.room.series?.best, [0, 0, 0, 0])
+  group.wake()
+  assert.deepEqual(group.room.retired, [2, 1, 0])
+  assert.equal(group.room.winner, -1)
+  assert.equal(group.room.leader, 3)
+  assert.ok(!group.room.noFinish)
+  group.tell(3, { type: 'offTrack', start })
+  assert.equal(group.room.winner, -1)
+  assert.equal(group.room.noFinish, true)
+  for (const slot of [0, 1, 2, 3]) group.ready(slot)
+  assert.equal(group.room.noFinish, undefined)
+  assert.equal(group.room.retired, undefined)
   group.disconnect(0)
   assert.equal(group.room.host, 1)
-  for (const slot of [1, 2, 3]) group.ready(slot)
-  assert.equal(group.room.series?.round, 2)
-  assert.deepEqual(group.room.order, [1, 2, 3])
-  assert.equal(group.room.retired, undefined)
-  const second = group.advance(10)
-  group.tell(2, { type: 'offTrack', start })
-  assert.equal(group.room.retired, undefined)
-  for (const slot of [1, 3]) group.tell(slot, { type: 'offTrack', start: second })
-  assert.deepEqual(group.room.series?.points, [0, 0, 2, 3])
   group.disconnect(1)
   group.disconnect(2)
   assert.equal(group.room.start, 0)
   assert.equal(group.room.rounds, 3)
-  assert.equal(group.room.series, undefined)
   assert.equal(group.room.host, 3)
 })
 

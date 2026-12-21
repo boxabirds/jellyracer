@@ -1,4 +1,3 @@
-import type { Series } from '../game/rounds.ts'
 import type { Power } from '../game/pickups.ts'
 
 export type Driver = { name: string; car: number; ready: boolean }
@@ -7,7 +6,6 @@ export const gridLanes = [-2.18, 2.18, -6.54, 6.54]
 export const driverColors = ['#ff5897', '#42e4ff', '#ffc941', '#ac91ff']
 export type Rules = { course: number; weather: number; lighting: number; pace: number; rounds?: number }
 export type Room = Rules & {
-  series?: Series
   players: (Driver | null)[]
   minimum?: number
   host?: number
@@ -16,10 +14,12 @@ export type Room = Rules & {
   start: number
   leader?: number
   winner: number
+  noFinish?: boolean
   offTrack?: number
   time: number
   gates: number[]
 }
+export const raceEnded = (room: Room) => room.winner >= 0 || room.noFinish === true
 type StreetPose = [
   x: number,
   z: number,
@@ -57,7 +57,7 @@ type PoseUpdate = { type: 'pose'; now: number; start: number; pose: Pose; slot?:
 export type PowerUpdate = PoseUpdate & { slot: number; kind: Power }
 export type Update =
   | PowerUpdate
-  | { type: 'state'; slot: number; room: Room; now: number }
+  | { type: 'state'; slot: number; room: Room; now: number; ticket?: string }
   | { type: 'error'; reason: string }
   | { type: 'pong'; now: number; sent: number }
   | PoseUpdate

@@ -11,7 +11,8 @@ export const CITY = 0,
   CABIN = 6,
   SHADOW = 7,
   PROBE = 8,
-  GROVES = 9
+  GROVES = 9,
+  POWERS = 10
 export class Lighting {
   // seconds, rain rate, road wetness, amount of cloud cover
   readonly weather = uniform(new T.Vector4(0, 0.06, 0.93, 0.08))

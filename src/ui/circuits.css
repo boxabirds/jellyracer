@@ -535,55 +535,6 @@
     padding-block: 4px;
   }
 }
-#standings.seriesTable {
-  line-height: 1.45;
-  margin-bottom: 8px;
-}
-.seriesTable small {
-  margin-left: auto;
-  color: var(--mint);
-}
-.seriesTable strong {
-  text-align: right;
-  min-width: 63px;
-  color: var(--yellow);
-  font-variant-numeric: tabular-nums;
-}
-.seriesNote {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  color: #d6cdee;
-  gap: 6px;
-  font-size: 13px;
-  line-height: 1.3;
-}
-#roundReady {
-  color: var(--mint);
-  font-weight: 850;
-}
-#resultsPane:has(.seriesTable) .action {
-  padding-inline: 0.6em;
-  gap: 0.4em;
-}
-@media (max-height: 385px) and (orientation: landscape) {
-  .podium #panel:has(.seriesTable) {
-    padding: 6px 13px 10px;
-  }
-  #standings.seriesTable {
-    line-height: 1.14;
-    margin-bottom: 5px;
-  }
-  #resultsPane:has(.seriesTable) .row {
-    margin-top: 6px;
-  }
-  #resultsPane:has(.seriesTable) .action {
-    height: 35px;
-  }
-  .seriesNote {
-    font-size: 12px;
-  }
-}
 @media (max-width: 550px) and (orientation: portrait) {
   .coursePoster:first-child img {
     object-position: 31% 50%;

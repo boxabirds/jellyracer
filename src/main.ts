@@ -105,6 +105,10 @@ async function main() {
       sound.chime(840)
       ui.gate(param)
     }
+    if (event === 'lap') {
+      sound.chime(game.lap.finalLap ? 1319 : 1046)
+      ui.newLap()
+    }
     if (event === 'count') sound.chime(param === 0 ? 935 : 498)
     if (event === 'nitro') ui.pad.pulse(0.42, 0.68, 210)
     if (event === 'pickup') {
@@ -149,14 +153,23 @@ async function main() {
   window.addEventListener('resize', () => stage.resize())
   let last = 0,
     frozen = false
+  let hiddenTimer: number | undefined
   document.addEventListener('visibilitychange', () => {
     last = 0
+    window.clearInterval(hiddenTimer)
+    game.continueOnline()
+    if (document.hidden && game.online && game.racing)
+      hiddenTimer = window.setInterval(() => game.continueOnline(), 100)
   })
   function frame(t: number) {
     if (failed) return
     const elapsed = last ? Math.max(0, (t - last) * 0.001) : 0
     const dt = Math.min(0.066, elapsed)
     last = t
+    if (game.online && game.racing && document.hidden) {
+      game.continueOnline()
+      return
+    }
     const input = ui.poll(dt)
     showroom.step(dt)
     const { photo } = ui
@@ -168,7 +181,8 @@ async function main() {
     ui.prepareFrame(t)
     frozen = game.paused
     input.rev = game.mode === 'garage' && (showroom.rev || ui.input.held('KeyE') || input.gas > 0.1)
-    game.frame(input, document.hidden ? dt : elapsed)
+    if (game.online && game.racing && elapsed > 0.25) game.continueOnline()
+    else game.frame(input, document.hidden ? dt : elapsed)
     sound.radio.sync(game.mode, game.paused)
     const ready = game.mode === 'garage'
     const car = game.viewCar
@@ -243,7 +257,6 @@ async function main() {
     world.update(game.time, inMall, inAlps)
     marker.draw(game, photo.active)
     displayTour(game, photo.active)
-    displayPowers(game, photo.active)
     sprinkle(game)
     effects.update(stage, game)
     stage.light.player.value.set(car.x, car.z, car.heading, car.brake)
@@ -298,7 +311,14 @@ async function main() {
       document.hidden || game.paused ? 0 : ready || results ? 0.55 : 1,
       game.time,
     )
-    cabin(game, inside, sound.radio.playing ? (sound.radio.current?.title ?? '') : '')
+    cabin(
+      game,
+      inside,
+      sound.radio.playing ? (sound.radio.current?.title ?? '') : '',
+      displayPowers,
+      ui.mirror,
+    )
+    displayPowers(game, stage.camera, photo.active)
     stage.render(!t)
     if (photo.active) {
       photo.afterFrame(car)

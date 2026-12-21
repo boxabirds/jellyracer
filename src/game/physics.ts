@@ -17,6 +17,15 @@ export type Controls = {
   nitroHeld?: boolean
 }
 export const neutral = (): Controls => ({ gas: 0, brake: 0, turn: 0, drift: false })
+// The same behaviour is used by a background tab and by peers predicting
+// a car without fresh inputs. Release the brake at rest to avoid reversing.
+export function brakeToStop(car: Car, input = neutral()) {
+  input.brake = car.speed > 0.8 ? 0.58 : 0
+  input.gas = car.speed < -0.8 ? 0.58 : 0
+  input.turn = 0
+  input.drift = false
+  return input
+}
 const g = 9.81,
   radius = 0.368
 

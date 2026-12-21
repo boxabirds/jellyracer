@@ -74,9 +74,25 @@ try {
     }
     await key.up('w')
     await key.down('q')
-    await p.waitForFunction(() => car.hand > 0.7)
+    await p.waitForTimeout(170)
+    assert.equal(await p.evaluate(() => car.hand), 0)
     await key.up('q')
-    await p.waitForFunction(() => car.hand < 0.1)
+    for (const shift of ['ShiftLeft', 'ShiftRight']) {
+      await key.down(shift)
+      await p.waitForFunction(() => car.hand > 0.7)
+      await key.up(shift)
+      await p.waitForFunction(() => car.hand < 0.1)
+    }
+    if (i === 0) {
+      await key.down('ShiftLeft')
+      await key.down('ShiftRight')
+      await p.waitForFunction(() => car.hand > 0.7)
+      await key.up('ShiftLeft')
+      await p.waitForTimeout(180)
+      assert.ok(await p.evaluate(() => car.hand > 0.7))
+      await key.up('ShiftRight')
+      await p.waitForFunction(() => car.hand < 0.1)
+    }
     await p.waitForFunction(() => game.nitro.cooldown > 0)
     assert.equal(await p.locator('#nitro').getAttribute('data-state'), 'refill')
     await key.down('Space')
@@ -99,7 +115,7 @@ try {
   }
   assert.deepEqual(errors, [])
   console.log(
-    'Nitro keyboard, all four cars, chase and cabin lens, pause, held key, refill and Q drift passed.',
+    'Nitro keyboard, all four cars, chase and cabin lens, pause, held key, refill and both Shift keys passed.',
   )
 } finally {
   await browser.close()

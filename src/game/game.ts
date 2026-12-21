@@ -7,14 +7,13 @@ import { Circuit, grid, Pilot, Progress, courses } from './circuit.ts'
 import { attach, advanceScore, recoverSky, skyContact } from './ride.ts'
 import { hitCars, hitCity, type ObstacleField } from './collision.ts'
 import { clamp, distance, mod } from './math.ts'
-import { Car, neutral, STEP, type Controls } from './physics.ts'
+import { brakeToStop, Car, neutral, STEP, type Controls } from './physics.ts'
 import { Weather } from './weather.ts'
 import { mallRoof } from './mall.ts'
 import { Wipers } from './wipers.ts'
 import { Nitro } from './nitro.ts'
 import { PowerField } from './powers.ts'
 import { isPower, location, type Power } from './pickups.ts'
-import { hasNextRound, newSeries, scoreRound, type Series } from './rounds.ts'
 import type { Duel } from '../net/duel.ts'
 import { gridLanes, occupied, racingSlots, type PowerUpdate } from '../net/protocol.ts'
 
@@ -22,6 +21,7 @@ export type Mode = 'garage' | 'countdown' | 'race' | 'roam' | 'results'
 export type Notice =
   | 'start'
   | 'gate'
+  | 'lap'
   | 'impact'
   | 'bump'
   | 'finish'
@@ -50,9 +50,14 @@ export class Game {
   selected = 0
   course = 0
   rounds = 1
-  private soloSeries?: Series
   mode: Mode = 'garage'
-  paused = false
+  private stopped = false
+  get paused() {
+    return this.stopped
+  }
+  set paused(value: boolean) {
+    this.stopped = value && !this.online
+  }
   difficulty = 1
   racePace = 1
   circuit = new Circuit()
@@ -79,14 +84,10 @@ export class Game {
   get racing() {
     return this.mode === 'race' || this.mode === 'countdown'
   }
-  get series() {
-    return this.online ? this.online.room.series : this.soloSeries
-  }
   get wonGame() {
-    const series = this.series
-    return this.mode === 'results' && series && series.round === series.total && series.order.length
-      ? series.order[0] === (this.online?.slot ?? 0)
-      : this.leading
+    if (this.mode !== 'results') return false
+    if (this.online) return this.online.room.winner === this.online.slot
+    return !!this.lap.finish && this.leading
   }
   get place() {
     const race = this.online
@@ -133,7 +134,7 @@ export class Game {
     if (this.online && this.online.room.leader !== undefined)
       return this.online.room.leader === this.online.slot
     if (this.lap.finish) return !this.aiLap.finish || this.lap.finish < this.aiLap.finish
-    if (this.lap.next !== this.aiLap.next) return this.lap.next > this.aiLap.next
+    if (this.lap.passed !== this.aiLap.passed) return this.lap.passed > this.aiLap.passed
     return this.lap.s >= this.aiLap.s
   }
   constructor() {
@@ -144,13 +145,13 @@ export class Game {
     this.player.spec = cars[this.selected]
     this.park()
   }
-  route(id: number) {
+  route(id: number, rounds = 1) {
     this.rejoin.reset()
     this.course = mod(id, courses.length)
     this.circuit = new Circuit(this.course)
     this.pilot = new Pilot(this.circuit)
-    this.lap = new Progress(this.circuit)
-    this.aiLap = new Progress(this.circuit)
+    this.lap = new Progress(this.circuit, rounds)
+    this.aiLap = new Progress(this.circuit, rounds)
   }
   park() {
     if (this.crowd.mall) this.crowd = new Crowd()
@@ -158,7 +159,6 @@ export class Game {
     this.powers = new PowerField()
     this.rejoin.reset()
     this.online = undefined
-    this.soloSeries = undefined
     this.syncGrid()
     this.out = false
     this.rival.spec = this.rivalSpec
@@ -168,13 +168,7 @@ export class Game {
     this.rival.place(3.51, -7, -0.096)
   }
   start(race: boolean, online?: Duel) {
-    this.soloSeries = race && !online ? newSeries(this.rounds, 2) : undefined
     this.grid(race, online)
-  }
-  nextRound() {
-    if (this.online || this.mode !== 'results' || !this.soloSeries || !hasNextRound(this.soloSeries)) return
-    this.soloSeries.round++
-    this.grid(true)
   }
   restart() {
     if (this.online || !(this.racing || this.mode === 'roam')) return
@@ -200,7 +194,7 @@ export class Game {
     this.mode = race ? 'countdown' : 'roam'
     this.wipers.reset()
     this.paused = false
-    this.route(this.course)
+    this.route(this.course, online ? online.room.rounds : race ? this.rounds : 1)
     this.powers = new PowerField(this.circuit, this.difficulty)
     this.weather.begin(online?.room.start)
     if (online || this.circuit.mall || this.crowd.mall) this.crowd = new Crowd(this.circuit.mall)
@@ -220,7 +214,7 @@ export class Game {
         .map((slot) => ({
           slot,
           car: new Car(cars[online.room.players[slot]!.car]).place(gridLanes[ids.indexOf(slot)], grid.z, 0),
-          lap: new Progress(this.circuit),
+          lap: new Progress(this.circuit, this.lap.rounds),
         }))
     } else {
       this.player.place(-2.18, grid.z, 0)
@@ -278,15 +272,6 @@ export class Game {
     if (this.mode === 'results') return
     this.mode = 'results'
     this.nitro.interrupt(this.player)
-    if (this.soloSeries) {
-      const win = this.leading
-      scoreRound(
-        this.soloSeries,
-        win ? [0, 1] : [1, 0],
-        win ? this.lap.finish : this.aiLap.finish,
-        this.out ? [0] : [],
-      )
-    }
     this.onEvent('finish', +this.wonGame)
     for (const car of this.drivers) {
       car.nitro = 0
@@ -361,6 +346,26 @@ export class Game {
     for (let remaining = steps - 1; remaining >= 0; remaining--) {
       room?.setStepLag(remaining * STEP)
       this.tick(input)
+    }
+  }
+  // A hidden tab can lose animation frames or even all JS callbacks.
+  // Use the same room clock on packets, the fallback timer and resume.
+  // Multiple wakeups for the same instant must not advance the car twice.
+  continueOnline() {
+    const race = this.online
+    if (!race || !this.racing) return
+    const previous = this.mode === 'countdown' ? -this.countdown : this.timer
+    const gap = race.elapsed - previous
+    if (gap < STEP) return
+    // Bound work on return from a long device sleep. Thirty seconds covers
+    // braking from top speed, every active effect and a full nitro cycle.
+    this.remainder += Math.min(gap, 30)
+    const steps = Math.floor((this.remainder + 1e-10) / STEP)
+    this.remainder = Math.max(0, this.remainder - steps * STEP)
+    const input = neutral()
+    for (let remaining = steps - 1; remaining >= 0; remaining--) {
+      race.setStepLag(remaining * STEP)
+      this.tick(brakeToStop(this.player, input))
     }
   }
   tick(input: Controls, dt = STEP) {
@@ -441,7 +446,7 @@ export class Game {
       for (const o of this.opponents) online.predict(o.car, o.lap, wet, dt, false, o.slot)
       if (this.out) return
     } else {
-      if (this.mode === 'race') this.powers.defend(rival, player, this.difficulty)
+      if (this.mode === 'race' && !this.aiLap.finish) this.powers.defend(rival, player, this.difficulty)
       const visibility = this.powers.visibility(rival, dt)
       const ai = this.aiLap.finish
         ? { ...neutral(), brake: rival.speed > 0.67 ? 0.52 : 0 }
@@ -496,13 +501,20 @@ export class Game {
     // Recovery is reserved for an AI knocked off course and unable to get
     // moving. Its previous checkpoint remains the last one credited.
     if (this.mode === 'race') {
-      if (!online) this.score(this.aiLap, rival)
+      if (!online && this.score(this.aiLap, rival) && !this.aiLap.next) this.powers.nextLap(true)
       const passed = this.score(this.lap, player)
+      if (!online && this.lap.rounds > 1 && this.aiLap.finish) {
+        this.finish()
+        return
+      }
       this.rejoin.update(this.lap, player, this.tour, this.timer)
       online?.publish(player, this.lap, input, passed)
       if (passed) {
         if (this.lap.finish) {
           if (!online) this.finish()
+        } else if (!this.lap.next) {
+          this.powers.nextLap()
+          this.onEvent('lap', this.lap.round)
         } else this.onEvent('gate', this.lap.next)
       }
       if (online || rival.ride) return

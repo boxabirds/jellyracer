@@ -19,9 +19,9 @@ export function location(pose: Pose): Location {
 
 export type Pickup = Axis & { s: number; u: number; deck: boolean; kind: Power; id: number; heading: number }
 
-// A driver can pick up each capsule once per race. Keeping a personal
+// A driver can pick up each capsule once per lap. Keeping a personal
 // bitset also means every slot fits in its own hibernating socket record.
-export const loadout = () => ({ stock: [1, 1, 1], collected: [] as number[] })
+export const loadout = () => ({ stock: [0, 0, 0], collected: [] as number[] })
 export type Loadout = ReturnType<typeof loadout>
 export const spent = (kit: Loadout, id: number) => !!(kit.collected[id >> 5] & (1 << (id & 31)))
 

@@ -1,7 +1,6 @@
 import type { Game } from '../game/game.ts'
 import { cars } from '../game/cars.ts'
 import { courses } from '../game/circuit.ts'
-import { hasNextRound } from '../game/rounds.ts'
 import { Duel } from '../net/duel.ts'
 import {
   cleanName,
@@ -12,6 +11,7 @@ import {
   displayCode,
   inviteURL,
   occupied,
+  raceEnded,
   type Rules,
   type Room,
   type Update,
@@ -42,6 +42,10 @@ export class Friends {
   private creating = false
   private retries = 0
   private socket?: WebSocket
+  private ticket?: string
+  private reconnects = 0
+  private reconnectTimer = 0
+  private pending: string[] = []
   private slot = 0
   private room?: Room
   private car = 0
@@ -144,7 +148,7 @@ export class Friends {
     } catch {
       /* Local names are optional. */
     }
-    window.addEventListener('pagehide', () => this.socket?.close())
+    window.addEventListener('pagehide', () => this.socket?.close(1000, 'Left the page'))
   }
   private rules(): Rules {
     const { course, weather, difficulty, rounds } = this.game
@@ -218,6 +222,10 @@ export class Friends {
   }
   leave() {
     window.clearInterval(this.timer)
+    window.clearTimeout(this.reconnectTimer)
+    this.ticket = undefined
+    this.pending = []
+    this.reconnects = 0
     const socket = this.socket
     this.socket = undefined
     socket?.close(1000, 'Left the garage')
@@ -264,7 +272,17 @@ export class Friends {
       text('copyNote', 'Select and copy the link')
     }
   }
-  private connect() {
+  private transmit(packet: object, immediate: boolean) {
+    const socket = this.socket
+    if (socket?.readyState === 1) {
+      if (immediate || socket.bufferedAmount < 64000) socket.send(JSON.stringify(packet))
+    } else if (immediate && this.ticket && this.pending.length < 64) {
+      // Keep crossings and pickup events during a reconnect. The next
+      // physics tick will replace ordinary steering/position messages.
+      this.pending.push(JSON.stringify(packet))
+    }
+  }
+  private connect(resuming = false) {
     const url = new URL('/api/rooms/' + this.code, location.href)
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     if (this.creating) url.searchParams.set('create', '1')
@@ -276,10 +294,12 @@ export class Friends {
     }))
       url.searchParams.set(key, String(value))
     this.latency = Infinity
-    this.room = undefined
-    const socket = (this.socket = new WebSocket(url))
-    text('copyNote', '')
-    this.draw()
+    const socket = (this.socket = resuming ? new WebSocket(url, 'resume.' + this.ticket) : new WebSocket(url))
+    if (!resuming) {
+      this.room = undefined
+      text('copyNote', '')
+      this.draw()
+    }
     const ping = () => {
       if (socket.readyState === 1) socket.send(JSON.stringify({ type: 'ping', sent: performance.now() }))
     }
@@ -290,6 +310,9 @@ export class Friends {
     }
     socket.onmessage = (e) => {
       if (this.socket !== socket) return
+      // Peer packets keep the simulation running when the browser throttles
+      // animation frames and background timers.
+      if (document.hidden) this.game.continueOnline()
       const data: Update = JSON.parse(e.data)
       if (data.type === 'error') {
         this.draw(data.reason)
@@ -311,6 +334,8 @@ export class Friends {
         return
       }
       if (data.type !== 'state') return
+      this.ticket = data.ticket
+      this.reconnects = 0
       const first = !this.room
       if (first) {
         this.creating = false
@@ -333,65 +358,72 @@ export class Friends {
       if (
         first ||
         (me?.ready && !wasReady) ||
-        (room.start && room.start !== race?.room.start && room.winner < 0)
+        (room.start && room.start !== race?.room.start && !raceEnded(room))
       ) {
         this.recent.remember(this.code, room, this.slot, this.car, this.name.value)
         this.historyLabel()
       }
-      if (room.start && race && room.start === race.room.start && room.winner === -1) {
+      if (room.start && race && room.start === race.room.start && !raceEnded(room)) {
         const changed =
           room.players.some((driver, i) => !!driver !== !!race.room.players[i]) ||
           room.retired?.length !== race.room.retired?.length
         Object.assign(race.room, room)
         if (changed) this.game.syncGrid()
+        if (resuming) {
+          for (const packet of this.pending) socket.send(packet)
+          this.pending = []
+          this.game.continueOnline()
+          resuming = false
+        }
         return
       }
-      if (room.start && room.winner === -1 && room.start !== race?.room.start) {
+      if (room.start && !raceEnded(room) && room.start !== race?.room.start) {
+        this.pending = []
         this.begin(
           new Duel(
             this.slot,
             room,
             () => performance.now() + this.offset,
             (pose, immediate, nitro, action) => {
-              if (socket.readyState === 1 && (socket.bufferedAmount < 64000 || immediate)) {
-                const sampled = Math.round(performance.now() + this.offset)
-                socket.send(
-                  JSON.stringify({
-                    type: action ? 'power' : 'pose',
-                    start: room.start,
-                    sampled,
-                    pose,
-                    nitro,
-                    action,
-                  }),
-                )
-              }
+              const sampled = Math.round(performance.now() + this.offset)
+              this.transmit(
+                { type: action ? 'power' : 'pose', start: room.start, sampled, pose, nitro, action },
+                immediate,
+              )
             },
-            () => {
-              if (socket.readyState === 1)
-                socket.send(JSON.stringify({ type: 'offTrack', start: room.start }))
-            },
+            () => this.transmit({ type: 'offTrack', start: room.start }, true),
           ),
         )
         return
       }
-      if (room.winner >= 0 && race && this.game.racing) {
+      if (raceEnded(room) && race && this.game.racing) {
         Object.assign(race.room, room)
         this.game.timer = room.time
         this.game.finish()
         return
       }
-      if (!room.start && race && (this.game.racing || hasNextRound(race.room.series))) {
+      if (!room.start && race && this.game.racing) {
         this.interrupted()
         this.draw('The other drivers left. Share this link to race again.')
         return
       }
-      this.draw(roundsChanged && wasReady ? 'Round count changed. Ready up again to confirm.' : '')
+      this.draw(roundsChanged && wasReady ? 'Lap count changed. Ready up again to confirm.' : '')
     }
     socket.onclose = (e) => {
       if (socket !== this.socket) return
       window.clearInterval(this.timer)
       this.socket = undefined
+      if (
+        (e.code === 1001 || e.code === 1006 || e.code === 1011) &&
+        this.ticket &&
+        this.game.online &&
+        this.game.racing &&
+        this.reconnects < 4
+      ) {
+        const wait = [0, 300, 1000, 2500][this.reconnects++]
+        this.reconnectTimer = window.setTimeout(() => this.connect(true), wait)
+        return
+      }
       this.room = undefined
       if (e.code === 4006 && this.creating && this.retries++ < 10) {
         this.enter(newCode())
@@ -403,12 +435,12 @@ export class Friends {
         this.missing(code)
         return
       }
-      if (this.game.online && (this.game.racing || hasNextRound(this.game.series))) this.interrupted()
+      if (this.game.online && this.game.racing) this.interrupted()
       this.draw(
         e.code === 4004
           ? 'All four places are taken. Try again after the race.'
           : e.code === 4005
-            ? 'Game in progress. Reconnect after the final round.'
+            ? 'Game in progress. Reconnect after the final lap.'
             : 'Connection lost. Reconnect to try again.',
       )
     }
@@ -422,12 +454,6 @@ export class Friends {
     const ready = !!me?.ready
     this.rounds.disabled = !host || ready
     this.rounds.value = String(room ? (room.rounds ?? 1) : this.game.rounds)
-    if (room && this.game.mode === 'results' && hasNextRound(this.game.series) && get('roundReady')) {
-      const count = drivers.filter((i) => room.players[i]!.ready).length
-      text('roundReady', message || count + ' / ' + drivers.length + ' ready')
-      get('again').querySelector('span')!.textContent = ready ? 'Cancel' : 'Next round'
-      get('again').classList.toggle('primary', !ready)
-    }
     this.name.disabled = ready
     this.share.disabled = !room
     get<HTMLButtonElement>('copyLink').disabled = !room
@@ -476,9 +502,6 @@ export class Friends {
     if (this.room && !this.room.players[this.slot]?.ready) this.ready()
     else if (!this.socket) this.connect()
   }
-  nextRound() {
-    if (this.room && this.room.winner >= 0 && hasNextRound(this.room.series)) this.ready()
-  }
   private ready() {
     if (!this.socket) {
       this.connect()
@@ -498,7 +521,14 @@ export class Friends {
       this.name.blur()
     }
     this.socket.send(
-      JSON.stringify({ type: 'ready', ready, name, car: this.car, rounds: Number(this.rounds.value) }),
+      JSON.stringify({
+        type: 'ready',
+        ready,
+        name,
+        car: this.car,
+        rounds: Number(this.rounds.value),
+        continuous: true,
+      }),
     )
   }
 }

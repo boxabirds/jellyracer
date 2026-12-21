@@ -1,4 +1,5 @@
 import { chromium } from 'playwright-core'
+import { collectBottles } from './bottles.mjs'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 const folder = 'captures/pad'
@@ -147,6 +148,10 @@ try {
   assert.ok(await page.evaluate(() => Math.abs(car.z - 12) < 0.1))
   assert.ok(await page.evaluate(() => !game.nitro.ready && !car.nitro))
   await button(4, 1)
+  assert.deepEqual(await page.evaluate(() => game.powers.kit.stock), [0, 0, 0])
+  for (const arrow of [14, 13, 15]) await tap(arrow)
+  assert.ok(await page.evaluate(() => !car.glued && !car.smoke && !game.powers.slicks.length))
+  await page.evaluate(collectBottles)
   for (const arrow of [14, 13, 15]) await tap(arrow)
   assert.ok(await page.evaluate(() => car.glued && car.smoke > 0 && game.powers.slicks.length === 1))
   assert.deepEqual(await page.evaluate(() => game.powers.kit.stock), [0, 0, 0])
@@ -154,7 +159,7 @@ try {
   await button(4, 0)
   assert.deepEqual(await state(), ['countdown', 1, 1, false])
   assert.equal(await page.evaluate(() => game.nitro.ready), true)
-  assert.deepEqual(await page.evaluate(() => game.powers.kit.stock), [1, 1, 1])
+  assert.deepEqual(await page.evaluate(() => game.powers.kit.stock), [0, 0, 0])
   await tap(9)
   assert.equal(await page.evaluate(() => game.paused), true)
   await tap(9)

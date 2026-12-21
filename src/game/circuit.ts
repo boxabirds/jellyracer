@@ -14,6 +14,7 @@ import {
 } from './skyway.ts'
 import { roadYaw, skyPilot } from './ride.ts'
 import { mall, mallId } from './mall.ts'
+import { lapIndex, validRounds } from './rounds.ts'
 
 type Point = XZ & { heading: number; s: number; bend: number }
 export type Gate = Point & { turn: number }
@@ -243,6 +244,8 @@ export function braking(lap: Progress, car: Car, wet: number) {
 
 export class Progress {
   circuit: Circuit
+  readonly rounds: number
+  round = 1
   next = 0
   s = 0
   finish = 0
@@ -253,8 +256,62 @@ export class Progress {
   offerRecovery = false
   private lostAt = -1
   splits: number[] = []
-  constructor(route: Circuit) {
+  constructor(route: Circuit, rounds = 1) {
     this.circuit = route
+    this.rounds = validRounds(rounds) ? rounds : 1
+  }
+  get finalLap() {
+    return this.round === this.rounds
+  }
+  get passed() {
+    return (this.round - 1) * this.circuit.gates.length + this.next
+  }
+  get distance() {
+    return (this.round - 1) * this.circuit.length + this.s
+  }
+  get lapStart() {
+    return this.splits[(this.round - 1) * this.circuit.gates.length - 1] ?? 0
+  }
+  get previousLapTime() {
+    return this.lapStart - (this.splits[(this.round - 2) * this.circuit.gates.length - 1] ?? 0)
+  }
+  // Compare the quickest complete lap with existing one-lap records.
+  bestSplits() {
+    const size = this.circuit.gates.length
+    if (this.splits.length < size) return []
+    let fastest = Infinity,
+      at = 0
+    for (let end = size; end <= this.splits.length; end += size) {
+      const duration = this.splits[end - 1] - (this.splits[end - size - 1] ?? 0)
+      if (duration < fastest) {
+        fastest = duration
+        at = end - size
+      }
+    }
+    const start = this.splits[at - 1] ?? 0
+    return this.splits.slice(at, at + size).map((time) => time - start)
+  }
+  follow(passed: number, s: number) {
+    const count = this.circuit.gates.length
+    const index = lapIndex(passed, count, this.rounds)
+    this.round = index + 1
+    this.next = passed - index * count
+    this.s = s
+  }
+  cross(time: number) {
+    this.clearDetour()
+    this.splits.push(time)
+    this.next++
+    if (this.next < this.circuit.gates.length) return
+    if (this.finalLap) {
+      this.finish = time
+      this.s = this.circuit.length
+      return
+    }
+    // Only wrap the route. The clock, velocity, controls and everyone
+    // else's progress are independent of this car crossing the line.
+    this.round++
+    this.next = this.safe = this.s = 0
   }
   get goal() {
     return this.circuit.gates[Math.min(this.next, this.circuit.gates.length - 1)]
@@ -321,14 +378,8 @@ export class Progress {
       Math.abs(across) < 15 &&
       car.vx * Math.sin(gate.heading) - car.vz * Math.cos(gate.heading) > 0
     ) {
-      this.next++
-      this.clearDetour()
-      this.splits.push(time)
       this.safe = gate.s
-      if (this.next >= route.gates.length) {
-        this.finish = time
-        this.s = route.length
-      }
+      this.cross(time)
       return true
     }
     return false

@@ -1,4 +1,5 @@
 import { launchBrowser } from './browser.mjs'
+import { collectBottles } from './bottles.mjs'
 import { mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 const site = process.env.URL || 'http://127.0.0.1:8787/'
@@ -65,7 +66,7 @@ try {
             ? '#panel button,#panel input,#panel select,#panel label,#panel a,#panel #title,#roomCourse,#waitFor span'
             : mode === 'garage'
               ? '#buttons button,#github,#garage button,#credit,#model,.identity h1,.specInfo'
-              : '#rank,#navigation,#buttons button,#touch button,#powers button,#radioToast,#mapWrap,#gauge,#nitro,#count:not(:empty),#note,#drift:not(:empty),#regain'
+              : '#rank,#mirrorMount,#navigation,#buttons button,#touch button,#powers button,#radioToast,#mapWrap,#gauge,#nitro,#count:not(:empty),#note,#drift:not(:empty),#regain'
         const regions = [...document.querySelectorAll(selector)]
           .map((el) => ({
             id: el.id || el.dataset.hold || el.htmlFor || el.tagName,
@@ -195,6 +196,13 @@ try {
   assert.ok(negative < -0.2)
   await steer(0)
   console.log(tag, 'motion calibration, left and right, denied and granted passed')
+  assert.deepEqual(await p.evaluate(() => game.powers.kit.stock), [0, 0, 0])
+  assert.equal(await p.locator('#power1').getAttribute('aria-disabled'), 'true')
+  const empty = await p.locator('#power1').boundingBox()
+  await p.touchscreen.tap(empty.x + empty.width / 2, empty.y + empty.height / 2)
+  assert.equal(await p.evaluate(() => game.powers.slicks.length), 0)
+  await p.evaluate(collectBottles)
+  await p.waitForFunction(() => document.querySelectorAll('#powers [data-status=ready]').length === 3)
 
   if (!ios) {
     const c = await p.context().newCDPSession(p)
@@ -219,7 +227,7 @@ try {
     await shot('multitouch')
     await touch('touchCancel')
     await p.waitForFunction(() => document.querySelectorAll('#touch .pressed').length === 0)
-    await touch('touchStart', [await contact('KeyQ', 4)])
+    await touch('touchStart', [await contact('ShiftLeft', 4)])
     await p.waitForFunction(() => car.hand > 0.6)
     await touch('touchEnd')
     await p.waitForFunction(() => car.hand < 0.1)

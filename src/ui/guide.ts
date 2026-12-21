@@ -123,7 +123,7 @@ export function guide(game: Game) {
                 ' Rejoin the yellow route and cross each gate in order.'
               : 'Drive back to the yellow route and cross the pink gate.'
             : game.circuit.track?.alpine
-              ? 'Climb to 448 m and drift through ten hairpins. Brake before the bend, steer in and hold Drift (Q). Release as the road opens up. White snow patches cut grip.'
+              ? 'Climb to 448 m and drift through ten hairpins. Brake before the bend, steer in and hold either Shift key or Drift. Release as the road opens up. White snow patches cut grip.'
               : game.circuit.track?.country
                 ? 'Brake before the orchard. Grass drags the car down, so keep your wheels on the asphalt. Save nitro for the windmills on the ridge.'
                 : game.circuit.track?.dive
@@ -132,8 +132,8 @@ export function guide(game: Game) {
                     ? 'Go straight through the mall entrance. Dodge the moving stacks to keep your speed through the shops.'
                     : 'Follow the yellow route through every gate. Your next gate is pink.'
       }</p>
-    <div class="eyebrow">Gate ${game.viewLap.next + 1} / ${game.circuit.gates.length}</div>
-    <p>${((game.circuit.length - game.viewLap.s) / 1000).toFixed(2)} km to the finish</p>
+    <div class="eyebrow">${game.viewLap.rounds > 1 ? 'Lap ' + game.viewLap.round + ' / ' + game.viewLap.rounds + ' · ' : ''}Gate ${game.viewLap.next + 1} / ${game.circuit.gates.length}</div>
+    <p>${((game.circuit.length * game.viewLap.rounds - game.viewLap.distance) / 1000).toFixed(2)} km to the finish</p>
     <button class="action primary" data-target="-1">${icon('play')}Resume</button>
     ${game.canRecover && game.rejoin.cause ? '<button class="action" id="mapRecover" data-target="-3">' + icon('reset') + 'Back to track</button>' : ''}`
     : `<p>${tour.complete ? 'All eight stars collected.' : tour.target >= 0 ? 'Select the highlighted stop to clear your route.' : 'Pick a star to plan a route. Mochi will meet you there.'}</p>

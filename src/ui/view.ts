@@ -12,8 +12,8 @@ export function nitroStats({ nitro }: CarSpec) {
 
 export function roundPicker(id: string) {
   return `<div class="roundPicker">
-    <label for="${id}">Rounds</label>
-    <select id="${id}" title="Number of races on this circuit">
+    <label for="${id}">Laps</label>
+    <select id="${id}" title="Laps in one continuous race">
       ${Array.from({ length: MAX_ROUNDS }, (_, i) => `<option>${i + 1}</option>`).join('')}
     </select>
   </div>`
@@ -31,7 +31,7 @@ const keys = [
   ['Brake / reverse', 'S', '↓'],
   ['Steer', 'A D', '← →'],
   ['Nitro', 'Space'],
-  ['Handbrake drift', 'Q'],
+  ['Handbrake drift', 'Shift'],
   ['Glue · 5 seconds', '1'],
   ['Drop an oil slick', '2'],
   ['Smoke exhaust · 5 seconds', '3'],
@@ -107,6 +107,7 @@ export const view = `
       <div class="tripline"><span id="trip"></span><button id="stars" title="City map (G)" aria-label="Jelly stars and city map">${icon('star')}<span id="starTotal"></span></button></div>
       <button id="challenge">${icon('flag')} Race Mochi</button>
     </div>
+    <div id="mirrorMount" aria-hidden="true"></div>
   </section>
   <div id="navigation">
     <div id="guidance"></div>
@@ -130,7 +131,7 @@ export const view = `
   </div>
   <div id="touch">
     <div class="row"><button data-hold="KeyA" aria-label="Steer left">${icon('arrow', 'flip')}</button><button data-hold="KeyD" aria-label="Steer right">${icon('arrow')}</button></div>
-    <div class="row"><button data-hold="KeyQ">Drift</button><button data-hold="KeyS">Brake</button><button data-hold="KeyW" class="accelerate">Gas</button></div>
+    <div class="row"><button data-hold="ShiftLeft">Drift</button><button data-hold="KeyS">Brake</button><button data-hold="KeyW" class="accelerate">Gas</button></div>
     <div id="drivingTools">
       ${circle('changeView', 'wheel', 'Driver view (Tab)')}
       ${circle('wipe', 'wiper', 'Windscreen wipers (E)')}
@@ -210,13 +211,13 @@ export const view = `
       </footer>
     </div>
     <div id="helpPane" hidden>
-      <p>Choose 1–${MAX_ROUNDS} rounds on a circuit. Earn one point per driver you beat in each race. Ties go to the fastest winning time, then the better final-round finish. In multiplayer the host picks the count and everyone selects Next round to continue.</p>
-      <p>Hold Space, the lightning bolt or gamepad A through the countdown to boost at Go. Release before Go to save it. During the race, tap to boost. Hold Q as you steer to drift.</p>
+      <p>Choose 1–${MAX_ROUNDS} laps. Drive straight through the line each lap. The clock keeps running and the first driver to complete every lap wins. In multiplayer the host chooses the distance.</p>
+      <p>Hold Space, the lightning bolt or gamepad A through the countdown to boost at Go. Release before Go to save it. During the race, tap to boost. Hold either Shift key as you steer to drift.</p>
       <p>Standard nitro gives 2× speed for 5 seconds and recharges in 20 seconds. Boba Jet has the lowest base speed but gets 3× speed for 7.5 seconds and recharges in 15 seconds.</p>
       <p>Press 1 for five seconds of glue, 2 to drop an oil slick or 3 for five seconds of smoke. A slick lasts 12 seconds and overrides glue. Tap the matching buttons on a phone. On a controller, hold LB and press D-pad left, down or right.</p>
-      <p>Start each round with one charge of each power. Drive through glowing refills to carry up to two of each. Refills are yours to collect even if a friend drives through first. Look for more on Cruise and fewer on Pro.</p>
+      <p>You start empty. Drive through glowing bottles to collect up to two charges of each power. Everyone gets their own bottles each lap. Look for more on Cruise and fewer on Pro.</p>
       <p>Press Tab or tap the steering wheel for the driver's view. Use E or the windscreen button to switch the wipers on or off. They start automatically in rain on Cruise and Sport. On Pro you control them manually.</p>
-      ${keys.map(([label, ...buttons]) => `<div class="keyrow" ${buttons[0] === 'R' ? 'data-solo' : ''}><span>${label}</span><div>${buttons.map((b) => '<kbd>' + b + '</kbd>').join('')}</div></div>`).join('')}
+      ${keys.map(([label, ...buttons]) => `<div class="keyrow" ${['R', 'Esc', 'H', 'L', 'T'].includes(buttons[0]) ? 'data-solo' : ''}><span>${label}</span><div>${buttons.map((b) => '<kbd>' + b + '</kbd>').join('')}</div></div>`).join('')}
       <p>In the garage, press 1–${cars.length} to choose a car. Press Enter to browse circuits, use the arrows to choose one and press Enter to race. Space starts a quick race. F opens free roam. Drag to turn the car, tap to wobble or hold E to rev.</p>
       <p>Press J in the garage to host a game or enter a friend’s six-digit code. For a group of three or four, set Wait for before everyone is ready. Rematch and Recent games reopen the same room.</p>
       <p>Pass through every gate in order. If you miss a turn, follow the cyan arrows back to the course. <span data-solo>In solo play, press R or tap Back to track to return to your last safe position. In free roam, open the map to find all eight jelly stars or practise drifting in the plazas.</span></p>

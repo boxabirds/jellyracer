@@ -7,7 +7,7 @@ import { surface } from '../game/map.ts'
 import { chamfer } from '../game/ride.ts'
 import { onTrack, type TrackPoint } from '../game/skyway.ts'
 import { powerArt } from '../ui/power-art.ts'
-import { ACTORS, FX, artTexture, canvas2d, material, shader } from './gpu.ts'
+import { ACTORS, POWERS, artTexture, canvas2d, material, shader } from './gpu.ts'
 import { Batch, sculta } from './mesh.ts'
 import type { Stage } from './stage.ts'
 import { makeExhaust } from './exhaust.ts'
@@ -32,7 +32,7 @@ function pad(stage: Stage, color: string, boost: number) {
   m.blending = T.AdditiveBlending
   const floor = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), m)
   floor.renderOrder = -12
-  floor.layers.set(FX)
+  floor.layers.set(POWERS)
   return floor
 }
 
@@ -92,7 +92,7 @@ function film(stage: Stage) {
   m.depthWrite = false
   const geo = new T.PlaneGeometry(1, 1, 12, 16)
   const mesh = new T.Mesh(geo, m)
-  mesh.layers.set(FX)
+  mesh.layers.set(POWERS)
   mesh.renderOrder = -16
   mesh.name = 'Oil slick'
   stage.scene.add(mesh)
@@ -155,10 +155,10 @@ export async function makePowers(stage: Stage, painted: T.Material) {
     stage.scene.add(g)
     return g
   })
-  return (game: Game, hide = false) => {
+  return (game: Game, camera: T.PerspectiveCamera, hide = false) => {
     const racing = game.racing || game.mode === 'roam'
     for (const entry of bottles) entry.used = 0
-    const eye = stage.camera.position
+    const eye = camera.position
     if (racing && !hide && !game.out)
       for (const item of game.powers.items) {
         if (!game.powers.available(item.id) || game.powers.kit.stock[item.kind] >= maxCharges) continue
@@ -184,7 +184,7 @@ export async function makePowers(stage: Stage, painted: T.Material) {
           y.set(0, 1, 0).applyQuaternion(floor.quaternion),
           1.59 + 0.115 * Math.sin(t),
         )
-        body.quaternion.copy(stage.camera.quaternion)
+        body.quaternion.copy(camera.quaternion)
         body.rotateY(0.16 * Math.sin(t * 0.62))
         body.rotateZ(0.106 * Math.cos(t * 0.73))
         body.scale.setScalar(0.988 + 0.042 * Math.sin(t * 0.89))
@@ -213,6 +213,6 @@ export async function makePowers(stage: Stage, painted: T.Material) {
       g.translateY(0.126)
       g.scale.set(3.85, 1, c.spec.half * 2.92)
     }
-    exhaust(game)
+    exhaust(game, camera)
   }
 }

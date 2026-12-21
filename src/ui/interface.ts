@@ -11,13 +11,14 @@ import { targetZ } from '../game/skyway.ts'
 import { stops } from '../game/tour.ts'
 import { climates, lightingModes } from '../game/weather.ts'
 import { Records } from '../game/records.ts'
-import { hasNextRound, roundPoints, validRounds, type Series } from '../game/rounds.ts'
+import { validRounds } from '../game/rounds.ts'
 import type { Chase } from '../render/camera.ts'
 import { Photo } from '../render/photo.ts'
 import type { Stage } from '../render/stage.ts'
 import { Input } from './controls.ts'
 import { bindPowers } from './power-bar.ts'
 import { powers, type Power } from '../game/pickups.ts'
+import { brakeToStop } from '../game/physics.ts'
 import { Pad, navigatePanel, type PadButton } from './pad.ts'
 import { icon, type Icon } from './icons.ts'
 import { district, Minimap } from './map.ts'
@@ -93,6 +94,7 @@ export class Interface {
   private radioTimer = 0
   private prompted = false
   private exterior = 0
+  mirror?: DOMRect
   quality = 0
   constructor(game: Game, chase: Chase, stage: Stage, sound: Sound) {
     this.game = game
@@ -100,6 +102,17 @@ export class Interface {
     this.stage = stage
     this.sound = sound
     byId('ui').innerHTML = view
+    // Read the compact mirror mount only on layout changes, never in
+    // the render loop. Its anchor follows the safe area and lap display.
+    const mount = byId('mirrorMount')
+    const measure = () => {
+      const rect = mount.getBoundingClientRect()
+      this.mirror = rect.width ? rect : undefined
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(mount)
+    observer.observe(byId('rank'))
+    window.addEventListener('resize', measure)
     this.updatePowers = bindPowers(game)
     this.map = new Minimap(byId('map'))
     this.input = new Input((code) => this.command(code))
@@ -160,12 +173,12 @@ export class Interface {
       }
     })
     window.addEventListener('blur', () => {
-      if (!this.photo.active && !this.pane && game.mode !== 'garage') this.open('settings')
+      if (!game.online && !this.photo.active && !this.pane && game.mode !== 'garage') this.open('settings')
     })
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         this.input.clear()
-        if (!this.photo.active && game.mode !== 'garage' && !this.pane) this.open('settings')
+        if (!game.online && !this.photo.active && game.mode !== 'garage' && !this.pane) this.open('settings')
       }
     })
     click('prev', () => next(game.selected - 1))
@@ -345,6 +358,9 @@ export class Interface {
     const recommended = this.records.next()
     if (recommended > 0 && !invitedRoom() && !new URL(location.href).searchParams.has('map'))
       game.route(recommended)
+    const params = new URL(location.href).searchParams
+    const rounds = Number(params.get('rounds'))
+    if ((!invitedRoom() || params.has('host')) && validRounds(rounds)) game.rounds = rounds
     this.selector()
     const invite = invitedRoom()
     if (document.documentElement.hasAttribute('data-portable')) {
@@ -352,9 +368,6 @@ export class Interface {
       byId('friends').title = 'Open the online game to race a friend'
       byId('friends').querySelector('span')!.textContent = 'Race online ↗'
     } else if (invite) {
-      const params = new URL(location.href).searchParams
-      const rounds = Number(params.get('rounds'))
-      if (params.has('host') && validRounds(rounds)) game.rounds = rounds
       this.invite(params.has('host') ? undefined : invite)
     }
   }
@@ -391,13 +404,7 @@ export class Interface {
     this.friends.draw()
   }
   private rematch() {
-    if (hasNextRound(this.game.series)) {
-      if (this.game.online) this.friends.nextRound()
-      else {
-        this.prepareStart()
-        this.game.nextRound()
-      }
-    } else if (this.game.online) {
+    if (this.game.online) {
       this.lobby()
       this.friends.rematch()
     } else this.start(true)
@@ -518,7 +525,7 @@ export class Interface {
     text('courseName', circuit.name)
     text(
       'length',
-      this.game.rounds > 1 ? this.game.rounds + ' rounds' : (circuit.length / 1000).toFixed(2) + ' km',
+      this.game.rounds > 1 ? this.game.rounds + ' laps' : (circuit.length / 1000).toFixed(2) + ' km',
     )
     document
       .querySelectorAll<HTMLButtonElement>('.dot')
@@ -527,8 +534,7 @@ export class Interface {
   poll(dt: number) {
     const { pad, photo, game } = this
     pad.read(!!this.pane || (!photo.active && game.mode === 'garage'))
-    if (game.online && this.pane && game.racing)
-      return { gas: 0, turn: 0, brake: game.player.speed > 0.8 ? 0.58 : 0, drift: false, rev: false }
+    if (game.online && this.pane && game.racing) return brakeToStop(game.player)
     if (photo.active && (pad.steer || pad.lift || pad.throttle || pad.brake)) {
       photo.move(dt * pad.steer * 1.82, dt * pad.lift * 1.26, dt * (pad.brake - pad.throttle))
     }
@@ -536,6 +542,10 @@ export class Interface {
   }
   private controller(button: PadButton) {
     if (button === 'Menu' || button === 'B') {
+      if (button === 'Menu' && this.game.online && this.game.racing && !this.pane) {
+        this.open('settings')
+        return
+      }
       this.command('Escape')
       return
     }
@@ -618,7 +628,7 @@ export class Interface {
     if (this.pane) {
       if (
         code === 'Escape' ||
-        (code === 'KeyP' && this.pane === 'settings') ||
+        (code === 'KeyP' && this.pane === 'settings' && !game.online) ||
         (code === 'KeyQ' && this.pane === 'tracks') ||
         (code === 'KeyG' && this.pane === 'guide')
       )
@@ -632,8 +642,9 @@ export class Interface {
       } else if (code === 'Enter' && this.pane === 'results') this.rematch()
       return
     }
-    if (code === 'Escape' || code === 'KeyP') this.open('settings')
-    else if (code === 'Slash') this.open('help')
+    if (code === 'Escape' || code === 'KeyP') {
+      if (!game.online) this.open('settings')
+    } else if (code === 'Slash') this.open('help')
     else if (game.online && (code === 'KeyT' || code === 'KeyL')) this.note('Weather and lighting are shared')
     else if (code === 'KeyT') {
       game.weather.preset = game.weather.enabled ? (game.weather.preset + 1) % climates.length : 0
@@ -735,30 +746,35 @@ export class Interface {
     byId<HTMLInputElement>('volume').value = String(this.sound.volume * 100)
     if (pane === 'results') {
       show('nextCircuit', false)
-      byId('again').querySelector('span')!.textContent = hasNextRound(game.series) ? 'Next round' : 'Rematch'
+      byId('again').querySelector('span')!.textContent = 'Rematch'
       byId('again').classList.add('primary')
       byId('again').focus({ preventScroll: true })
-      if (game.series) {
-        this.seriesResults(game.series)
-        return
-      }
+      const { rounds, passed } = game.lap
+      const length = game.circuit.gates.length * rounds
+      const detail = rounds > 1 ? rounds + ' laps' : game.player.spec.name
       if (game.online) {
         const { room } = game.online
-        const winner = room.players[room.winner]!
-        byId('title').innerHTML = icon(game.leading ? 'trophy' : 'flag') + '<span></span>'
-        byId('title').querySelector('span')!.textContent = game.leading ? 'You win!' : winner.name + ' wins'
-        text('resultTime', clock(room.time))
+        const winner = room.players[room.winner]
+        byId('title').innerHTML = icon(game.wonGame ? 'trophy' : 'flag') + '<span></span>'
+        byId('title').querySelector('span')!.textContent = game.wonGame
+          ? 'You win!'
+          : winner
+            ? winner.name + ' wins'
+            : 'No finishers'
+        text('resultTime', room.noFinish ? 'DNF' : clock(room.time))
         byId('resultMeta').innerHTML = `
-          <div class="resultCourse">${game.circuit.name} · ${game.player.spec.name}</div>
+          <div class="resultCourse">${game.circuit.name} · ${detail}</div>
           <div class="record" id="duelTitle"></div>
-          <div class="resultRow">${icon('flag')}Your gates<strong>${game.lap.next} / ${game.circuit.gates.length}</strong></div>
+          <div class="resultRow">${icon('flag')}Your gates<strong>${passed} / ${length}</strong></div>
           <div class="resultRow">${icon('next')}Top speed<strong>${Math.round(game.topSpeed * 3.6)} km/h</strong></div>
           <div class="resultRow">${icon('tire')}Longest drift<strong>${Math.round(game.driftBest)} m</strong></div>`
         text(
           'duelTitle',
-          room.offTrack !== undefined && room.players[room.offTrack]
-            ? room.players[room.offTrack]!.name + ' left the track · DNF'
-            : 'Winning time · You placed ' + game.place + ' of ' + occupied(room).length,
+          room.noFinish
+            ? 'All drivers left the track'
+            : room.offTrack !== undefined && room.players[room.offTrack]
+              ? room.players[room.offTrack]!.name + ' left the track · DNF'
+              : 'Winning time · You placed ' + game.place + ' of ' + occupied(room).length,
         )
         const standings = document.createElement('div')
         standings.id = 'standings'
@@ -781,23 +797,32 @@ export class Interface {
         text('title', 'Off the track')
         text('resultTime', 'DNF')
         byId('resultMeta').innerHTML =
-          '<div class="resultCourse">Skyline Rush · Pro</div><div class="record">Mochi wins</div><p>Brake before a banked turn. Cross the edge on Pro and the race ends here.</p>'
+          `<div class="resultCourse">${game.circuit.name} · Pro</div><div class="record">Lap ${game.lap.round} of ${rounds}</div><p>Brake before a banked turn. Cross the edge on Pro and the race ends here.</p>`
         return
       }
       const time = game.lap.finish
-      const improved = this.records.finish(game.course, game.lap.splits, game.leading ? game.racePace : -1)
+      const splits = game.lap.bestSplits()
+      const improved = this.records.finish(game.course, splits, game.wonGame ? game.racePace : -1)
       const record = this.records.list[game.course].time
-      if (game.leading) this.offerCircuit()
-      text('resultTime', clock(time))
-      const medal = game.leading ? icon('trophy') : icon('flag')
-      const gap = game.aiLap.finish
-        ? '+' + clock(Math.max(0, time - game.aiLap.finish))
-        : Math.max(1, Math.round(game.circuit.length - game.aiLap.s)) + ' m'
-      byId('title').innerHTML = medal + (game.leading ? ' You win!' : ' Mochi wins')
+      if (game.wonGame) this.offerCircuit()
+      text('resultTime', clock(time || game.aiLap.finish))
+      const medal = game.wonGame ? icon('trophy') : icon('flag')
+      const gap =
+        game.aiLap.finish && time
+          ? '+' + clock(Math.max(0, time - game.aiLap.finish))
+          : Math.max(1, Math.round(Math.abs(game.lap.distance - game.aiLap.distance))) + ' m'
+      const lapTime = !splits.length
+        ? 'Winning time · You reached gate ' + passed
+        : rounds > 1
+          ? (improved ? 'New best lap' : 'Best lap') + ' · ' + clock(splits.at(-1)!)
+          : improved
+            ? 'New personal best'
+            : 'Personal best · ' + clock(record)
+      byId('title').innerHTML = medal + (game.wonGame ? ' You win!' : ' Mochi wins')
       byId('resultMeta').innerHTML = `
-        <div class="resultCourse">${game.circuit.name} · ${game.player.spec.name}</div>
-        <div class="record">${improved ? 'New personal best' : 'Personal best · ' + clock(record)}${game.leading ? ' · ' + difficulties[game.racePace] + ' trophy' : ''}</div>
-        <div class="resultRow">${icon('flag')}${game.leading ? 'Lead over Mochi' : 'Gap to Mochi'}<strong>${gap}</strong></div>
+        <div class="resultCourse">${game.circuit.name} · ${detail}</div>
+        <div class="record">${lapTime}${game.wonGame ? ' · ' + difficulties[game.racePace] + ' trophy' : ''}</div>
+        <div class="resultRow">${icon('flag')}${game.wonGame ? 'Lead over Mochi' : 'Gap to Mochi'}<strong>${gap}</strong></div>
         <div class="resultRow">${icon('next')}Top speed<strong>${Math.round(game.topSpeed * 3.6)} km/h</strong></div>
         <div class="resultRow">${icon('tire')}Longest drift<strong>${Math.round(game.driftBest)} m</strong></div>
         <div class="resultRow">${icon('star')}Jelly bumps<strong>${game.playerBumps}</strong></div>`
@@ -812,75 +837,6 @@ export class Interface {
     button.querySelector('span')!.textContent =
       next < 0 ? 'View trophies' : 'Next · ' + this.picker.name(next)
     button.focus({ preventScroll: true })
-  }
-  private seriesResults(series: Series) {
-    const { game } = this
-    const { total, round, order, points, best } = series
-    const final = round === total
-    const room = game.online?.room
-    const me = game.online?.slot ?? 0
-    const finish = room?.order ?? (game.leading ? [0, 1] : [1, 0])
-    const retired = room?.retired ?? (game.out ? [0] : [])
-    const name = (slot: number) => room?.players[slot]?.name ?? (slot === 0 ? 'You' : 'Mochi')
-    const champion = order[0]
-    const winner = finish[0]
-    const title = byId('title')
-    title.innerHTML = icon(final ? 'trophy' : 'flag') + '<span></span>'
-    title.querySelector('span')!.textContent = final
-      ? champion === me
-        ? 'You win!'
-        : name(champion) + ' wins'
-      : 'Round ' + round + ' / ' + total
-    const time = room
-      ? room.gates[winner] === game.circuit.gates.length
-        ? room.time
-        : 0
-      : game.leading
-        ? game.lap.finish
-        : game.aiLap.finish
-    const score = (n: number) => n + (n === 1 ? ' pt' : ' pts')
-    text(
-      'resultTime',
-      final
-        ? score(points[champion])
-        : time
-          ? clock(time)
-          : '+' + score(roundPoints(finish, winner, retired)),
-    )
-    byId('resultMeta').innerHTML = `
-      <div class="resultCourse">${game.circuit.name} · ${final ? 'Final standings' : 'Standings'}</div>
-      <div class="record" id="roundResult"></div>
-      <div id="standings" class="seriesTable"></div>
-      <div class="seriesNote"><span id="scoreNote"></span><span id="roundReady" role="status"></span></div>`
-    const who = winner === me ? 'You' : name(winner)
-    text('roundResult', who + ' won round ' + round + (final && time ? ' · ' + clock(time) : ''))
-    for (const [i, slot] of order.entries()) {
-      const row = document.createElement('div')
-      row.classList.toggle('you', slot === me)
-      const driver = document.createElement('span')
-      driver.textContent = i + 1 + '  ' + name(slot)
-      const gain = document.createElement('small')
-      gain.textContent = retired.includes(slot) ? 'DNF' : '+' + roundPoints(finish, slot, retired)
-      const total = document.createElement('strong')
-      total.textContent = score(points[slot])
-      row.append(driver, gain, total)
-      byId('standings').append(row)
-    }
-    let note = '1 point per rival beaten'
-    if (!room && !game.out) {
-      const improved = this.records.finish(game.course, game.lap.splits, game.leading ? game.racePace : -1)
-      if (improved) note = 'New personal best · ' + clock(game.lap.finish)
-      else if (!game.leading) note = 'Your time · ' + clock(game.lap.finish)
-    }
-    if (final && points[champion] === points[order[1]]) {
-      note =
-        best[champion] !== best[order[1]]
-          ? 'Fastest win breaks the tie · ' + clock(best[champion] / 1000)
-          : 'Final round breaks the tie'
-    }
-    text('scoreNote', note)
-    if (room && !final) this.friends.draw()
-    if (!room && final && game.wonGame) this.offerCircuit()
   }
   private close(home = true) {
     if ((this.pane === 'results' || this.pane === 'friends') && home) {
@@ -917,23 +873,29 @@ export class Interface {
     text('note', message)
     this.noteUntil = this.game.time + 1.45
   }
+  newLap() {
+    const { lap } = this.game
+    this.note((lap.finalLap ? 'Final lap' : 'Lap ' + lap.round) + ' · Last ' + clock(lap.previousLapTime))
+    this.noteUntil = this.game.time + 2.5
+  }
   gate(number: number) {
     const { course, lap, aiLap } = this.game
     const existing = this.records.list[course].splits[number - 1]
     const prefix = 'Gate ' + number + ' · '
     if (this.game.online) {
-      const next = this.game.opponents.reduce((a, b) => (a.lap.s >= b.lap.s ? a : b))
-      const metres = Math.round(lap.s - next.lap.s)
+      if (!this.game.opponents.length) return this.note('Gate ' + number)
+      const next = this.game.opponents.reduce((a, b) => (a.lap.distance >= b.lap.distance ? a : b))
+      const metres = Math.round(lap.distance - next.lap.distance)
       this.note(prefix + Math.abs(metres) + ' m ' + (metres >= 0 ? 'ahead' : 'behind'))
       return
     }
     if (existing) {
-      const delta = lap.splits[number - 1] - existing
+      const delta = lap.splits[lap.passed - 1] - lap.lapStart - existing
       this.note(prefix + (delta < 0 ? '−' : '+') + Math.abs(delta).toFixed(2) + ' s vs best')
-    } else if (aiLap.next >= number) {
-      this.note(prefix + (lap.splits[number - 1] - aiLap.splits[number - 1]).toFixed(2) + ' s behind')
+    } else if (aiLap.passed >= lap.passed) {
+      this.note(prefix + (lap.splits[lap.passed - 1] - aiLap.splits[lap.passed - 1]).toFixed(2) + ' s behind')
     } else {
-      const lead = Math.round(lap.s - aiLap.s)
+      const lead = Math.round(lap.distance - aiLap.distance)
       this.note(prefix + (lead > 0 ? lead + ' m ahead' : 'Side by side'))
     }
   }
@@ -1153,8 +1115,8 @@ export class Interface {
       if (plan.brake) label = 'Brake to ' + Math.round(plan.target * 3.6) + ' km/h'
       else if (meters < 22 + Math.max(0, player.speed) * 0.32) label = left ? 'LEFT NOW' : 'RIGHT NOW'
     } else if (!corner) {
-      label = 'FINISH'
-      sign = 'flag'
+      label = lap.finalLap ? 'FINISH' : 'NEXT LAP'
+      sign = lap.finalLap ? 'flag' : 'straight'
     }
     this.direction(sign, left, label, meters, label.startsWith('Brake'))
   }
@@ -1233,14 +1195,16 @@ export class Interface {
       show('hud', driving)
       show('buttons', mode !== 'results')
       show('raceInfo', game.racing)
-      const series = game.series
-      show('roundInfo', !!series)
-      if (series) text('roundInfo', 'Round ' + series.round + ' / ' + series.total)
+      show('roundInfo', game.racing && game.lap.rounds > 1)
       show('roamInfo', !game.racing)
       show('reset', game.canRecover)
       show('navigation', game.racing)
-      byId('settings').innerHTML = icon(driving ? 'pause' : 'gear')
-      byId('settings').title = driving && !game.online ? 'Pause (Esc)' : 'Settings (Esc)'
+      byId('settings').innerHTML = icon(driving && !game.online ? 'pause' : 'gear')
+      byId('settings').title = game.online
+        ? 'Settings · Race stays live'
+        : driving
+          ? 'Pause (Esc)'
+          : 'Settings (Esc)'
       byId('settings').setAttribute('aria-label', byId('settings').title)
       if (mode === 'results') {
         if (this.pane) this.close(false)
@@ -1253,6 +1217,7 @@ export class Interface {
     const toggle = byId('changeView')
     const cockpit = this.chase.view === 2
     if (toggle.getAttribute('aria-pressed') !== String(cockpit)) {
+      byId('hud').classList.toggle('cockpit', cockpit)
       toggle.setAttribute('aria-pressed', String(cockpit))
       toggle.title = cockpit ? 'Return to chase view (Tab)' : 'Driver view (Tab)'
       toggle.setAttribute('aria-label', toggle.title)
@@ -1335,6 +1300,8 @@ export class Interface {
     )
     text('drift', game.driftTimer > 0 && game.drift >= 1 ? 'Drift  ' + Math.round(game.drift) + ' m' : '')
     if (game.racing) {
+      const lap = game.viewLap
+      if (lap.rounds > 1) text('roundInfo', 'Lap ' + lap.round + ' / ' + lap.rounds)
       text(
         'gates',
         'Gate ' + Math.min(game.lap.next + 1, game.circuit.gates.length) + ' / ' + game.circuit.gates.length,

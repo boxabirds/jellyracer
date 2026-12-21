@@ -1,6 +1,7 @@
 // Verify real controls, cockpit visibility and the WebGPU particle and
 // road passes. Pose the drivers along the opening straight between shots.
 import { strict as assert } from 'node:assert'
+import { collectBottles } from './bottles.mjs'
 import { mkdirSync } from 'node:fs'
 import { launchBrowser } from './browser.mjs'
 import { countryId } from '../src/game/skyway.ts'
@@ -83,22 +84,29 @@ try {
     window.at(-2.1, -74)
   })
   await shot('refill')
-  await key('1')
-  assert.equal(await page.evaluate(() => car.glued), true)
-  await shot('glue')
+  for (const n of ['1', '2', '3']) await key(n)
+  assert.deepEqual(
+    await page.evaluate(() => [...game.powers.kit.stock, car.glue, car.smoke, game.powers.slicks.length]),
+    [0, 0, 0, 0, 0, 0],
+  )
+  assert.equal(await page.locator('#powers [data-status=empty][aria-disabled=true]').count(), 3)
   await page.evaluate(() => {
     car.z = -84.6
     game.tick({ turn: 0, gas: 1, brake: 0, drift: false })
   })
-  assert.deepEqual(await page.evaluate(() => game.powers.kit.stock), [1, 1, 1])
+  assert.deepEqual(await page.evaluate(() => game.powers.kit.stock), [1, 0, 0])
   assert.equal(await page.evaluate(() => game.powers.available(0)), false)
   await shot('taken')
+  await key('1')
+  assert.equal(await page.evaluate(() => car.glued), true)
+  await shot('glue')
+  await page.evaluate(collectBottles, [1, 2])
   await key('2')
   const oilZ = await page.evaluate(() => game.powers.slicks[0].z)
   assert.ok(oilZ > -80 && oilZ < -77)
   await key('3')
   assert.equal(await page.evaluate(() => car.smoke), 5)
-  assert.equal(await page.evaluate(() => game.powers.kit.stock.join()), '1,0,0')
+  assert.equal(await page.evaluate(() => game.powers.kit.stock.join()), '0,0,0')
   await page.evaluate(() => {
     for (let i = 0; i < 60; i++) game.tick({ turn: 0, gas: 1, brake: 0, drift: false })
   })
@@ -170,6 +178,7 @@ try {
     game.weather.night = 1
   })
   await shot('night')
+  await page.evaluate(collectBottles, [2])
   await key('Numpad3')
   assert.equal(await page.evaluate(() => car.smoke), 5)
   const verge = await page.evaluate(async (id) => {

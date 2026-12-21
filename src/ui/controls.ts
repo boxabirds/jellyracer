@@ -59,7 +59,7 @@ export class Input {
     const gas = Math.max(key('KeyW', 'ArrowUp'), pad.throttle)
     const brake = Math.max(key('KeyS', 'ArrowDown'), pad.brake)
     const turn = pad.steer || key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft') || this.tilt.turn
-    const drift = this.held('KeyQ') || pad.drift
+    const drift = this.held('ShiftLeft') || this.held('ShiftRight') || pad.drift
     const nitroHeld = this.held('Space') || pad.nitroHeld
     return { gas, brake, turn, drift, nitroHeld }
   }

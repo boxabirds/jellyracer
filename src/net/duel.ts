@@ -6,7 +6,7 @@ import { Ride, chamfer } from '../game/ride.ts'
 import { trackFor } from '../game/skyway.ts'
 import { mallRoof } from '../game/mall.ts'
 import { MAX_DRIVERS, type Pose, type SkyPose, type Room } from './protocol.ts'
-import { neutral } from '../game/physics.ts'
+import { brakeToStop, neutral } from '../game/physics.ts'
 
 type Sender = (pose: Pose, immediate: boolean, nitro?: number, action?: Action) => void
 
@@ -73,7 +73,7 @@ export class Duel {
       compact(control.brake),
       compact(control.turn),
       +control.drift,
-      lap.next,
+      lap.passed,
       compact(lap.s),
     ]
     const r = car.ride
@@ -144,6 +144,15 @@ export class Duel {
     const { pose: p, stamp, input, nitro } = this.peers[slot]
     const age = clamp((this.clock() - this.remainingMs - stamp) / 1000, 0, 0.55)
     car.nitro = !grid && age < 0.4 ? nitro : 0
+    // Once a tab is suspended, nudging the car back towards an old packet
+    // every tick pins it to the road. Let it brake and react to impacts
+    // until a fresh pose arrives. Only the room credits gate crossings.
+    if (!grid && p && age >= 0.4) {
+      brakeToStop(car, input)
+      if (car.ride) car.ride.drive(car, input, wet, this.room.pace, dt)
+      else car.step(input, lap.circuit.mall ? wet * (1 - mallRoof(car.x, car.z)) : wet, dt)
+      return
+    }
     input.gas = p && age < 0.4 ? p[8] : 0
     input.brake = p && age < 0.4 ? p[9] : 0
     input.turn = p && age < 0.4 ? p[10] : 0
@@ -158,8 +167,7 @@ export class Duel {
     car.engine.rpm += (p[6] - car.engine.rpm) * (1 - Math.exp(-17 * dt))
     car.engine.gear = p[7]
     if (grid) return
-    lap.s = p[13]
-    lap.next = p[12]
+    lap.follow(p[12], p[13])
     if (p.length === 24) return
     const lag = Math.min(age, 0.15)
     const x = p[0] + p[3] * lag,

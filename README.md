@@ -6,7 +6,7 @@ Race a translucent jelly car through neon streets, up a skyscraper and out into 
 
 ![The Sakura GT in the Jellyracer garage, with the city reflected in the wet road](docs/garage.jpg)
 
-Choose one of four cars and race Mochi, the AI driver. Select **1–10 rounds** on your favourite circuit and earn a point for each rival you beat. For a race with **2–4 players**, select **Play against a friend** and share the link or six-digit room code. **Recent games** takes you back to the same room for a rematch. In free roam, pin a destination on the city map and see who gets there first.
+Choose one of four cars and race Mochi, the AI driver. Choose **1–10 continuous laps** on your favourite circuit. The first driver to complete the full distance wins. For a race with **2–4 players**, select **Play against a friend** and share the link or six-digit room code. **Recent games** takes you back to the same room for a rematch. In free roam, pin a destination on the city map and see who gets there first.
 
 ## Credits
 
@@ -40,7 +40,7 @@ Click a circuit to open it in the garage. Press **Space** to race or **F** to ex
 | Choose a car in the garage | **1** to **4** |
 | Steer, accelerate and brake | **WASD** or arrow keys |
 | Nitro | **Space** while driving, or hold through the countdown |
-| Drift | **Q** while steering |
+| Drift | **Left Shift** or **Right Shift** while steering |
 | Glue for five seconds | **1** while driving |
 | Drop an oil slick | **2** while driving |
 | Smoke exhaust for five seconds | **3** while driving |
@@ -50,7 +50,9 @@ Click a circuit to open it in the garage. Press **Space** to race or **F** to ex
 | Change weather or lighting | **T** or **L** |
 | Skip a song or mute | **N** or **M** |
 
-Each round starts with one charge of each [power-up](docs/drivers-guide.md#power-ups). Drive through matching jelly bottles for refills. Cruise has the most bottles. Oil cuts through glue, so watch the road ahead when you boost through a bend.
+Every driver starts with empty [power-up](docs/drivers-guide.md#power-ups) slots. Drive through jelly bottles to collect glue, oil and smoke. Cruise has the most bottles. Saved charges carry over the line and the bottles return each lap. Check the cockpit mirror to see what's behind you.
+
+In multiplayer the clock keeps running while you open Settings or switch tabs. To pause solo play, press **Esc** or **P**.
 
 Phones support touch and tilt steering. See the [full controls](docs/drivers-guide.md#controls) for gamepads, camera views and photo mode.
 

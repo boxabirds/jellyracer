@@ -1,6 +1,7 @@
 // Exercise four real WebGPU clients over the Worker, including two different
 // ways to re-enter the room and a rematch with no new URL.
 import { launchBrowser } from './browser.mjs'
+import { collectBottles } from './bottles.mjs'
 import { courses } from '../src/game/circuit.ts'
 import { cars } from '../src/game/cars.ts'
 import { mkdirSync } from 'node:fs'
@@ -15,6 +16,7 @@ const browser = await launchBrowser([
 const errors = []
 const racers = []
 const full = process.env.LAP === '1'
+const laps = full ? Number(process.env.LAPS || 1) : 3
 const course = full ? Number(process.env.COURSE || 0) : 3
 const skyline = course === 3
 const rural = course === 6 || course === 7
@@ -82,7 +84,7 @@ try {
   await a.click('#createRoom')
   await a.click('[data-count="4"]')
   await a.locator('[data-count="4"][aria-pressed=true]').waitFor()
-  if (!full) await a.selectOption('#roomRounds', '3')
+  if (laps > 1) await a.selectOption('#roomRounds', String(laps))
   await a.click('#share')
   const url = await a.evaluate(() => window.invite)
   assert.match(new URL(url).pathname, /^\/\d{6}$/)
@@ -95,7 +97,7 @@ try {
   const b = await open(url, 1)
   await b.locator('#otherDriver').filter({ hasText: names[0] }).waitFor()
   assert.ok(await b.isDisabled('#roomRounds'))
-  assert.equal(await b.inputValue('#roomRounds'), full ? '1' : '3')
+  assert.equal(await b.inputValue('#roomRounds'), String(laps))
   await ready(b, 1)
   await b.locator('#ready').filter({ hasText: 'Change selection' }).waitFor()
   assert.equal(await a.evaluate(() => game.mode), 'garage')
@@ -148,6 +150,8 @@ try {
       models.map((model) => cars[model].name),
     )
   }
+  for (const stock of await each((p) => p.evaluate(() => game.powers.kit.stock)))
+    assert.deepEqual(stock, [0, 0, 0])
   if (full) {
     await each((p, i) =>
       p.evaluate((index) => {
@@ -198,7 +202,9 @@ try {
   await mode('race')
   await each((p) => p.waitForFunction(() => document.querySelector('#fieldSize').textContent === '/ 4'))
   if (full) {
-    for (let seconds = 0; seconds < (course === 7 ? 520 : 185); seconds += 5) {
+    const gridGates = await a.evaluate(() => game.circuit.gates.length)
+    let verified = 1
+    for (let seconds = 0; seconds < laps * (course === 7 ? 520 : 185); seconds += 5) {
       await a.waitForTimeout(5000)
       const race = await a.evaluate(() => [
         game.mode,
@@ -208,6 +214,28 @@ try {
       ])
       console.log('Race', ...race)
       if (race[0] === 'results') break
+      if (verified < laps && race[2].some((gates) => gates >= verified * gridGates)) {
+        const sample = await each((p) =>
+          p.evaluate(() => [
+            game.online.room.start,
+            game.mode,
+            game.online.room.winner,
+            game.wonGame,
+            game.lap.round,
+            game.lap.rounds,
+            game.timer,
+            document.querySelector('#resultsPane').hidden,
+          ]),
+        )
+        for (const view of sample) {
+          assert.deepEqual(view.slice(0, 4), [grid[0][0], 'race', -1, false])
+          assert.equal(view[5], laps)
+          assert.ok(view[6] > 10 && view[7])
+        }
+        console.log('Crossing without a stop or winner', sample)
+        verified++
+        await shot(a, 'lap-' + verified)
+      }
       if ([0, 20, 40, 60, 80, 100, 160, 170, 180, 190, 200, 210, 220].includes(seconds))
         await shot(a, 'race-' + seconds)
     }
@@ -222,9 +250,14 @@ try {
       ]),
     )
     for (const r of results) assert.deepEqual(r, results[0])
+    assert.equal(verified, laps)
     const [winner, order, gates, , finish] = results[0]
     assert.equal(order[0], winner)
-    assert.equal(gates[winner], finish)
+    assert.equal(gates[winner], finish * laps)
+    assert.deepEqual(
+      await each((p) => p.evaluate(() => game.wonGame)),
+      models.map((_, i) => i === winner),
+    )
     console.log('Four-player finish', results[0])
     if (skyline || course === 5 || rural) {
       const observations = await each((p) => p.evaluate(() => window.observed))
@@ -240,6 +273,7 @@ try {
         })
     }
   } else {
+    await Promise.all([a, b, c].map((p, i) => p.evaluate(collectBottles, [i])))
     // Three different drivers trigger a power at the same instant. The
     // third driver uses the touch HUD, the others use keyboard commands.
     await Promise.all([a.keyboard.press('1'), b.keyboard.press('2'), c.tap('#power2')])
@@ -261,7 +295,7 @@ try {
     console.log('Personal stock, shared slick and smoke across all clients', active)
     assert.deepEqual(
       active.map((row) => row[0]),
-      ['011', '101', '110', '111'],
+      ['000', '000', '000', '000'],
     )
     for (const value of active) assert.deepEqual(value.slice(1), [2.18, 18.2])
     await shot(a, 'powers')
@@ -280,8 +314,7 @@ try {
     console.log('Fourth seat passes the field on nitro', places)
     assert.deepEqual(places.map((p) => p[0]).sort(), [1, 2, 3, 4])
     await shot(a, 'race')
-    // Trigger Pro departures through the real socket. The last active driver
-    // wins. This avoids waiting for three separate fall animations.
+    // Pro retirements leave the last driver racing until the full distance.
     for (const [index, p] of [a, b, c].entries()) {
       await p.evaluate(() => {
         game.out = true
@@ -301,78 +334,63 @@ try {
         await shot(a, 'spectating')
       }
     }
+    await d.waitForFunction(() => game.opponents.length === 0)
+    assert.deepEqual(await d.evaluate(() => [game.mode, game.online.room.winner, game.wonGame]), [
+      'race',
+      -1,
+      false,
+    ])
+    await d.evaluate(() => {
+      game.out = true
+      game.online.offTrack()
+    })
     await mode('results')
-    const winners = await each((p) =>
-      p.evaluate(() => [game.online.room.winner, game.online.room.order, game.timer]),
-    )
-    assert.ok(winners.every(([slot, , time]) => slot === 3 && time === winners[0][2]))
-    assert.deepEqual(winners[0][1], [3, 2, 1, 0])
-    console.log('Results', winners[0])
-    await each((p) => p.locator('#again').filter({ hasText: 'Next round' }).waitFor())
-    await a.click('#again')
-    await c.locator('#roundReady').filter({ hasText: '1 / 4 ready' }).waitFor()
-    await shot(c, 'next-round')
-    await a.click('#again')
-    await c.locator('#roundReady').filter({ hasText: '0 / 4 ready' }).waitFor()
-    for (const round of [2, 3]) {
-      await each((p) => p.click('#again'))
-      await mode('countdown')
-      const starts = await each((p) => p.evaluate(() => game.online.room.start))
-      assert.equal(new Set(starts).size, 1)
-      for (const kit of await each((p) =>
-        p.evaluate(() => [...game.powers.kit.stock, game.powers.slicks.length, game.powers.clouds.length]),
-      ))
-        assert.deepEqual(kit, [1, 1, 1, 0, 0])
-      await each((p) =>
-        p
-          .locator('#roundInfo')
-          .filter({ hasText: 'Round ' + round + ' / 3' })
-          .waitFor(),
-      )
-      await mode('race')
-      if (round === 2) {
-        await b.evaluate(() => car.place(-2.1, -108, 0))
-        await a.evaluate(() => {
-          car.place(-2.1, -80, 0)
-          car.vz = -18
-        })
-        await a.waitForFunction(() => game.powers.kit.stock[0] === 2)
-        await Promise.all([a.keyboard.press('1'), b.keyboard.press('2')])
-        await a.waitForFunction(() => car.oil > 0 && car.glue > 0 && !car.glued)
-        await shot(a, 'oil')
-        console.log('Refill and an opponent’s oil slick overriding glue passed')
-      }
-      const winner = round === 2 ? d : a
-      for (const p of racers.filter((p) => p !== winner)) {
-        await p.evaluate(() => {
-          game.out = true
-          game.online.offTrack()
-        })
-      }
-      await mode('results')
-      const scores = await each((p) => p.evaluate(() => game.series))
-      for (const result of scores) assert.deepEqual(result, scores[0])
-      assert.deepEqual(scores[0].points, round === 2 ? [0, 0, 0, 6] : [3, 0, 0, 6])
-      console.log('Round', round, scores[0])
-    }
-    await a.locator('#title').filter({ hasText: 'Kai wins' }).waitFor()
+    await each((p) => p.locator('#title').filter({ hasText: 'No finishers' }).waitFor())
     assert.equal(await d.innerText('#again'), 'Rematch')
-    assert.deepEqual(await each((p) => p.evaluate(() => game.wonGame)), [false, false, false, true])
+    assert.deepEqual(await each((p) => p.evaluate(() => game.wonGame)), [false, false, false, false])
+    console.log('All drivers retired without an early winner')
   }
   await shot(d, 'winner')
   await shot(c, 'result-mobile')
   await each((p) => p.click('#again'))
   await mode('countdown')
-  if (!full)
-    assert.deepEqual(await a.evaluate(() => [game.series.round, game.series.points]), [1, [0, 0, 0, 0]])
+  for (const kit of await each((p) =>
+    p.evaluate(() => [
+      game.lap.round,
+      game.lap.rounds,
+      game.lap.passed,
+      ...game.powers.kit.stock,
+      game.powers.slicks.length,
+      game.powers.clouds.length,
+    ]),
+  ))
+    assert.deepEqual(kit, [1, laps, 0, 0, 0, 0, 0, 0])
   assert.ok(racers.every((p) => p.url() === url))
   await each((p) => p.locator('#nitro').waitFor())
   await mode('race')
-  await b.close()
+  if (!full) {
+    await b.evaluate(collectBottles, [1])
+    await b.evaluate(() => car.place(-2.1, -108, 0))
+    await a.evaluate(() => {
+      car.place(-2.1, -80, 0)
+      car.vz = -18
+    })
+    await a.waitForFunction(() => game.powers.kit.stock[0] === 1)
+    await Promise.all([a.keyboard.press('1'), b.keyboard.press('2')])
+    await a.waitForFunction(() => car.oil > 0 && car.glue > 0 && !car.glued)
+    await shot(a, 'oil')
+    console.log('Refill and an opponent’s oil slick overriding glue passed')
+  }
+  const leave = async (p) => {
+    await p.click('#settings')
+    await p.click('#home')
+    await p.close()
+  }
+  await leave(b)
   await a.waitForFunction(() => game.drivers.length === 3 && game.online.room.order.length === 3)
-  await d.close()
+  await leave(d)
   await a.waitForFunction(() => game.drivers.length === 2 && game.online.room.order.length === 2)
-  await c.close()
+  await leave(c)
   await a.locator('#roomMessage').filter({ hasText: 'left' }).waitFor()
   await a.click('#close')
   assert.equal(new URL(a.url()).pathname, '/')
@@ -385,7 +403,7 @@ try {
   assert.equal(await item.locator('strong').innerText(), label)
   const e = await open(url, 1)
   await e.click('[data-count="3"]')
-  assert.equal(await e.inputValue('#roomRounds'), full ? '1' : '3')
+  assert.equal(await e.inputValue('#roomRounds'), String(laps))
   await e.locator('[data-count="3"][aria-pressed=true]').waitFor()
   await ready(e, 1)
   await item.click()

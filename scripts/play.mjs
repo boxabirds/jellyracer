@@ -19,7 +19,7 @@ page.on('console', (m) => {
 })
 const capture = async (id) => {
   await page.waitForTimeout(200)
-  await page.screenshot({ path: 'captures/play/' + (mobile ? 'mobile-' : '') + id + '.png' })
+  await page.screenshot({ timeout: 30000, path: 'captures/play/' + (mobile ? 'mobile-' : '') + id + '.png' })
 }
 const click = (id) => page.locator('#' + id).click()
 const key = (code) => page.keyboard.press(code)

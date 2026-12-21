@@ -6,7 +6,7 @@
 
 Press **2** for the turquoise rally hatch. Hold **E** to rev it in the garage. Click **Play** or press **Enter**. Swipe through the previews or use the left and right arrows to choose **Neon Loop**. Pick a difficulty and click **Start race** or press **Enter** again. You can hold the throttle during the countdown.
 
-Watch for a red braking cue before each turn. It accounts for speed, grip and the water on the road. The tyres now hold a much tighter line through 90° turns. Ease off the brake as you turn in and feed the throttle back in on the exit. Use **Q** while steering for a deliberate slide.
+Watch for a red braking cue before each turn. It accounts for speed, grip and the water on the road. The tyres now hold a much tighter line through 90° turns. Ease off the brake as you turn in and feed the throttle back in on the exit. Hold either **Shift** key while steering for a deliberate slide.
 
 On the next straight, keep accelerating and tap **Space** once. The camera pulls wider as you speed up. The Sakura, Ramune and Yuzu get **2× speed for 5 seconds** and recharge in **20 seconds**. The lightning gauge shows the time left in the burst, then the recharge countdown. Each driver has a separate tank in races and free roam. Recovering the car ends a burst and starts the recharge.
 
@@ -43,7 +43,7 @@ To hear the gear changes, accelerate in the Ramune to 130 km/h, lift off and bra
 [Watch the Sakura take the first right](drift.mp4) or try it from the garage with **1** and **F**. Start with Dynamic weather.
 
 1. Hold **W** until the speedometer shows about 90 km/h. Lift off and tap **S** briefly.
-2. Hold **D** and **Q** together to turn into the street beyond the train. Release **Q** after about half a second.
+2. Hold **D** and either **Shift** key together to turn into the street beyond the train. Release **Shift** after about half a second.
 3. Keep steering right with the throttle closed. As the nose points down the new street, release **D** and press **W** to drive out of the slide.
 
 The HUD shows how far you slid. The Sakura recorded 21.37 metres in this run. The exact distance depends on your timing, standing water and the residents at the crossing.
@@ -52,7 +52,7 @@ The HUD shows how far you slid. The Sakura recorded 21.37 metres in this run. Th
 
 ## Power-ups
 
-Start each race with one charge of each power. The two bars under each button show how many charges you carry. Drive through a glowing bottle to top up. You can hold two of each. Press the matching number or tap its button.
+Everyone starts empty, including Mochi. Drive through a glowing bottle to collect one charge. The two bars under each button show how many charges you carry. You can save up to two of each. Press the matching number or tap its button to use one.
 
 | Key | Power | How to use it |
 | --- | --- | --- |
@@ -60,19 +60,21 @@ Start each race with one charge of each power. The two bars under each button sh
 | **2** | Amber oil | Leave a slick for the drivers chasing you. Your own slick is safe to cross. It lasts 12 seconds. Oil overrides glue and stays on a rival’s tyres for 2.25 seconds after they leave the slick. |
 | **3** | Purple smoke | Pour smoke from the exhaust for five seconds. The trail lingers briefly behind you and hides your name from drivers who lose sight of your car. |
 
-On [Neon Loop](https://jellyracer.away.software/?map=neon), stay in the starting lane to collect the first glue bottle. Press **1** before the first right turn and keep the throttle down. Save **2** for a rival closing in behind you.
+On [Neon Loop](https://jellyracer.away.software/?map=neon), stay in the starting lane to collect the first glue bottle. Press **1** before the first right turn and keep the throttle down. After picking up an amber bottle, save **2** for a rival closing in behind you.
 
-![A green glue refill above the road and one charge of each power on the dashboard](refill.jpg)
+![A green glue bottle above the road and three empty power-up slots](refill.jpg)
 
-Every driver gets their own refills. On Neon Loop there are 13 on Cruise, eight on Sport and five on Pro. Each bottle can be collected once per race. In free roam it comes back after 30 seconds. Mochi slows down in smoke and can fight back with smoke on Sport and both smoke and oil on Pro.
+Every driver gets their own bottles. On Neon Loop there are 13 on Cruise, eight on Sport and five on Pro. Each bottle returns on your next lap. In free roam it returns after 30 seconds. Mochi slows down in smoke and can use collected smoke on Sport and both smoke and oil on Pro.
+
+Press **Tab** or tap the steering wheel to switch to the cockpit. The rear-view mirror shows bottles you passed, oil slicks, smoke and a rival’s green glue glow. In portrait and on small screens, look just below your race position.
 
 ## Race or explore
 
-![Meadow Run in the circuit picker with three rounds selected](circuits.jpg)
+![Meadow Run in the circuit picker with three laps selected](circuits.jpg)
 
-Choose **Rounds** beside Difficulty. One round is a single race. Choose up to ten to play a series on the same circuit. Each race has a fresh start and a full nitro tank. Your browser remembers your choice for quick races.
+Choose **Laps** beside Difficulty to set a race of one to ten laps. The circuit card shows the total distance. Your browser remembers your choice for quick races.
 
-Earn one point for each rival you beat. A driver who retires gets zero. The most points after the last round wins. Ties go to the fastest winning time, then to the better finish in the final round. Personal bests and trophies still count for each individual solo race. **Restart** retries the current solo round and keeps earlier points.
+Drive through every gate in order and keep going across the stripe. **Next lap** changes to **Finish** on your last lap. Speed, nitro, music and unused charges carry through. The first driver to complete the full distance wins. Solo records track your quickest complete lap. A trophy requires winning the race. **Restart** takes you back to the start of lap one.
 
 Every circuit is open from the start. Beat Mochi on a circuit to put a trophy beside its name. Choose **Next** on the results screen to highlight the next circuit you have yet to win. **Rematch** keeps the current circuit. Press **Space** in the garage to skip straight to the selected race.
 
@@ -126,7 +128,7 @@ Listen for a rumble on the side that leaves the road. Each tyre in the grass slo
 [Take the Ramune RS up the mountain at sunrise](https://jellyracer.away.software/?map=alpine&car=ramune&time=morning). Cross Sundew Bridge and turn left along the river. The chevrons lead up to ten hairpins, five on the climb and five on the descent.
 
 1. Accelerate along the straights. Brake on the dark asphalt before each **Drift Zone** arch. Snow reaches into the road from either shoulder and reduces steering and braking grip.
-2. Aim for about 105 km/h at the first hairpin. When the road starts to turn, steer right and hold **Q** or the on-screen **Drift** button. Balance the throttle to keep the slide going.
+2. Aim for about 105 km/h at the first hairpin. When the road starts to turn, steer right and hold either **Shift** key or the on-screen **Drift** button. Balance the throttle to keep the slide going.
 3. Release Drift as the chevrons end. Straighten up and use nitro when the road opens out.
 
 At 448 m, turn round the summit and look to the right on Skyline Vista. The road drops towards the city with the windmills and orchards of Meadow Run below. Look for the gondolas on the way back to Rainbow Bridge.
@@ -145,18 +147,20 @@ The route cuts through the Orbit Hotel, rolls over the skyline and dives into th
 
 Choose **Play against a friend** or press **J** in the garage.
 
-1. **Host** a race with **Host a game**, or pick a circuit in the carousel and choose **Race a friend**. The host can set **Rounds** and **Wait for** in the lobby. Changing the number of rounds clears ready checks so everyone can confirm the new length.
+1. **Host** a race with **Host a game**, or pick a circuit in the carousel and choose **Race a friend**. The host can set **Laps** and **Wait for** in the lobby. Changing the number of laps clears ready checks so everyone can confirm the new length.
 2. **Share** the link or read out the six digits. The code looks like `012-345` and the link looks like `jellyracer.away.software/012345`. Tap the code to copy the link.
 3. **Join** by opening the link or by entering the code under **Play against a friend**. The dash is automatic. You can paste the link there too.
 4. Choose a name and car, then press **Ready**. Everyone can pick the same car. Names must be distinct and pass a basic profanity check. The countdown starts once the group reaches the requested size and every connected driver is ready.
 
 ![Four drivers on the starting grid](grid.jpg)
 
-Between races, choose **Next round** on the standings screen. The next countdown starts when all remaining drivers are ready. After the last race, choose **Rematch** to play again on the same link with the scores reset. You can change your selection while waiting.
+Stay on the throttle across the line between laps. After the finish, choose **Rematch** for a fresh race on the same link. You can change your selection while waiting.
 
-Coming back another day? Open **Recent games** in the garage. This browser keeps the last six rooms with your name and car. The × removes an entry from this device. Anyone with the original link or code can reopen the same circuit, round count, difficulty, weather and lighting.
+The clock keeps running in multiplayer. The gear opens **Settings**. Your car brakes while the menu is open or the tab is hidden. Friends can overtake you and finish while you're away. If the browser suspends the connection, return to the same tab to let it reconnect while the room is still active.
 
-The map, name tags and results use the same colour for each driver. The room decides the order, keeping the previous positions for gaps under 30 cm between gates. The first valid finish wins. On Skyline Rush in Pro, leaving an open edge eliminates that driver. The others keep racing until one finishes or only one remains. If only one person stays connected, they return to the lobby. Opening settings during a live race leaves the clock running.
+Coming back another day? Open **Recent games** in the garage. This browser keeps the last six rooms with your name and car. The × removes an entry from this device. Anyone with the original link or code can reopen the same circuit, lap count, difficulty, weather and lighting.
+
+The map, name tags and results use the same colour for each driver. The room decides the order, keeping the previous positions for gaps under 30 cm between gates. The first valid finish wins. On Skyline Rush in Pro, leaving an open edge eliminates that driver. In a multi-lap race the last driver still has to finish all the laps. In a one-lap race the last driver left on the track wins when every other driver falls off. Choosing **Leave race** with just two drivers returns the other driver to the lobby. Switching tabs keeps the race live.
 
 Five seconds into a live Skyline Rush race, Sora edges ahead on the way to the harbour jump.
 
@@ -192,7 +196,7 @@ From left to right, look for **Nori** with the bell, **Ume** with rabbit ears, *
 | Accelerate and brake / reverse | W / S or ↑ / ↓ | RT / LT |
 | Steer | A / D or ← / → | Left stick |
 | [Nitro](#choose-your-car) | Space while driving | A |
-| Handbrake drift | Q while driving | X |
+| Handbrake drift | Either Shift key while steering | X |
 | Glue | 1 while driving | LB + D-pad left |
 | Drop oil | 2 while driving | LB + D-pad down |
 | Smoke exhaust | 3 while driving | LB + D-pad right |
@@ -207,7 +211,7 @@ From left to right, look for **Nori** with the bell, **Ume** with rabbit ears, *
 | Lighting | L | Settings |
 | Mute | M | D-pad right |
 | Controls | ? | View in garage, D-pad left while driving |
-| Pause / resume | Esc or P | Menu or B |
+| Pause / resume in solo play | Esc or P | Menu or B |
 | Photo mode | H | RB when driving |
 
 Drag the car in the garage to rotate it. Tap the shell to wobble the jelly or hold to rev. On a touch screen, hold the steering and pedal buttons together. Tap the lightning bolt for nitro or hold **Drift** while steering. Tap the map, pause, camera and recovery controls as needed. In controller menus, move up or down to focus, left or right to adjust, A to choose and B to close.

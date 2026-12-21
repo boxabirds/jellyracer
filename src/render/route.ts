@@ -135,6 +135,7 @@ export class RaceLine {
   private finish: T.Mesh
   private sign: T.Mesh
   private end: T.Mesh
+  private nextLap: T.Mesh
   private turn: T.Mesh
   private stripe: T.Mesh
   private group = new T.Group()
@@ -180,6 +181,7 @@ export class RaceLine {
     }
     this.sign = flag(6.03, 1.071, sign('CHECKPOINT'))
     this.end = flag(6.512, 1.153, sign('FINISH'))
+    this.nextLap = flag(6.512, 1.153, sign('NEXT LAP'))
     this.turn = flag(11.2, 2.84, chevrons())
     const check = material('Start line', shader(strip, positionGeometry, attribute('uv', 'vec2')))
     check.depthWrite = false
@@ -190,9 +192,9 @@ export class RaceLine {
     this.stripe.renderOrder = -13
     this.gate.layers.set(ACTORS)
     this.finish.layers.set(ACTORS)
-    this.gate.add(this.sign)
+    this.gate.add(this.sign, this.nextLap)
     this.finish.add(this.end)
-    this.end.position.y = this.sign.position.y = 6.583
+    this.end.position.y = this.nextLap.position.y = this.sign.position.y = 6.583
     this.group.add(this.path, this.gate, this.finish, this.turn, this.stripe)
     stage.scene.add(this.group)
   }
@@ -251,8 +253,11 @@ export class RaceLine {
       game.time,
       plan.brake ? -1 : plan.margin > 0 ? Math.min(182, plan.margin) : 182,
     )
-    this.stripe.position.z = lap.next === 0 ? 8.5 : grid.z
-    this.gate.visible = lap.next < circuit.gates.length - 1
+    this.stripe.position.z = lap.passed === 0 ? 8.5 : grid.z
+    const atLine = lap.next >= circuit.gates.length - 1
+    this.gate.visible = !atLine || !lap.finalLap
+    this.sign.visible = !atLine
+    this.nextLap.visible = atLine && !lap.finalLap
     this.finish.visible = !this.gate.visible
     const active = this.gate.visible ? this.gate : this.finish
     if (circuit.track) {

@@ -10,7 +10,20 @@ import {
   viewportTexture,
 } from 'three/tsl'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
-import { ACTORS, CITY, DETAILS, EXIT, FX, GROUND, GROVES, PROBE, Lighting, material, shader } from './gpu.ts'
+import {
+  ACTORS,
+  CITY,
+  DETAILS,
+  EXIT,
+  FX,
+  GROUND,
+  GROVES,
+  POWERS,
+  PROBE,
+  Lighting,
+  material,
+  shader,
+} from './gpu.ts'
 import { Sunlight } from './sun.ts'
 import { cloudNoise, pavement } from './noise.ts'
 import { Wake, tiles } from '../game/puddles.ts'
@@ -91,6 +104,7 @@ export class Stage {
     this.camera.layers.enable(ACTORS)
     this.camera.layers.enable(GROUND)
     this.camera.layers.enable(FX)
+    this.camera.layers.enable(POWERS)
     this.camera.layers.enable(DETAILS)
     this.camera.layers.enable(GROVES)
     this.mirror.layers.enable(ACTORS)

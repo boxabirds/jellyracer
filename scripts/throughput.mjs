@@ -2,6 +2,7 @@
 // boundaries so buffered work cannot inflate the rate. This measures the rate
 // of the game loop including simulation and UI, not monitor refresh.
 import { chromium } from 'playwright-core'
+import { collectBottles } from './bottles.mjs'
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 const vsync = process.env.VSYNC === '1'
@@ -43,6 +44,7 @@ try {
     { timeout: 110000 },
   )
   if (process.env.POWERS) {
+    await page.evaluate(collectBottles)
     for (const key of ['1', '2', '3']) await page.keyboard.press(key)
     assert.ok(await page.evaluate(() => car.glued && car.smoke > 0 && game.powers.slicks.length === 1))
   }
