@@ -141,9 +141,9 @@ export class Interface {
         return
       }
       if (e.key === 'Tab' && this.pane) {
-        const els = Array.from(byId('panel').querySelectorAll<HTMLElement>('input,button,select')).filter(
-          (el) => el.offsetParent !== null,
-        )
+        const els = Array.from(
+          byId('panel').querySelectorAll<HTMLElement>('input,button,select,a[href]'),
+        ).filter((el) => el.offsetParent !== null)
         if (document.activeElement === els.at(-1) && !e.shiftKey) {
           els[0].focus()
           e.preventDefault()

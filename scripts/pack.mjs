@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import pkg from '../package.json' with { type: 'json' }
 
 const stage = mkdtempSync(join(tmpdir(), 'jellyracer-export-'))
 const title = join(stage, 'Jellyracer')
@@ -69,6 +70,12 @@ There, pick your name and car and share the link or six-digit code with
 up to three friends. They can enter the code under Play against a friend.
 Choose Recent games to return to a previous room. Manual reset is
 disabled in multiplayer.
+
+Copyright © 2026 Julian Harris. Jellyracer is free software under the
+GNU General Public License, version 3 only, and comes without warranty.
+See web/LICENSE.txt and web/NOTICE.txt for license terms and credits.
+Source code for this version of Jellyracer
+https://github.com/boxabirds/jellyracer/tree/v${pkg.version}
 `,
   )
   execFileSync('zip', ['-q', '-r', '-9', 'Jellyracer.zip', 'Jellyracer'], { cwd: stage })

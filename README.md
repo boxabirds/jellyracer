@@ -72,4 +72,6 @@ Run `npm test` for the simulation and room tests. The [engineering guide](docs/e
 
 ## License
 
-Copyright © 2026 Julian Harris. Jellyracer uses the [MIT license](LICENSE). The game includes notices for [Three.js](public/three-LICENSE.txt) and [Octicons](public/octicons-LICENSE.txt).
+Copyright © 2026 Julian Harris. Jellyracer is free software under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). It comes without warranty.
+
+Open **Settings → Source code** in the game for the source of the version you’re playing. See the [project notices](NOTICE.md) for the weather adaptations and the separate licenses for Three.js and Octicons.

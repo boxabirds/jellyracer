@@ -13,6 +13,7 @@ const inputs = [
   'tsconfig.json',
   'README.md',
   'LICENSE',
+  'NOTICE.md',
   '.prettierrc.json',
   '.gitignore',
   'src',

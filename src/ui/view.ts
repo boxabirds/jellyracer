@@ -2,6 +2,7 @@ import { icon, type Icon } from './icons.ts'
 import { gauge } from './map.ts'
 import { cars, type CarSpec } from '../game/cars.ts'
 import brand from './brand.svg?raw'
+import { version } from '../../package.json'
 
 export function nitroStats({ nitro }: CarSpec) {
   return `${nitro.multiplier}× nitro · ${nitro.duration}s · ${nitro.recharge}s recharge`
@@ -183,6 +184,14 @@ export const view = `
       <div class="setting"><label for="monitor">Show FPS</label><input type="checkbox" id="monitor"></div>
       <div id="pauseBtns"><div class="row">${action('restart', 'Restart', 'reset')}${action('home', 'Garage', 'garage')}</div>
       ${action('resume', 'Resume', 'play', 'primary')}</div>
+      <footer id="notices">
+        © 2026 Julian Harris · No warranty
+        <div>
+          <a href="/NOTICE.txt" target="_blank" rel="noopener noreferrer">Credits</a>
+          <a href="/LICENSE.txt" target="_blank" rel="noopener noreferrer">GPLv3 only</a>
+          <a href="https://github.com/boxabirds/jellyracer/tree/v${version}" target="_blank" rel="noopener noreferrer">Source code</a>
+        </div>
+      </footer>
     </div>
     <div id="helpPane" hidden>
       <p>Hold Space, the lightning bolt or gamepad A through the countdown to boost at Go. Release before Go to save it. During the race, tap to boost. Hold Q as you steer to drift.</p>

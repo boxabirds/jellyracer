@@ -1,8 +1,27 @@
-import { cpSync } from 'node:fs'
+import { cpSync, readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { defineConfig } from 'vite'
+
+const notices = { 'LICENSE.txt': 'LICENSE', 'NOTICE.txt': 'NOTICE.md' }
+
 export default defineConfig({
   plugins: [
+    {
+      name: 'game-notices',
+      configureServer(server) {
+        for (const [fileName, path] of Object.entries(notices)) {
+          server.middlewares.use('/' + fileName, (_request, response) => {
+            response.setHeader('Content-Type', 'text/plain; charset=utf-8')
+            response.end(readFileSync(path))
+          })
+        }
+      },
+      generateBundle() {
+        for (const [fileName, path] of Object.entries(notices)) {
+          this.emitFile({ type: 'asset', fileName, source: readFileSync(path) })
+        }
+      },
+    },
     {
       name: 'exclude-finder-metadata',
       apply: 'build',

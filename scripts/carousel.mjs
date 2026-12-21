@@ -4,6 +4,7 @@ import { courses } from '../src/game/circuit.ts'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
+import pkg from '../package.json' with { type: 'json' }
 const out = 'captures/circuits'
 mkdirSync(out, { recursive: true })
 const browser = await chromium.launch({
@@ -99,6 +100,23 @@ try {
   }
   await tap('settings')
   assert.equal(await page.locator('#composer').textContent(), 'Original music by Julian Harris')
+  const source = page.getByRole('link', { name: 'Source code' })
+  assert.equal(await source.getAttribute('href'), `${repo}/tree/v${pkg.version}`)
+  assert.equal(await page.getByRole('link', { name: 'Credits' }).getAttribute('href'), '/NOTICE.txt')
+  const license = page.getByRole('link', { name: 'GPLv3 only' })
+  const [terms] = await Promise.all([page.waitForEvent('popup'), license.tap()])
+  await terms.waitForURL(new URL('/LICENSE.txt', page.url()).href)
+  assert.match(
+    await terms.locator('body').innerText(),
+    /GNU GENERAL PUBLIC LICENSE\s+Version 3, 29 June 2007/,
+  )
+  await terms.close()
+  await page.bringToFront()
+  await source.focus()
+  await key('Tab')
+  assert.equal(await page.locator('#panel :focus').getAttribute('id'), 'photo')
+  await key('Shift+Tab')
+  assert.equal(await source.evaluate((a) => a === document.activeElement), true)
   await tap('close')
   await tap('race')
   await wait(0)

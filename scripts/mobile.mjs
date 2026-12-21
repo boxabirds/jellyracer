@@ -62,7 +62,7 @@ try {
         const problems = []
         const selector =
           mode === 'settings' || mode === 'friends' || mode === 'join' || mode === 'tracks'
-            ? '#panel button,#panel input,#panel select,#panel label'
+            ? '#panel button,#panel input,#panel select,#panel label,#panel a'
             : mode === 'garage'
               ? '#buttons button,#github,#garage button,#credit,#model,.identity h1,.specInfo'
               : '#rank,#navigation,#buttons button,#touch button,#radioToast,#mapWrap,#gauge,#nitro,#count:not(:empty),#note,#drift:not(:empty),#regain'

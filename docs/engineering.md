@@ -103,6 +103,8 @@ Cloudflare serves [Jellyracer](https://jellyracer.away.software/) from the `jell
 
 Run `npm ci` with Node.js 24. To test the Worker locally, run `npm run build` and then `npm run stack`. Open [the local Worker](http://127.0.0.1:8787/).
 
+The **Source code** link in Settings and the portable game guide point to the GitHub tag `v<version>` from `package.json`. Before publishing a build, push the matching source commit and tag. For example, version `1.10.4` uses `v1.10.4`. Give each changed build a fresh version so existing players can still get the source for their copy. Vite includes the root license and notices in the game as `LICENSE.txt` and `NOTICE.txt`.
+
 | Command | Purpose |
 | --- | --- |
 | `npm run deploy -- --dry-run` | Run the tests, build the game and check Wrangler's bundle without uploading |

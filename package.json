@@ -6,8 +6,8 @@
     "url": "git+https://github.com/boxabirds/jellyracer.git"
   },
   "homepage": "https://jellyracer.away.software/",
-  "license": "MIT",
-  "version": "1.10.3",
+  "license": "GPL-3.0-only",
+  "version": "1.10.4",
   "type": "module",
   "scripts": {
     "dev": "vite",

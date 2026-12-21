@@ -1838,6 +1838,23 @@ body:has(.photographing) #world:active {
 #settingsPane .setting {
   min-height: clamp(40px, 5.25vh, 47px);
 }
+#notices {
+  margin-top: 16px;
+  text-align: center;
+  color: #cccae8;
+  font-size: 13px;
+}
+#notices div {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+#notices a {
+  padding: 10px 8px;
+  color: var(--mint);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
 @media (max-width: 1099px), (max-height: 600px) {
   #radio {
     width: 41px;

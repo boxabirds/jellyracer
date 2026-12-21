@@ -7,6 +7,7 @@ import { once } from 'node:events'
 import { mkdtempSync, readdirSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
+import pkg from '../package.json' with { type: 'json' }
 
 async function verify(origin) {
   const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal'] })
@@ -173,6 +174,13 @@ try {
   const match = (file, exported) =>
     assert.ok(readFileSync(file).equals(readFileSync(join(game, exported))), file)
   match('scripts/play-local.mjs', 'play.mjs')
+  match('LICENSE', 'web/LICENSE.txt')
+  match('NOTICE.md', 'web/NOTICE.txt')
+  assert.ok(
+    readFileSync(join(game, 'Play Jellyracer.txt'), 'utf8').includes(
+      `https://github.com/boxabirds/jellyracer/tree/v${pkg.version}`,
+    ),
+  )
   for (const f of readdirSync('dist', { recursive: true, withFileTypes: true })) {
     if (!f.isFile()) continue
     const path = join(f.parentPath, f.name)
