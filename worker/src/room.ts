@@ -1,5 +1,15 @@
 import { Circuit, courses } from '../../src/game/circuit.ts'
 import { cars } from '../../src/game/cars.ts'
+import {
+  collect,
+  isPower,
+  layout,
+  loadout,
+  oilHasRoad,
+  touches,
+  type Loadout,
+  type Pickup,
+} from '../../src/game/pickups.ts'
 import { deckHalfWidth, deckSpeedLimit } from '../../src/game/skyway.ts'
 import { climates, lightingModes } from '../../src/game/weather.ts'
 import { hasNextRound, newSeries, scoreRound, validRounds } from '../../src/game/rounds.ts'
@@ -18,7 +28,7 @@ import { RaceOrder } from './order.ts'
 
 // Live names, progress and results only exist with the socket attachments.
 // Persist just the game settings so old links reopen the same race.
-type Attachment = { slot: number; room: Room }
+type Attachment = { slot: number; room: Room; kit?: Loadout }
 interface Socket extends WebSocket {
   accept(): void
   serializeAttachment(value: Attachment): void
@@ -149,6 +159,8 @@ export class RaceRoom {
   private sockets = new Map<Socket, number>()
   private last = Array<number>(MAX_DRIVERS).fill(0)
   private order = new RaceOrder()
+  private kits = Array.from({ length: MAX_DRIVERS }, loadout)
+  private pickups?: Pickup[]
   private rules?: Rules
   private room!: Room
   private circuit!: Circuit
@@ -157,6 +169,7 @@ export class RaceRoom {
     for (const socket of ctx.getWebSockets()) {
       const attachment = socket.deserializeAttachment()
       this.sockets.set(socket, attachment.slot)
+      if (attachment.kit) this.kits[attachment.slot] = attachment.kit
       this.room = attachment.room
     }
     if (this.room) this.circuit = new Circuit(this.room.course)
@@ -208,7 +221,8 @@ export class RaceRoom {
     return new Response(null, upgrade)
   }
   private save() {
-    for (const [socket, slot] of this.sockets) socket.serializeAttachment({ slot, room: this.room })
+    for (const [socket, slot] of this.sockets)
+      socket.serializeAttachment({ slot, room: this.room, kit: this.kits[slot] })
   }
   private broadcast() {
     this.save()
@@ -244,6 +258,8 @@ export class RaceRoom {
       delete room.retired
       room.gates.fill(0)
       this.last.fill(0)
+      this.kits = Array.from({ length: MAX_DRIVERS }, loadout)
+      this.pickups = layout(this.circuit, room.pace)
     }
     this.broadcast()
   }
@@ -313,10 +329,33 @@ export class RaceRoom {
       else this.broadcast()
       return
     }
-    if (data.type !== 'pose' || !validPose(data.pose, this.circuit, room.players[slot]!.car, data.nitro))
+    if (
+      (data.type !== 'pose' && data.type !== 'power') ||
+      !validPose(data.pose, this.circuit, room.players[slot]!.car, data.nitro)
+    )
       return
     const pose: Pose = data.pose
     const passed = room.gates[slot]
+    // Power events bypass the pose throttle. They never advance gates or
+    // change the room order. Only spending a charge is visible to peers.
+    if (data.type === 'power') {
+      if (now < room.start || pose[12] !== passed || (pose.length === 24 && pose[23] !== 0)) return
+      const kit = this.kits[slot]
+      const { use, take } = data.action ?? {}
+      if (isPower(use) && take === undefined) {
+        if (!kit.stock[use] || (use === 1 && !oilHasRoad(pose[14], this.circuit.track))) return
+        kit.stock[use]--
+        for (const [peer, id] of this.sockets) {
+          if (slot !== id)
+            send(peer, { type: 'pose', slot, kind: use, start: room.start, pose, now, nitro: data.nitro })
+        }
+      } else if (Number.isInteger(take) && use === undefined) {
+        const item = (this.pickups ??= layout(this.circuit, room.pace))[take]
+        if (!item || !touches(item, pose[0], pose[1], pose[14], pose[15], 0.01) || !collect(kit, item)) return
+      } else return
+      socket.serializeAttachment({ slot, room, kit })
+      return
+    }
     if (pose[12] !== passed) {
       const elapsed = (now - room.start) / 1000
       if (!crosses(this.circuit, passed, pose, elapsed)) return

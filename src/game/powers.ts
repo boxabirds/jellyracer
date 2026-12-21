@@ -1,0 +1,236 @@
+import type { Car } from './physics.ts'
+import type { Circuit } from './circuit.ts'
+import type { Axis } from './skyway.ts'
+import { clamp } from './math.ts'
+import {
+  behind,
+  collect,
+  glueDuration,
+  layout,
+  loadout,
+  maxCharges,
+  oilHasRoad,
+  skidDuration,
+  slickDuration,
+  slickLength,
+  slickWidth,
+  smokeDuration,
+  spent,
+  touches,
+  type Location,
+  type Power,
+} from './pickups.ts'
+
+export type Slick = Location & { owner: Car; left: number }
+export type Cloud = Axis & { owner: Car; age: number; phase: number }
+export const cloudLife = 1.9
+const decay = (t: number, dt: number) => (t > dt + 1e-9 ? t - dt : 0)
+const emissionRate = 32
+
+function onSlick(car: Car, slick: Slick) {
+  if (car === slick.owner || !!car.ride !== (slick.s !== undefined)) return false
+  let along, side
+  if (car.ride) {
+    if (car.ride.air || car.ride.jump) return false
+    along = car.ride.s - slick.s!
+    side = car.ride.u - slick.u!
+  } else {
+    const x = car.x - slick.x,
+      z = car.z - slick.z
+    if (Math.abs(x) > 8 || Math.abs(z) > 8) return false
+    const sin = Math.sin(slick.heading),
+      cos = Math.cos(slick.heading)
+    along = x * sin - z * cos
+    side = x * cos + z * sin
+  }
+  // Expand the film by the footprint of the four tyre contacts.
+  return (
+    (Math.max(0, Math.abs(side) - 0.95) / slickWidth) ** 2 +
+      (Math.max(0, Math.abs(along) - car.spec.axle) / slickLength) ** 2 <=
+    1
+  )
+}
+
+function skid(car: Car, slick: Slick) {
+  // Uneven wheel loading gives even a straight-running car a small kick
+  // on entry. Staying on the film refreshes the coating, never the kick.
+  const kick =
+    Math.min(6.4, Math.abs(car.speed) * 0.22) *
+    (Math.sign(car.lateral || car.steer) || (car.x < slick.x ? -1 : 1))
+  if (car.ride) car.ride.du += kick
+  else {
+    car.vx += Math.cos(car.heading) * kick
+    car.vz += Math.sin(car.heading) * kick
+    car.yaw -= kick * 0.08
+  }
+  car.gel.hit(0, 0, kick * 0.12, 0, Math.abs(kick))
+}
+
+export class PowerField {
+  readonly kit = loadout()
+  readonly items: ReturnType<typeof layout>
+  readonly slicks: Slick[] = []
+  readonly clouds: Cloud[] = []
+  private returns = new Map<number, number>()
+  private clock = 0
+  private serial = 0
+  private counterAt = 8
+  private ai = loadout()
+  private aiBlind = 0
+  constructor(circuit?: Circuit, pace = 1) {
+    this.items = circuit ? layout(circuit, pace) : []
+  }
+  available(id: number) {
+    return !spent(this.kit, id)
+  }
+  pickup(car: Car, roam: boolean) {
+    const r = car.ride
+    if (r?.jump || r?.air) return
+    for (const item of this.items) {
+      if (this.kit.stock[item.kind] >= maxCharges || !touches(item, car.x, car.z, r?.s, r?.u)) continue
+      if (!collect(this.kit, item)) continue
+      if (roam) this.returns.set(item.id, this.clock + 30)
+      return item
+    }
+  }
+  canUse(car: Car, kind: Power, kit = this.kit) {
+    if (!kit.stock[kind] || car.ride?.air || car.ride?.jump) return false
+    if (kind === 0) return !car.glue && !car.oil
+    if (kind === 1) return oilHasRoad(car.ride?.s, car.ride?.track)
+    return !car.smoke
+  }
+  use(car: Car, kind: Power, kit = this.kit) {
+    if (!this.canUse(car, kind, kit)) return false
+    kit.stock[kind]--
+    this.apply(car, kind)
+    return true
+  }
+  apply(car: Car, kind: Power, age = 0, source?: Location, circuit?: Circuit) {
+    if (kind === 0) car.glue = decay(glueDuration, age)
+    else if (kind === 2) car.smoke = decay(smokeDuration, age)
+    else if (age < slickDuration) {
+      const at = source ?? { x: car.x, z: car.z, heading: car.heading, s: car.ride?.s, u: car.ride?.u }
+      const centre = behind(at, circuit?.track ?? car.ride?.track)
+      this.slicks.push({ ...centre, owner: car, left: slickDuration - age })
+    }
+  }
+  private exhaust(car: Car) {
+    const r = car.ride
+    const sin = Math.sin(car.heading),
+      cos = Math.cos(car.heading)
+    const f = r?.forward,
+      up = r?.up
+    const back = car.spec.half + 0.39
+    const height = car.spec.outlets.y
+    const pipes = car.spec.outlets.x
+    const pipe = pipes[this.serial % pipes.length]
+    this.clouds.push({
+      owner: car,
+      age: 0,
+      phase: this.serial++ * 2.39996,
+      x: car.x - (f?.x ?? sin) * back + (up?.x ?? 0) * height + (r?.right.x ?? cos) * pipe,
+      y: car.elevation - (f?.y ?? 0) * back + (up?.y ?? 1) * height + (r?.right.y ?? 0) * pipe,
+      z: car.z - (f?.z ?? -cos) * back + (up?.z ?? 0) * height + (r?.right.z ?? sin) * pipe,
+    })
+  }
+  tick(drivers: Car[], dt: number, player: Car) {
+    this.clock += dt
+    for (const [id, ready] of this.returns) {
+      if (this.clock + 1e-9 < ready) continue
+      this.kit.collected[id >> 5] &= ~(1 << (id & 31))
+      this.returns.delete(id)
+    }
+    for (let i = this.slicks.length - 1; i >= 0; i--) {
+      const slick = this.slicks[i]
+      slick.left = decay(slick.left, dt)
+      if (!slick.left) this.slicks.splice(i, 1)
+    }
+    for (let i = this.clouds.length - 1; i >= 0; i--) {
+      if ((this.clouds[i].age += dt) >= cloudLife) this.clouds.splice(i, 1)
+    }
+    let hit = false
+    for (const car of drivers) {
+      car.glue = decay(car.glue, dt)
+      car.oil = decay(car.oil, dt)
+      if (car.smoke) {
+        const left = decay(car.smoke, dt)
+        if (Math.floor(car.smoke * emissionRate) !== Math.floor(left * emissionRate)) this.exhaust(car)
+        car.smoke = left
+      }
+      for (const slick of this.slicks) {
+        if (!onSlick(car, slick)) continue
+        if (!car.oil) {
+          skid(car, slick)
+          if (car === player) hit = true
+        }
+        car.oil = skidDuration
+      }
+    }
+    return hit
+  }
+  // Hide name tags when the plume cuts across the line of sight.
+  obscured(view: Car, target: Car) {
+    if (!this.clouds.length) return false
+    const x = target.x - view.x,
+      z = target.z - view.z,
+      y = target.elevation - view.elevation
+    const length2 = Math.max(1, x * x + y * y + z * z)
+    for (const c of this.clouds) {
+      if (c.owner === view || c.age < 0.08 || c.age > 1.63) continue
+      const dx = c.x - view.x,
+        dy = c.y - view.elevation,
+        dz = c.z - view.z
+      const t = clamp((dx * x + dy * y + dz * z) / length2)
+      if ((dx - t * x) ** 2 + (dy - t * y) ** 2 + (dz - t * z) ** 2 < 15) return true
+    }
+    return false
+  }
+  // The computer driver backs off in a smoke plume, except during
+  // stunts where slowing down would immediately end its run.
+  visibility(car: Car, dt: number) {
+    this.aiBlind = decay(this.aiBlind, dt)
+    const kind = car.ride?.point.section.kind
+    if (car.ride && (car.ride.jump || car.ride.air || kind === 'roll' || kind === 'loop' || kind === 'ramp'))
+      return 1
+    for (const c of this.clouds) {
+      if (c.owner === car || c.age < 0.05 || c.age > 1.65) continue
+      if ((car.x - c.x) ** 2 + (car.z - c.z) ** 2 + (car.elevation - c.y) ** 2 < 25) {
+        this.aiBlind = 0.75
+        break
+      }
+    }
+    return 1 - 0.34 * clamp(this.aiBlind * 2)
+  }
+  // A defensive response when a faster player is bearing down. Cruise
+  // lets beginners practise unopposed. Limit the AI to its starting kit.
+  defend(car: Car, player: Car, pace: number) {
+    if (
+      !pace ||
+      this.clock < this.counterAt ||
+      car.speed < 13 ||
+      player.speed < car.speed - 1 ||
+      car.ride?.air ||
+      car.ride?.jump ||
+      car.oil
+    )
+      return
+    const dx = car.x - player.x,
+      dz = car.z - player.z
+    const sin = Math.sin(car.heading),
+      cos = Math.cos(car.heading)
+    const ahead = dx * sin - dz * cos
+    // Allow a full second to steer clear of the near edge of the oil.
+    // When a driver is already on the bumper, smoke is the fairer play.
+    const reaction = ahead - player.speed
+    const oil = pace === 2 && this.ai.stock[1] && reaction >= 13 && reaction <= 31
+    if (
+      ahead < 13 ||
+      (!oil && (ahead > 29 || !this.ai.stock[2])) ||
+      Math.abs(dx * cos + dz * sin) > 3.3 ||
+      Math.abs(car.elevation - player.elevation) > 6 ||
+      Math.cos(car.heading - player.heading) < 0.83
+    )
+      return
+    if (this.use(car, oil ? 1 : 2, this.ai)) this.counterAt = this.clock + 17
+  }
+}

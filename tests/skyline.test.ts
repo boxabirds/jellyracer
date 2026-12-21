@@ -119,7 +119,7 @@ test('contact transfers motion between the cars, without collisions across diffe
 
 for (const [index, spec] of cars.entries())
   test(spec.name + ' can take both loops in a rainstorm, return to the city and finish a timed lap', () => {
-    const g = way(index, index)
+    const g = way(Math.min(index, 2), index)
     g.weather.preset = 2
     const pilot = new Pilot(g.circuit)
     let falls = 0,

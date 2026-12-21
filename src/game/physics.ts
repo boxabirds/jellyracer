@@ -42,6 +42,12 @@ export class Car {
   yaw = 0
   speed = 0
   nitro = 0
+  glue = 0
+  oil = 0
+  smoke = 0
+  get glued() {
+    return this.glue > 0 && !this.oil
+  }
   get driveRatio() {
     return 1 + (this.spec.nitro.multiplier - 1) * this.nitro
   }
@@ -108,6 +114,8 @@ export class Car {
   }
   step(input: Controls, wet: number, dt = STEP, traction = 1) {
     const { spec, vx, vz, heading } = this
+    const glued = this.glued
+    if (this.oil) traction *= 0.16
     const { mass, axle, drive } = spec
     const s = Math.sin(heading),
       c = Math.cos(heading)
@@ -124,16 +132,17 @@ export class Car {
       reverse = input.brake > 0 && u <= DIRECTION_SPEED && !forward
     const brake = forward && u < -DIRECTION_SPEED ? input.gas : reverse ? 0 : input.brake
     const demand = brake > 0 ? 0 : reverse ? -input.brake : input.gas
-    this.hand = damp(this.hand, +input.drift, input.drift ? 18 : 4.8, dt)
+    this.hand = glued ? 0 : damp(this.hand, +input.drift, input.drift ? 18 : 4.8, dt)
     // A deliberate handbrake slide stays loose until the rear tyres hook
     // back up. Normal cornering gets a much stiffer contact patch.
-    if (input.drift) this.sliding = 1
+    if (glued) this.sliding = 0
+    else if (input.drift) this.sliding = 1
     else if (this.slip < 0.23 || !input.turn) this.sliding = Math.max(0, this.sliding - dt * 1.9)
-    const adhesion = this.ride ? 0 : smooth((u - 4) / 9) * (1 - this.sliding)
+    const adhesion = this.ride || this.oil || glued ? 0 : smooth((u - 4) / 9) * (1 - this.sliding)
     const lock = smooth((Math.abs(input.turn) - 0.42) / 0.58) * adhesion * smooth((a - 12) / 13)
     this.throttle = damp(this.throttle, demand * (1 - lock * 0.71), 15, dt)
     this.brake = Math.max(brake, this.hand)
-    const grip = spec.grip * (1 - wet * 0.076)
+    const grip = spec.grip * (glued ? 1 : 1 - wet * 0.076)
     const steerLimit = (0.584 / (1 + Math.pow(a / 11, 1.88)) + 0.043) * spec.steer
     // Rack travel is rate limited. More lock is available for countersteer.
     const turn = input.turn * steerLimit * (1 + this.hand * 0.48)
@@ -147,7 +156,7 @@ export class Car {
     // left/right load transfer. The quasi-static term anticipates pitch.
     // Water is expelled less efficiently at speed. Losing the front
     // patch first gives a brief push, followed by a slide at the rear.
-    const waterLoss = 0.115 + 0.25 * smooth((a - 9) / 39)
+    const waterLoss = glued ? 0 : 0.115 + 0.25 * smooth((a - 9) / 39)
     const frontFilm = (this.film[0] + this.film[1]) * 0.5
     const rearFilm = (this.film[2] + this.film[3]) * 0.5
     const frontLimit = norm * mass * g * mix(down, this.support[0], 0.8) * (1 - waterLoss * frontFilm)
@@ -178,6 +187,27 @@ export class Car {
     )
     const ff = this.tyres.front.force
     const rr = this.tyres.rear.force
+    if (glued && !this.ride) {
+      // The jelly pins both contact patches to the road. Rotate the
+      // longitudinal velocity with the chassis, even at nitro speeds.
+      // Full lock follows a 29 m city corner at speed.
+      const target = (input.turn * u) / Math.min(29, 5 + 1.12 * a)
+      this.yaw = damp(this.yaw, target, 27 + 0.25 * a, dt)
+      this.heading += this.yaw * dt
+      const acc = (ff + rr - drag) / mass
+      this.speed = u + acc * ratio * dt
+      this.vx = this.speed * Math.sin(this.heading)
+      this.vz = -this.speed * Math.cos(this.heading)
+      this.x += this.vx * dt
+      this.z += this.vz * dt
+      this.travelled += u * dt
+      this.lateral = this.slip = 0
+      this.ax = damp(this.ax, acc, 12, dt)
+      this.ay = damp(this.ay, clamp(this.yaw * u, -21, 21), 14, dt)
+      this.suspension(dt, s, c, wet)
+      this.gel.step(dt, this.ax, this.ay, this.heaveV)
+      return
+    }
     // Slip angles from the actual contact velocities. A friction ellipse
     // limits the lateral force available under braking and acceleration.
     const sideF = (v + axle * this.yaw) * cos - u * sin

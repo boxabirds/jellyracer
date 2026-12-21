@@ -9,6 +9,8 @@ import rain from './rain.wgsl?raw'
 import { Splash } from './splash.ts'
 import { TyreSplash } from './tyre-splash.ts'
 import { snowLine } from '../game/snow.ts'
+import { onTrack } from '../game/skyway.ts'
+import { chamfer, roadYaw } from '../game/ride.ts'
 
 const streak = `fn streak(p:vec3f,eye:vec3f,tex:vec2f,w:vec4f,snow:f32)->vec4f{
   let a=sin(tex.y*3.14159)*(.14+.23*w.y);
@@ -20,7 +22,12 @@ const vapor = `fn mistParticle(tex:vec2f,rgba:vec4f)->vec4f{
   let alpha=(1.-smoothstep(.0,.247,dot(q,q)))*(.84+.16*sin(tex.x*23.)*cos(tex.y*19.));
   return vec4f(rgba.rgb,alpha*rgba.a);
 }`
-const tire = `fn mark(tex:vec2f,fade:f32)->vec4f{
+const tire = `fn mark(tex:vec2f,fade:f32,p:vec3f)->vec4f{
+  if(fade<0.) {
+    let clod=sin(31.*p.x+12.*p.z)*cos(17.*p.x-29.*p.z);
+    let edge=1.-smoothstep(.26,.49,abs(tex.x-.5)+clod*.084);
+    return vec4f(vec3f(.104,.038,.012)*(.84+.32*clod),edge*(-fade)*(.82+.18*clod));
+  }
   let a=(1.-smoothstep(.311,.5,abs(tex.x-.5)))*fade;
   return vec4f(.006,.004,.016,a*(.81+.19*sin(tex.x*37.)));
 }`
@@ -37,7 +44,7 @@ type Puff = {
   size: number
   kind: number
 }
-type Rubber = { matrix: T.Matrix4; age: number }
+type TreadMark = { matrix: T.Matrix4; age: number; opacity: number }
 const capacity = 1584
 export class Effects {
   jelly: Splash
@@ -49,7 +56,7 @@ export class Effects {
   private color = new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4)
   private fade = new T.InstancedBufferAttribute(new Float32Array(660), 1)
   private puffs: Puff[] = []
-  private marks: Rubber[] = []
+  private marks: TreadMark[] = []
   private pose = new T.Object3D()
   private rng = random(1902)
   private last = 0
@@ -108,7 +115,10 @@ export class Effects {
     this.spray.layers.set(FX)
     this.spray.renderOrder = 2
     stage.scene.add(this.spray)
-    const rubber = material('Rubber trails', shader(tire, uv(), attribute('opacityTrack', 'float')))
+    const rubber = material(
+      'Rubber trails',
+      shader(tire, uv(), attribute('opacityTrack', 'float'), positionWorld),
+    )
     rubber.transparent = true
     rubber.depthWrite = false
     const tread = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
@@ -277,7 +287,28 @@ export class Effects {
               pose.position.set(x - car.vx * dt * 0.5, 0.023, z - car.vz * dt * 0.5)
               pose.scale.set(0.316, 1, size)
               pose.updateMatrix()
-              this.marks.push({ matrix: pose.matrix.clone(), age: 0 })
+              this.marks.push({ matrix: pose.matrix.clone(), age: 0, opacity: 0.594 })
+            } else if (ride?.track.country && axle && loose > 0.04 && speed > 2) {
+              // Reuse the skid pass. The raised lip and the gradient are
+              // high enough to hide a horizontal mark in the verge.
+              const half = side * car.spec.track[axle]
+              const u =
+                ride.u + half * Math.cos(ride.yaw) + longitudinal * Math.sin(ride.yaw) - ride.du * dt * 0.5
+              const span = (ride.v * dt) / clamp(1 - ride.u * ride.point.sideBend, 0.87, 1.13)
+              const p = ride.track.at(
+                ride.s + longitudinal * Math.cos(ride.yaw) - half * Math.sin(ride.yaw) - span * 0.5,
+              )
+              const grade = Math.atan((chamfer(u + 0.15) - chamfer(u - 0.15)) / 0.3)
+              pose.position.copy(onTrack(p, u, 0.078 + chamfer(u)))
+              pose.rotation.set(
+                Math.asin(p.forward.y),
+                -roadYaw(p) - Math.atan(ride.du / ride.v),
+                Math.asin(p.right.y) + grade,
+                'YXZ',
+              )
+              pose.scale.set(0.41, 1, Math.hypot(ride.v, ride.du) * dt + 0.115)
+              pose.updateMatrix()
+              this.marks.push({ matrix: pose.matrix.clone(), age: 0, opacity: -0.93 * loose })
             }
           }
         }
@@ -326,7 +357,7 @@ export class Effects {
         this.marks.splice(i, 1)
         continue
       }
-      this.fade.setX(this.skids.active, 0.594 * (1 - mark.age / 12))
+      this.fade.setX(this.skids.active, mark.opacity * (1 - mark.age / 12))
       this.skids.setMatrixAt(this.skids.active++, mark.matrix)
     }
     this.skids.instanceMatrix.needsUpdate = true

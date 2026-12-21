@@ -5,6 +5,7 @@ import { Game } from '../src/game/game.ts'
 import { skyway, towerId, towerTrack, alpineId, alpineTrack } from '../src/game/skyway.ts'
 import { attach } from '../src/game/ride.ts'
 import { neutral } from '../src/game/physics.ts'
+import { layout, type Action } from '../src/game/pickups.ts'
 import { Duel } from '../src/net/duel.ts'
 import {
   displayCode,
@@ -38,12 +39,14 @@ test('A slow online renderer keeps the same launch, boost, gate and travel as a 
   function run(fps: number) {
     let now = 0
     const gates: number[] = []
+    const items: number[] = []
     const duel = new Duel(
       0,
       { ...lobby(4), course: towerId, start: 1000 },
       () => now,
-      (pose, immediate) => {
-        if (immediate) gates.push(pose[12])
+      (pose, immediate, _nitro, action) => {
+        if (action && 'take' in action) items.push(action.take)
+        else if (immediate) gates.push(pose[12])
       },
       () => {},
     )
@@ -61,8 +64,9 @@ test('A slow online renderer keeps the same launch, boost, gate and travel as a 
       assert.equal(duel.elapsed, (now - 1000) / 1000)
     }
     assert.ok(gates.length > 0 && gates[0] === 1)
+    assert.equal(items[0], 0)
     assert.ok(g.lap.s > 206 && g.nitro.cooldown > 17.9 && g.nitro.cooldown < 18.1)
-    return [g.timer, g.lap.s, g.player.speed, g.nitro.cooldown, ...gates]
+    return [g.timer, g.lap.s, g.player.speed, g.nitro.cooldown, gates, items]
   }
   const fast = run(60)
   for (const rate of [12, 8, 5, 4]) assert.deepEqual(run(rate), fast)
@@ -264,6 +268,108 @@ function session(room: Room) {
     },
   }
 }
+
+test('The room checks pickup locations, personal charges and round identity across hibernation', () => {
+  const group = session(lobby(4))
+  for (const i of [0, 1, 2, 3]) group.ready(i)
+  const item = layout(new Circuit(0), 1)[0]
+  const pose: Pose = [item.x, item.z, 0, 0, -22, 0, 3500, 2, 1, 0, 0, 0, 0, item.s]
+  const action = (slot: number, action: Action, at: Pose = pose, start = group.room.start) => {
+    const other = group.sockets[(slot + 1) % 4]
+    const before = other.latest
+    group.tell(slot, { type: 'power', action, start, pose: at })
+    return other.latest !== before ? other.latest : undefined
+  }
+  assert.equal(action(0, { use: 0 }), undefined)
+  const start = group.advance(8)
+  assert.equal(action(0, { use: 0 }, pose, start - 1), undefined)
+  assert.equal(action(0, { use: 0 }, pose.with(12, 4) as Pose), undefined)
+  assert.equal(action(0, { use: 0 }, pose.with(0, -4000) as Pose), undefined)
+  assert.equal(action(0, { use: 0 })?.type, 'pose')
+  for (const peer of group.sockets.slice(1)) {
+    assert.equal(peer.latest?.type, 'pose')
+    assert.ok(peer.latest && 'kind' in peer.latest)
+    assert.equal(peer.latest.kind, 0)
+    assert.equal(peer.latest.slot, 0)
+    assert.deepEqual(peer.latest.pose, pose)
+  }
+  group.wake()
+  assert.equal(action(0, { use: 0 }), undefined)
+  assert.equal(action(0, { take: 0 }, pose.with(1, -9) as Pose), undefined)
+  assert.equal(action(0, { take: 255 }), undefined)
+  assert.equal(action(0, { use: 0 }), undefined)
+  assert.equal(action(0, { take: 0 }), undefined)
+  group.wake()
+  assert.equal(action(0, { use: 0 })?.type, 'pose')
+  action(0, { take: 0 })
+  assert.equal(action(0, { use: 0 }), undefined)
+  // Every driver has their own copy of the pickup. Two consecutive
+  // actions and a gate packet may all arrive within 20 ms.
+  action(1, { take: 0 })
+  assert.equal(action(1, { use: 0 })?.type, 'pose')
+  assert.equal(action(1, { use: 0 })?.type, 'pose')
+  assert.equal(action(1, { use: 0 }), undefined)
+  assert.equal(action(1, { use: 2 })?.type, 'pose')
+  assert.deepEqual(group.room.gates, [0, 0, 0, 0])
+})
+
+test('A delayed power update uses the deployment point on the pass and the shared race clock', () => {
+  const room = { ...lobby(2), course: alpineId, start: 1000 }
+  const g = new Game()
+  g.start(
+    true,
+    new Duel(
+      0,
+      room,
+      () => 10000,
+      () => {},
+      () => {},
+    ),
+  )
+  g.mode = 'race'
+  const s = 6907,
+    p = alpineTrack.at(s)
+  const pose: Pose = [
+    p.pos.x,
+    p.pos.z,
+    0,
+    0,
+    -40,
+    0,
+    3820,
+    4,
+    1,
+    0,
+    0,
+    0,
+    0,
+    s,
+    s,
+    1,
+    40,
+    0,
+    p.pos.y,
+    0,
+    0,
+    0,
+    0,
+    0,
+  ]
+  const packet = { type: 'pose' as const, slot: 1, start: 1000, now: 9600, pose }
+  g.receivePower({ ...packet, kind: 1, start: 900 })
+  assert.equal(g.powers.slicks.length, 0)
+  g.receivePower({ ...packet, kind: 1 })
+  const slick = g.powers.slicks[0]
+  assert.equal(slick.owner, g.rival)
+  assert.ok(Math.abs(slick.s! - (s - 6.2)) < 0.001)
+  assert.equal(slick.u, 1)
+  assert.equal(slick.left, 11.6)
+  g.receivePower({ ...packet, kind: 2 })
+  assert.equal(g.rival.smoke, 4.6)
+  g.receivePower({ ...packet, kind: 0, now: 3000 })
+  assert.equal(g.rival.glue, 0)
+  assert.equal(g.player.glue, 0)
+})
 
 test('The room accepts the 448 metre summit and all Alpine Escape gates in order', () => {
   const group = session({ ...lobby(4), course: alpineId })

@@ -65,7 +65,7 @@ try {
             ? '#panel button,#panel input,#panel select,#panel label,#panel a,#panel #title,#roomCourse,#waitFor span'
             : mode === 'garage'
               ? '#buttons button,#github,#garage button,#credit,#model,.identity h1,.specInfo'
-              : '#rank,#navigation,#buttons button,#touch button,#radioToast,#mapWrap,#gauge,#nitro,#count:not(:empty),#note,#drift:not(:empty),#regain'
+              : '#rank,#navigation,#buttons button,#touch button,#powers button,#radioToast,#mapWrap,#gauge,#nitro,#count:not(:empty),#note,#drift:not(:empty),#regain'
         const regions = [...document.querySelectorAll(selector)]
           .map((el) => ({
             id: el.id || el.dataset.hold || el.htmlFor || el.tagName,
@@ -223,12 +223,23 @@ try {
     await p.waitForFunction(() => car.hand > 0.6)
     await touch('touchEnd')
     await p.waitForFunction(() => car.hand < 0.1)
+    const oil = await p.locator('#power1').boundingBox()
+    await touch('touchStart', [gas])
+    await touch('touchStart', [gas, { id: 5, x: oil.x + oil.width / 2, y: oil.y + oil.height / 2 }])
+    await p.waitForFunction(() => game.powers.slicks.length === 1 && car.throttle > 0.6)
+    await touch('touchEnd')
     await c.detach()
     console.log('multi-touch gas, steering override, nitro, drift and cancellation passed')
   } else {
     await tap('#nitro')
     await p.waitForFunction(() => car.driveRatio === 3 && game.nitro.remaining > 5)
+    await tap('#power1')
   }
+  await tap('#power0')
+  await tap('#power2')
+  await p.waitForFunction(() => car.glued && car.smoke > 0 && game.powers.slicks.length === 1)
+  assert.deepEqual(await p.evaluate(() => game.powers.kit.stock), [0, 0, 0])
+  console.log(tag, 'touch glue, oil and smoke passed')
   await scan('roam')
   await size(390, 844)
   await tap('#changeView')

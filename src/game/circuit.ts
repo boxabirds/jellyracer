@@ -234,6 +234,8 @@ export function braking(lap: Progress, car: Car, wet: number) {
   const friction = 9.81 * car.spec.grip * (1 - 0.131 * wet)
   const target = Math.sqrt(friction * cornerRadius) * 1.265
   const toBend = corner ? corner.s - lap.s - cornerRadius * Math.PI * 0.25 : Infinity
+  if (car.glued && car.glue * speed > toBend + cornerRadius * Math.PI * 0.5)
+    return { target, margin: Infinity, brake: false }
   const slow = Math.max(0, speed * speed - target * target) / (2 * Math.min(11.4, friction * 0.926))
   const margin = toBend - slow - speed * 0.387
   return { target, margin, brake: margin < 0 && speed > target + 1.45 && toBend > -22.8 }

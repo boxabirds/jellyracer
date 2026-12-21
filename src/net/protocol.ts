@@ -1,4 +1,5 @@
 import type { Series } from '../game/rounds.ts'
+import type { Power } from '../game/pickups.ts'
 
 export type Driver = { name: string; car: number; ready: boolean }
 export const MAX_DRIVERS = 4
@@ -51,11 +52,15 @@ export type SkyPose = [
   mode: number,
 ]
 export type Pose = StreetPose | SkyPose
+type PoseUpdate = { type: 'pose'; now: number; start: number; pose: Pose; slot?: number; nitro?: number }
+// Older browsers can still read the deployment pose during a rolling release.
+export type PowerUpdate = PoseUpdate & { slot: number; kind: Power }
 export type Update =
+  | PowerUpdate
   | { type: 'state'; slot: number; room: Room; now: number }
   | { type: 'error'; reason: string }
   | { type: 'pong'; now: number; sent: number }
-  | { type: 'pose'; now: number; start: number; pose: Pose; slot?: number; nitro?: number }
+  | PoseUpdate
 
 // Use an unbroken six-digit key on the wire, including leading zeros.
 // Earlier links used the original 32-digit query and short preview paths.

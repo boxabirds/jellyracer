@@ -37,6 +37,11 @@ for (const touch of [false, true]) {
     await page.keyboard.down('w')
     await page.waitForFunction(() => car.z < -32)
     await shot('star')
+    if (touch) {
+      await page.setViewportSize({ width: 844, height: 390 })
+      await shot('landscape')
+      await page.setViewportSize({ width: 390, height: 844 })
+    }
     await page.waitForFunction(() => game.tour.found.size === 1)
     await page.waitForFunction(() => game.companion.destination !== 0)
     await page.keyboard.up('w')

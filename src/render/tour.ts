@@ -19,12 +19,11 @@ import { makeTrail } from './trail.ts'
 import common from './common.wgsl?raw'
 import resident from './resident.wgsl?raw'
 
-export async function makeTour(stage: Stage) {
-  const trail = makeTrail(stage)
+export function jellyMaterial(stage: Stage) {
   const { probe, light } = stage
   const env = cubeTexture(probe.texture)
   const painted = material(
-    'Star jelly',
+    'Jelly collectibles',
     shader(
       resident + common,
       positionWorld,
@@ -46,6 +45,11 @@ export async function makeTour(stage: Stage) {
     ),
   )
   painted.transparent = true
+  return painted
+}
+
+export async function makeTour(stage: Stage, painted = jellyMaterial(stage)) {
+  const trail = makeTrail(stage)
   const geo = new Batch()
     .model(await sculta('star'), {
       gold: [0xffc921, 4],

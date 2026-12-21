@@ -42,6 +42,10 @@ try {
     Number(process.env.START_TIME || (skyline ? 10.5 : 1.5)),
     { timeout: 110000 },
   )
+  if (process.env.POWERS) {
+    for (const key of ['1', '2', '3']) await page.keyboard.press(key)
+    assert.ok(await page.evaluate(() => car.glued && car.smoke > 0 && game.powers.slicks.length === 1))
+  }
   const result = await page.evaluate(
     async ({ seconds, vsync }) => {
       const { renderer } = stage

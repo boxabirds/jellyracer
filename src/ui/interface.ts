@@ -16,6 +16,8 @@ import type { Chase } from '../render/camera.ts'
 import { Photo } from '../render/photo.ts'
 import type { Stage } from '../render/stage.ts'
 import { Input } from './controls.ts'
+import { bindPowers } from './power-bar.ts'
+import { powers, type Power } from '../game/pickups.ts'
 import { Pad, navigatePanel, type PadButton } from './pad.ts'
 import { icon, type Icon } from './icons.ts'
 import { district, Minimap } from './map.ts'
@@ -67,6 +69,7 @@ export class Interface {
   private picker: CircuitPicker
   private fromPause = false
   private map: Minimap
+  private updatePowers: () => void
   private game: Game
   private chase: Chase
   private stage: Stage
@@ -97,6 +100,7 @@ export class Interface {
     this.stage = stage
     this.sound = sound
     byId('ui').innerHTML = view
+    this.updatePowers = bindPowers(game)
     this.map = new Minimap(byId('map'))
     this.input = new Input((code) => this.command(code))
     this.photo = new Photo(stage)
@@ -579,9 +583,9 @@ export class Interface {
             Y: 'KeyC',
             L3: 'KeyB',
             Up: 'KeyR',
-            Down: 'KeyT',
-            Left: 'Slash',
-            Right: 'KeyM',
+            Down: this.pad.rear ? 'Digit2' : 'KeyT',
+            Left: this.pad.rear ? 'Digit1' : 'Slash',
+            Right: this.pad.rear ? 'Digit3' : 'KeyM',
             R3: 'KeyN',
             View: 'KeyG',
             RB: 'KeyH',
@@ -654,7 +658,10 @@ export class Interface {
       if (code === 'Space') this.start(true)
       this.selector()
     } else if (code === 'Space') game.boost()
-    else if (code === 'KeyN') this.sound.radio.next()
+    else if (/^(Digit|Numpad)[123]$/.test(code)) {
+      const id = (Number(code.at(-1)) - 1) as Power
+      if (!game.usePower(id) && !game.powers.kit.stock[id]) this.note('Collect ' + powers[id].toLowerCase())
+    } else if (code === 'KeyN') this.sound.radio.next()
     else if (code === 'KeyG') this.open('guide')
     else if (code === 'KeyR') game.recover()
     else if (code === 'KeyC') {
@@ -1011,9 +1018,20 @@ export class Interface {
     if (goal.name === 'Pearl Bridge' && goal.end - s < 194)
       goal = skyway.sections.find((p) => p.kind === 'spiral')!
     const ahead = goal.start - s
+    const held = player.glued && player.glue * player.groundSpeed > goal.end - s
+    if (held && (goal.kind === 'turn' || (goal.kind === 'tunnel' && goal.turn))) {
+      this.direction(
+        'turn',
+        goal.turn < 0,
+        goal.turn < 0 ? 'TURN LEFT' : 'TURN RIGHT',
+        ahead > 0 ? ahead : goal.end - s,
+        false,
+      )
+      return
+    }
     if (goal.kind === 'spiral') {
       const speed = player.groundSpeed * 3.6
-      const brake = speed > 146 && ahead < (speed ** 2 - 130 ** 2) / 220 + 36
+      const brake = !held && speed > 146 && ahead < (speed ** 2 - 130 ** 2) / 220 + 36
       this.direction(
         'turn',
         false,
@@ -1040,12 +1058,12 @@ export class Interface {
       const speed = player.groundSpeed * 3.6
       const limit = 5 * Math.round(0.72 * (pin ? driftSpeed(goal.radius) : Math.sqrt(9.3 * goal.radius)))
       const brake = speed > limit + 9 && ahead < (speed ** 2 - limit ** 2) / 203 + 39
-      const warning = r && r.snow > 0.38 && ahead > 60
+      const warning = !player.glued && r && r.snow > 0.38 && ahead > 60
       const label = brake
         ? 'Brake to ' + limit + ' km/h'
         : warning
           ? 'SNOW · LOW GRIP'
-          : pin && ahead < 64
+          : pin && ahead < 64 && !player.glued
             ? 'DRIFT ' + side
             : pin
               ? 'HAIRPIN ' + side
@@ -1270,6 +1288,7 @@ export class Interface {
     text('gear', player.gear === -1 ? 'R' : String(player.gear))
     text('revInfo', Math.round(player.rpm / 50) * 50 + ' RPM')
     const { nitro } = game
+    this.updatePowers()
     const armed = mode === 'countdown' && !this.pane && (this.input.held('Space') || this.pad.nitroHeld)
     const state = armed ? 'armed' : nitro.remaining ? 'active' : nitro.cooldown ? 'refill' : 'ready'
     const button = byId('nitro')
@@ -1394,6 +1413,7 @@ export class Interface {
         carPos.y < 0.82 &&
         carPos.y > -0.95 &&
         distance(rival, view) < 112 &&
+        !game.powers.obscured(view, rival) &&
         (view.ride && rival.ride
           ? Math.abs(view.ride.s - rival.ride.s) < 78
           : wallDistance(

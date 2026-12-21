@@ -305,10 +305,12 @@ export class Friends {
         return
       }
       if (data.type === 'pose') {
+        if ('kind' in data) return this.game.receivePower(data)
         const race = this.game.online
         if (race?.room.start === data.start) race.receive(data.pose, data.now, data.nitro, data.slot)
         return
       }
+      if (data.type !== 'state') return
       const first = !this.room
       if (first) {
         this.creating = false
@@ -350,10 +352,19 @@ export class Friends {
             this.slot,
             room,
             () => performance.now() + this.offset,
-            (pose, immediate, nitro) => {
+            (pose, immediate, nitro, action) => {
               if (socket.readyState === 1 && (socket.bufferedAmount < 64000 || immediate)) {
                 const sampled = Math.round(performance.now() + this.offset)
-                socket.send(JSON.stringify({ type: 'pose', start: room.start, sampled, pose, nitro }))
+                socket.send(
+                  JSON.stringify({
+                    type: action ? 'power' : 'pose',
+                    start: room.start,
+                    sampled,
+                    pose,
+                    nitro,
+                    action,
+                  }),
+                )
               }
             },
             () => {

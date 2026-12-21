@@ -12,13 +12,27 @@ import { Weather } from './weather.ts'
 import { mallRoof } from './mall.ts'
 import { Wipers } from './wipers.ts'
 import { Nitro } from './nitro.ts'
+import { PowerField } from './powers.ts'
+import { isPower, location, type Power } from './pickups.ts'
 import { hasNextRound, newSeries, scoreRound, type Series } from './rounds.ts'
 import type { Duel } from '../net/duel.ts'
-import { gridLanes, occupied, racingSlots } from '../net/protocol.ts'
+import { gridLanes, occupied, racingSlots, type PowerUpdate } from '../net/protocol.ts'
 
 export type Mode = 'garage' | 'countdown' | 'race' | 'roam' | 'results'
 export type Notice =
-  'start' | 'gate' | 'impact' | 'bump' | 'finish' | 'count' | 'reset' | 'star' | 'fall' | 'nitro'
+  | 'start'
+  | 'gate'
+  | 'impact'
+  | 'bump'
+  | 'finish'
+  | 'count'
+  | 'reset'
+  | 'star'
+  | 'fall'
+  | 'nitro'
+  | 'pickup'
+  | 'power'
+  | 'slick'
 export const difficulties = ['Cruise', 'Sport', 'Pro']
 export class Game {
   time = 0
@@ -28,6 +42,7 @@ export class Game {
   weather = new Weather()
   wipers = new Wipers()
   nitro = new Nitro()
+  powers = new PowerField()
   crowd = new Crowd()
   tour = new Tour()
   rejoin = new Rejoin()
@@ -140,6 +155,7 @@ export class Game {
   park() {
     if (this.crowd.mall) this.crowd = new Crowd()
     this.nitro = new Nitro()
+    this.powers = new PowerField()
     this.rejoin.reset()
     this.online = undefined
     this.soloSeries = undefined
@@ -185,6 +201,7 @@ export class Game {
     this.wipers.reset()
     this.paused = false
     this.route(this.course)
+    this.powers = new PowerField(this.circuit, this.difficulty)
     this.weather.begin(online?.room.start)
     if (online || this.circuit.mall || this.crowd.mall) this.crowd = new Crowd(this.circuit.mall)
     this.companion = new Companion()
@@ -219,6 +236,27 @@ export class Game {
     if (!this.nitro.fire(this.player)) return false
     this.onEvent('nitro', 1, this.player)
     return true
+  }
+  usePower(kind: Power) {
+    if (
+      this.paused ||
+      this.out ||
+      !isPower(kind) ||
+      (this.mode !== 'race' && this.mode !== 'roam') ||
+      this.lap.finish
+    )
+      return false
+    if (!this.powers.use(this.player, kind)) return false
+    this.online?.publish(this.player, this.lap, neutral(), true, { use: kind })
+    this.onEvent('power', kind, this.player)
+    return true
+  }
+  receivePower(event: PowerUpdate) {
+    if (this.online?.room.start !== event.start || !this.racing) return
+    const car = this.opponents.find((o) => o.slot === event.slot)?.car
+    if (!car) return
+    const age = Math.max(0, this.online.elapsed - (event.now - event.start) / 1000)
+    this.powers.apply(car, event.kind, age, location(event.pose), this.circuit)
   }
   get canRecover() {
     return !this.online && !this.out && (this.racing || this.mode === 'roam')
@@ -393,6 +431,7 @@ export class Game {
     this.timer = online ? Math.max(this.timer, online.elapsed) : this.timer + dt
     this.racePace = Math.min(this.racePace, this.difficulty)
     this.countdown = Math.max(-5, this.countdown - dt)
+    if (this.powers.tick(this.drivers, dt, player)) this.onEvent('slick', 1, player)
     const pace = this.mode === 'roam' ? 0.74 : [0.663, 0.839, 1.016][this.difficulty]
     const guide =
       this.mode === 'roam' && !rival.ride
@@ -402,14 +441,21 @@ export class Game {
       for (const o of this.opponents) online.predict(o.car, o.lap, wet, dt, false, o.slot)
       if (this.out) return
     } else {
+      if (this.mode === 'race') this.powers.defend(rival, player, this.difficulty)
+      const visibility = this.powers.visibility(rival, dt)
       const ai = this.aiLap.finish
         ? { ...neutral(), brake: rival.speed > 0.67 ? 0.52 : 0 }
-        : (guide ?? this.pilot.drive(rival, player, wet, pace, dt))
+        : (guide ?? this.pilot.drive(rival, player, wet, pace * visibility, dt))
       this.drive(rival, ai, wet, dt)
     }
     this.nitro.tick(player, dt)
     this.drive(player, input, wet, dt)
     if (this.out) return
+    const pickup = this.powers.pickup(player, this.mode === 'roam')
+    if (pickup) {
+      online?.publish(player, this.lap, input, true, { take: pickup.id })
+      this.onEvent('pickup', pickup.kind, player)
+    }
     this.topSpeed = Math.max(this.topSpeed, player.groundSpeed)
     for (let i = 0; i < this.drivers.length; i++) {
       const a = this.drivers[i]
@@ -432,6 +478,7 @@ export class Game {
         this.onEvent('impact', hit * (car === player ? 1 : 0.47), car)
     }
     const drifting =
+      !player.oil &&
       !player.ride?.air &&
       !player.ride?.jump &&
       player.slip > 0.248 &&

@@ -3,7 +3,8 @@ import { buildMall } from './render/mall.ts'
 import { buildSkyline } from './render/skyline.ts'
 import { loadValley } from './render/valley.ts'
 import { makeCabin } from './render/cabin.ts'
-import { makeTour } from './render/tour.ts'
+import { jellyMaterial, makeTour } from './render/tour.ts'
+import { makePowers } from './render/powers.ts'
 import { stops } from './game/tour.ts'
 import { celebration } from './render/confetti.ts'
 import { Effects } from './render/effects.ts'
@@ -20,6 +21,7 @@ import { cars } from './game/cars.ts'
 import type { Skyway } from './game/skyway.ts'
 import { courses } from './game/circuit.ts'
 import { Game } from './game/game.ts'
+import { powers } from './game/pickups.ts'
 import { roomId } from './net/protocol.ts'
 import { distance, smooth } from './game/math.ts'
 import { snowLine } from './game/snow.ts'
@@ -49,7 +51,8 @@ async function main() {
   const world = await metropolis(stage)
   const north = stage.scene.getObjectByName('North waterfront')
   stage.bake()
-  const displayTour = await makeTour(stage)
+  const jelly = jellyMaterial(stage)
+  const [displayTour, displayPowers] = await Promise.all([makeTour(stage, jelly), makePowers(stage, jelly)])
   const cabin = await cabinReady
   const valley = await landscape
   const sprinkle = celebration(stage)
@@ -104,6 +107,21 @@ async function main() {
     }
     if (event === 'count') sound.chime(param === 0 ? 935 : 498)
     if (event === 'nitro') ui.pad.pulse(0.42, 0.68, 210)
+    if (event === 'pickup') {
+      sound.chime([1245, 1397, 1568][param])
+      ui.note(powers[param] + '  +1')
+      ui.pad.pulse(0.04, 0.36, 68)
+    }
+    if (event === 'power') {
+      sound.pop(0.52)
+      ui.pad.pulse(0.13, 0.54, 113)
+      if (param === 1) ui.note('Oil slick dropped')
+    }
+    if (event === 'slick') {
+      sound.pop(0.76)
+      ui.note(car.glue ? 'Oil overrides glue!' : 'Oil slick!')
+      ui.pad.pulse(0.42, 0.74, 293)
+    }
     if (event === 'bump' && source) {
       sound.pop(1)
       effects.jelly.splash(source, wardrobe[param])
@@ -225,6 +243,7 @@ async function main() {
     world.update(game.time, inMall, inAlps)
     marker.draw(game, photo.active)
     displayTour(game, photo.active)
+    displayPowers(game, photo.active)
     sprinkle(game)
     effects.update(stage, game)
     stage.light.player.value.set(car.x, car.z, car.heading, car.brake)

@@ -19,6 +19,8 @@ const state = (car: Car, volume: number, pan = 0) => ({
   speed: Math.abs(car.speed),
   slip: car.ride?.air || car.ride?.jump ? 0 : car.slip,
   spin: car.ride?.air || car.ride?.jump ? 0 : car.tyres.spin,
+  leftGrass: car.ride?.grass ? (car.ride.loose(car, 0) + car.ride.loose(car, 2)) * 0.5 : 0,
+  rightGrass: car.ride?.grass ? (car.ride.loose(car, 1) + car.ride.loose(car, 3)) * 0.5 : 0,
   leftWater: car.ride?.air || car.ride?.jump ? 0 : (car.film[0] + car.film[2]) * 0.5,
   rightWater: car.ride?.air || car.ride?.jump ? 0 : (car.film[1] + car.film[3]) * 0.5,
   volume,

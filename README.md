@@ -41,11 +41,16 @@ Click a circuit to open it in the garage. Press **Space** to race or **F** to ex
 | Steer, accelerate and brake | **WASD** or arrow keys |
 | Nitro | **Space** while driving, or hold through the countdown |
 | Drift | **Q** while steering |
+| Glue for five seconds | **1** while driving |
+| Drop an oil slick | **2** while driving |
+| Smoke exhaust for five seconds | **3** while driving |
 | Switch between chase and cockpit | **Tab** |
 | Toggle windscreen wipers | **E** |
 | Open map or return to the track | **G** for the map, **R** to recover in solo play |
 | Change weather or lighting | **T** or **L** |
 | Skip a song or mute | **N** or **M** |
+
+Each round starts with one charge of each [power-up](docs/drivers-guide.md#power-ups). Drive through matching jelly bottles for refills. Cruise has the most bottles. Oil cuts through glue, so watch the road ahead when you boost through a bend.
 
 Phones support touch and tilt steering. See the [full controls](docs/drivers-guide.md#controls) for gamepads, camera views and photo mode.
 

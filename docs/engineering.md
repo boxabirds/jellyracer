@@ -12,6 +12,7 @@ The modelling language is [Sculta](https://github.com/wrong-nebula/sculta). The 
 - `npm run models -- sakura ramune yuzu boba wheel` rebuilds just that selection.
 - `npm run models -- fir orchard cottage windmill sails lamb blossoms bunny` rebuilds the eight Sculta models for Meadow Run.
 - `npm run models -- spruce gondola snowpal` rebuilds the snow-covered fir, cable car and snow figure for Alpine Escape.
+- `npm run models -- refill` rebuilds the Sculta jelly bottle. The dashboard and the bottle label share the same vector paths.
 - Streets, architecture, shop signs, the sky and the race fixtures are made at runtime. Blocks batch their geometry by material. A local canvas atlas draws shop fronts, interior layers, illustrated posters and signage. The menu links to [Scott Sun’s Jelly Baby](https://github.com/scottstts/Jelly-Baby).
 
 ## The simulation
@@ -66,6 +67,14 @@ The ascent and descent meet at 448 m. Each side has five 180° hairpins. The dif
 
 The terrain follows the road survey and blends back into Meadow Run. Distant tiles use fewer triangles while sharing every edge vertex. The view at Skyline Vista includes the original valley road, windmills, balloons and a simplified version of the city built from the same tower footprints and heights.
 
+## Power-ups
+
+`src/game/pickups.ts` lays out bottles every 130, 220 or 365 metres from the 100 m mark. It skips jumps and inversions. The race simulation and the Worker share the pickup test. The road coordinate and lane offset separate different levels of a spiral. Each driver has a small bitset of collected bottles and a count for each type.
+
+`src/game/powers.ts` simulates the oil and smoke at the same fixed step as the tyres. Glue rotates the velocity along the steered heading on streets. On a banked road it supplies the lateral force required by the bend. Oil takes priority over glue, kicks the car sideways on contact and cuts the available tyre force to 16 percent. The remaining charge time keeps counting down.
+
+Oil meshes follow the actual camber, elevation and curved road surface. A WebGPU shader combines the local reflection probe with a thin-film colour pattern. Smoke uses instanced quads with a procedural density texture. Individual exhaust jets bridge the distance between smoke samples at high speed.
+
 ## WebGPU rendering
 
 `src/render/stage.ts` checks adapter availability before initialising `WebGPURenderer`, disables its fallback and verifies the active backend. The map and interface use DOM, SVG and Canvas 2D. All 3D rendering requires WebGPU.
@@ -107,6 +116,8 @@ The host sets the minimum grid size from two to four. The server checks driver n
 Each browser simulates its own car, estimates the server clock with round trips and publishes motion at about 20 Hz, plus immediate gate crossings. Each peer predicts up to three opponents independently. On a loop it uses track distance and local angles. During a fall it follows world coordinates. Every car has its own shell, suspension, nitro, spray, lights and map marker. A driver sends a normalised boost level. Peers apply the selected car’s multiplier and the Worker checks the speed against the same car’s boosted limit on the elevated circuit. The nearest rival supplies the spatial engine channel.
 
 The Worker validates ordered crossings and compares progress at a common time. At 200 km/h a car covers 2.8 metres in the 50 ms between updates. Using a common time stops that delay from favouring a more recent packet. Positions hold for differences below 30 cm. The first valid final crossing received by the room wins. A Pro edge departure removes that driver from the running order and allows them to watch the remaining drivers. These are friendly races with client-side physics.
+
+Power actions carry the car pose and round start time. The room checks the active grid, race clock, pose, current gate and available charges. It confirms pickup proximity before updating the driver's socket attachment. Only a spent charge is relayed to the other drivers. They place the slick at the original position and adjust effect timers for transit time.
 
 ## Deployment
 
@@ -156,6 +167,8 @@ Use Node.js 24. Browser tests use the installed Google Chrome through `playwrigh
 | `COURSE=5 WIDE=1 VERTICAL=1 node scripts/skyline.mjs` | Capture the tunnel mouth and city merge from the wide portrait camera |
 | `COURSE=6 COCKPIT=1 LIGHT=1 RAIN=2 node scripts/skyline.mjs` | Check the full country course in heavy rain from the cockpit |
 | `node scripts/alpine.mjs` | Inspect the Alpine Escape climb, hairpins, snow, night driving and valley views |
+| `node scripts/powers.mjs` | Drive through a refill, trigger all three powers and inspect oil, smoke, the cockpit and the results screen |
+| `COURSE=7 LAP=1 node scripts/party.mjs` | Race four cars over the mountain and check that each client sees all three powers on Skyline Vista |
 | `COURSE=7 CAR=2 NAME=alpine-run node scripts/race.mjs` | Race Mochi over the pass and verify all 27 gates |
 | `COURSE=6 node scripts/sections.mjs` | Measure GPU queue time, draw calls and triangle counts at fixed stations with an uncapped browser |
 | `npm run soundcheck` | Ten-second stereo WAV renders of all four engines in `captures/audio/` |
@@ -185,6 +198,8 @@ The separate package test uses the system `zip` and `unzip` commands. Fresh desk
 Mobile tests use 13 browser sizes from 320 × 568 to 1024 × 768 and cover both orientations. The input harness simulates motion events and permission responses. A separate iOS simulator run checked layout, but the simulator could not supply a WebGPU adapter. Physical phone performance, accelerometer response and controller vibration remain hardware checks.
 
 ### Live multiplayer checks
+
+Four independent Chrome sessions raced Alpine Escape on Pro on the local Cloudflare Worker. Each saw all four cars cross Sundew Bridge and climb above 440 m. All four registered glue, oil and smoke on Skyline Vista, then agreed on the finishing order and the winning time of 6:05.550.
 
 For Meadow Run, four separate Chrome sessions raced on the local Cloudflare Worker using all four cars. Each session saw all four cars cross Sundew Bridge and climb Windmill Ridge. The clients agreed on the order and finishing time of 1:52.214. The same room accepted a rematch, two departures and a new three-driver race after reload. The fixed-input timing test in `tests/multiplayer.test.ts` compares a 60 Hz frame schedule with 12, 8, 5 and 4 Hz schedules for the same start, nitro and gate crossing.
 
@@ -234,6 +249,12 @@ The 22.6-second detour recording follows a Ramune RS from the garage through cir
 
 ### Alpine Escape
 
+In a 15-second test on Apple M2, the Ramune RS activated all three power-ups six seconds into a night race in heavy rain. Headless Chrome rendered 900 frames in 15.014 seconds at 1881 × 1222 with audio enabled. The mean was 59.95 FPS. Frame intervals were 17.8 ms at the 95th percentile and 18.6 ms at the 99th percentile.
+
+```sh
+URL=http://127.0.0.1:5173/ VSYNC=1 POWERS=1 COURSE=7 START_TIME=6 SECONDS_TO_RUN=15 node scripts/throughput.mjs
+```
+
 On a local 1.12.0 build, the Ramune RS completed all 27 gates in 369.725 seconds with no barrier hits. The test used headless Chrome on Apple M2 with a 1280 × 832 viewport at 2×, automatic render resolution, dynamic weather, sound and an AI rival. The final buffers measured 1881 × 1222 pixels. Across 22,182 animation callbacks the mean rate was 60.00 FPS, the 95th percentile interval was 16.7 ms and the 99th percentile was 16.8 ms. This measures the browser callback rate on one machine.
 
 ```sh
@@ -241,6 +262,8 @@ URL=http://127.0.0.1:5173/ COURSE=7 LIGHTING=3 CAR=2 NAME=alpine-run node script
 ```
 
 ### Meadow Run
+
+At 1,840 m on Meadow Run, each car coasted for 0.3 seconds on dry asphalt, then repeated the test with two tyres in the grass. At 190.8 km/h the grass cost an extra 13.8–16.1 km/h across the four cars. At 79.2 km/h it cost an extra 1.1–3.1 km/h. The test in `tests/valley.test.ts` covers both sides of the road and checks that the bridge stays clear of the effect.
 
 On the Apple M2, `scripts/sections.mjs` measured the same ten fixed views at 1280 × 832 before and after the scenery changes in 1.10.2. The camera follows the Ramune RS in midday light. Each sample includes the road reflection where it is visible. The harness waits for the GPU every four frames. These measurements cover rendering only. They exclude physics, audio and the HUD.
 

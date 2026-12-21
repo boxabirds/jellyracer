@@ -34,6 +34,7 @@ try {
     await run('carousel')
     await run('cursor')
     await run('nitro')
+    await run('powers')
     await run('puddles')
     await run('rejoin')
     await run('rounds')

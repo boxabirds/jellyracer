@@ -27,7 +27,7 @@ Use Node.js 24. No installation of game packages or internet connection
 is needed. Leave the terminal open while playing. Use Ctrl+C to stop.
 Records and preferences are local to the browser and port.
 
-1 to 4      Sakura GT, Ramune RS, Yuzu R or Boba Jet
+1 to 4      Select a car in the garage
 Enter / Q   Open the circuit picker, then arrow keys to browse
 Enter       Start the selected race or accept the focused action
 Space       Quick race in the garage
@@ -37,6 +37,9 @@ G           City map and jelly stars
 W A S D     Drive, steer, brake and reverse
 Space       Nitro while driving
 Q           Handbrake drift while driving
+1           Glue for five seconds while driving
+2           Drop an oil slick behind your car
+3           Smoke exhaust for five seconds
 R           Back to track in solo play
 Tab         Driver view or return to your last chase view
 C / V       Chase, wide or cockpit view / hold to look back
@@ -62,6 +65,11 @@ nitro, with 3× speed for 7.5 seconds and a 15-second recharge.
 Choose 1 to 10 rounds beside Difficulty. Each round is one race on the
 selected circuit. You earn a point for every driver you beat. Choose
 Next round to keep playing. Rematch starts the scores over.
+
+Start with one charge of each power. Drive through the matching bottles
+to carry up to two of each. Cruise has the most refills. An oil slick
+lasts 12 seconds and overrides glue. On a gamepad, hold LB and use
+D-pad left for glue, down for oil or right for smoke.
 
 For a first run try the Ramune RS. Pin Central Line in free roam
 and drive straight ahead. Mochi will meet you beside the star.

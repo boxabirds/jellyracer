@@ -153,7 +153,8 @@ try {
       p.evaluate((index) => {
         const tick = game.tick.bind(game)
         const pilot = new game.pilot.constructor(game.circuit)
-        window.observed = { inverted: 0, covered: 0, diving: 0, bridge: 0, ridge: 0 }
+        window.observed = { inverted: 0, covered: 0, diving: 0, bridge: 0, ridge: 0, powers: 0 }
+        let summit = false
         game.tick = (input) => {
           if (game.mode === 'race' && game.timer > index * 1.15) {
             const other = game.opponents
@@ -163,6 +164,16 @@ try {
           }
           tick(input)
           if (game.mode === 'race' && game.circuit.skyline) {
+            if (game.circuit.track.alpine) {
+              if (index === 0 && !summit && car.ride?.s > 6775) {
+                summit = true
+                for (const action of [0, 1, 2]) game.usePower(action)
+              }
+              if (game.drivers[0].glued) window.observed.powers |= 1
+              if (game.powers.slicks.some((s) => s.owner === game.drivers[0] && s.s > 6700))
+                window.observed.powers |= 2
+              if (game.drivers[0].smoke) window.observed.powers |= 4
+            }
             for (const [i, driver] of game.drivers.entries()) {
               if (driver.ride?.up.y < -0.9) window.observed.inverted |= 1 << i
               if (driver.ride?.tube > 0.8) window.observed.covered |= 1 << i
@@ -197,7 +208,8 @@ try {
       ])
       console.log('Race', ...race)
       if (race[0] === 'results') break
-      if ([0, 20, 40, 60, 80, 100].includes(seconds)) await shot(a, 'race-' + seconds)
+      if ([0, 20, 40, 60, 80, 100, 160, 170, 180, 190, 200, 210, 220].includes(seconds))
+        await shot(a, 'race-' + seconds)
     }
     await mode('results')
     const results = await each((p) =>
@@ -224,9 +236,35 @@ try {
           diving: course === 5 ? 15 : 0,
           bridge: rural ? 15 : 0,
           ridge: rural ? 15 : 0,
+          powers: course === 7 ? 7 : 0,
         })
     }
   } else {
+    // Three different drivers trigger a power at the same instant. The
+    // third driver uses the touch HUD, the others use keyboard commands.
+    await Promise.all([a.keyboard.press('1'), b.keyboard.press('2'), c.tap('#power2')])
+    await each((p) =>
+      p.waitForFunction(
+        () =>
+          game.drivers[0].glued &&
+          game.drivers[2].smoke > 0 &&
+          game.powers.clouds.length &&
+          game.powers.slicks[0]?.owner === game.drivers[1],
+      ),
+    )
+    const active = await each((p) =>
+      p.evaluate(() => {
+        const oil = game.powers.slicks[0]
+        return [game.powers.kit.stock.join(''), +oil.x.toFixed(2), +oil.z.toFixed(2)]
+      }),
+    )
+    console.log('Personal stock, shared slick and smoke across all clients', active)
+    assert.deepEqual(
+      active.map((row) => row[0]),
+      ['011', '101', '110', '111'],
+    )
+    for (const value of active) assert.deepEqual(value.slice(1), [2.18, 18.2])
+    await shot(a, 'powers')
     await d.keyboard.down('w')
     await d.keyboard.press('Space')
     await Promise.all(
@@ -253,6 +291,7 @@ try {
       if (index === 0) {
         await a.locator('#nextTurn').filter({ hasText: 'Kai' }).waitFor()
         assert.equal(await a.isVisible('#nitro'), false)
+        assert.equal(await a.isVisible('#powers'), false)
         await a.waitForFunction(
           () =>
             game.viewCar !== car &&
@@ -280,6 +319,10 @@ try {
       await mode('countdown')
       const starts = await each((p) => p.evaluate(() => game.online.room.start))
       assert.equal(new Set(starts).size, 1)
+      for (const kit of await each((p) =>
+        p.evaluate(() => [...game.powers.kit.stock, game.powers.slicks.length, game.powers.clouds.length]),
+      ))
+        assert.deepEqual(kit, [1, 1, 1, 0, 0])
       await each((p) =>
         p
           .locator('#roundInfo')
@@ -287,6 +330,18 @@ try {
           .waitFor(),
       )
       await mode('race')
+      if (round === 2) {
+        await b.evaluate(() => car.place(-2.1, -108, 0))
+        await a.evaluate(() => {
+          car.place(-2.1, -80, 0)
+          car.vz = -18
+        })
+        await a.waitForFunction(() => game.powers.kit.stock[0] === 2)
+        await Promise.all([a.keyboard.press('1'), b.keyboard.press('2')])
+        await a.waitForFunction(() => car.oil > 0 && car.glue > 0 && !car.glued)
+        await shot(a, 'oil')
+        console.log('Refill and an opponent’s oil slick overriding glue passed')
+      }
       const winner = round === 2 ? d : a
       for (const p of racers.filter((p) => p !== winner)) {
         await p.evaluate(() => {

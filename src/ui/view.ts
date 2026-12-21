@@ -2,6 +2,7 @@ import { icon, type Icon } from './icons.ts'
 import { gauge } from './map.ts'
 import { cars, type CarSpec } from '../game/cars.ts'
 import { MAX_ROUNDS } from '../game/rounds.ts'
+import { powerBar } from './power-bar.ts'
 import brand from './brand.svg?raw'
 import { version } from '../../package.json'
 
@@ -31,6 +32,9 @@ const keys = [
   ['Steer', 'A D', '← →'],
   ['Nitro', 'Space'],
   ['Handbrake drift', 'Q'],
+  ['Glue · 5 seconds', '1'],
+  ['Drop an oil slick', '2'],
+  ['Smoke exhaust · 5 seconds', '3'],
   ['Driver view', 'Tab'],
   ['Cycle cameras', 'C'],
   ['Wipers', 'E', 'B'],
@@ -113,6 +117,7 @@ export const view = `
   <div id="ownTag" class="driverTag" hidden><span>You</span>${icon('down')}</div>
   <div id="count"></div>
   <div id="drift"></div>
+  ${powerBar()}
   <button id="mapWrap" aria-label="City map" title="City map (G)"><canvas id="map" aria-label="Street map"></canvas><div class="eyebrow" id="district"></div></button>
   <div id="gauge">
     ${gauge()}<div id="gear"></div><strong id="speed">0</strong>
@@ -208,6 +213,8 @@ export const view = `
       <p>Choose 1–${MAX_ROUNDS} rounds on a circuit. Earn one point per driver you beat in each race. Ties go to the fastest winning time, then the better final-round finish. In multiplayer the host picks the count and everyone selects Next round to continue.</p>
       <p>Hold Space, the lightning bolt or gamepad A through the countdown to boost at Go. Release before Go to save it. During the race, tap to boost. Hold Q as you steer to drift.</p>
       <p>Standard nitro gives 2× speed for 5 seconds and recharges in 20 seconds. Boba Jet has the lowest base speed but gets 3× speed for 7.5 seconds and recharges in 15 seconds.</p>
+      <p>Press 1 for five seconds of glue, 2 to drop an oil slick or 3 for five seconds of smoke. A slick lasts 12 seconds and overrides glue. Tap the matching buttons on a phone. On a controller, hold LB and press D-pad left, down or right.</p>
+      <p>Start each round with one charge of each power. Drive through glowing refills to carry up to two of each. Refills are yours to collect even if a friend drives through first. Look for more on Cruise and fewer on Pro.</p>
       <p>Press Tab or tap the steering wheel for the driver's view. Use E or the windscreen button to switch the wipers on or off. They start automatically in rain on Cruise and Sport. On Pro you control them manually.</p>
       ${keys.map(([label, ...buttons]) => `<div class="keyrow" ${buttons[0] === 'R' ? 'data-solo' : ''}><span>${label}</span><div>${buttons.map((b) => '<kbd>' + b + '</kbd>').join('')}</div></div>`).join('')}
       <p>In the garage, press 1–${cars.length} to choose a car. Press Enter to browse circuits, use the arrows to choose one and press Enter to race. Space starts a quick race. F opens free roam. Drag to turn the car, tap to wobble or hold E to rev.</p>

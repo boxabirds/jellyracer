@@ -50,6 +50,22 @@ The HUD shows how far you slid. The Sakura recorded 21.37 metres in this run. Th
 
 [![Two jelly residents bouncing over the sliding Sakura GT](drift.jpg)](drift.mp4)
 
+## Power-ups
+
+Start each race with one charge of each power. The two bars under each button show how many charges you carry. Drive through a glowing bottle to top up. You can hold two of each. Press the matching number or tap its button.
+
+| Key | Power | How to use it |
+| --- | --- | --- |
+| **1** | Green glue | Take a wet corner or snowy hairpin at speed. For five seconds, steering holds the line and overrides drift. You still have to steer clear of barriers. |
+| **2** | Amber oil | Leave a slick for the drivers chasing you. Your own slick is safe to cross. It lasts 12 seconds. Oil overrides glue and stays on a rival’s tyres for 2.25 seconds after they leave the slick. |
+| **3** | Purple smoke | Pour smoke from the exhaust for five seconds. The trail lingers briefly behind you and hides your name from drivers who lose sight of your car. |
+
+On [Neon Loop](https://jellyracer.away.software/?map=neon), stay in the starting lane to collect the first glue bottle. Press **1** before the first right turn and keep the throttle down. Save **2** for a rival closing in behind you.
+
+![A green glue refill above the road and one charge of each power on the dashboard](refill.jpg)
+
+Every driver gets their own refills. On Neon Loop there are 13 on Cruise, eight on Sport and five on Pro. Each bottle can be collected once per race. In free roam it comes back after 30 seconds. Mochi slows down in smoke and can fight back with smoke on Sport and both smoke and oil on Pro.
+
 ## Race or explore
 
 ![Meadow Run in the circuit picker with three rounds selected](circuits.jpg)
@@ -97,9 +113,13 @@ Both [`?map=tower`](https://jellyracer.away.software/?map=tower) and [`?map=spir
 
 [Try a morning run in the Boba Jet](https://jellyracer.away.software/?map=country&car=boba&time=morning). Cross Sundew Bridge and brake before the cherry trees at Blossom Bend. The route winds through the apricot orchard and climbs among the firs. Watch for the yellow chevrons on the tight turn at Sundew Pass.
 
-Save nitro for the straight past the windmills. A wheel on the grass throws dirt and slows the car. The faster you enter the verge, the harder it pulls you back. After Plum Village, the mint arches of Rainbow Bridge point you back towards the city.
+Save nitro for the straight past the windmills. After Plum Village, the mint arches of Rainbow Bridge point you back towards the city.
 
 ![Boba Jet on Windmill Ridge under a rabbit balloon](../public/circuits/country.jpg)
+
+Listen for a rumble on the side that leaves the road. Each tyre in the grass slows the car, and the rear wheels cut tracks and throw dirt. The faster you enter the verge, the harder it pulls you back. Ease off and steer gently back onto the asphalt.
+
+![The right wheels kick up dirt and cut a track into the verge on Windmill Ridge](verge.jpg)
 
 ### Alpine Escape
 
@@ -173,6 +193,9 @@ From left to right, look for **Nori** with the bell, **Ume** with rabbit ears, *
 | Steer | A / D or ← / → | Left stick |
 | [Nitro](#choose-your-car) | Space while driving | A |
 | Handbrake drift | Q while driving | X |
+| Glue | 1 while driving | LB + D-pad left |
+| Drop oil | 2 while driving | LB + D-pad down |
+| Smoke exhaust | 3 while driving | LB + D-pad right |
 | Start race from free roam | Enter | LB + A |
 | Driver view / previous exterior view | Tab | Y cycles cameras |
 | Chase, wide or cockpit / look back | C / hold V | Y / hold LB |

@@ -345,7 +345,9 @@ export class Ride {
       this.grass = this.track.country ? loose : 0
       this.snow = this.track.alpine ? loose : 0
     }
-    const contact = 1 - 0.65 * this.snow - 0.31 * this.grass
+    const glued = car.glued
+    if (glued && input.drift) input = { ...input, drift: false }
+    const contact = glued ? 1 : 1 - 0.65 * this.snow - 0.31 * this.grass
     const speed = this.v
     const forward = speed * speed
     const curveDemand = forward * p.sideBend + gravity * p.right.y
@@ -353,26 +355,28 @@ export class Ride {
     const grip =
       gripLimit(p, speed, water, car.spec.grip) *
       (1 - 0.16 * film * smooth((Math.abs(speed) - 9) / 39)) *
-      contact
+      contact *
+      (car.oil ? 0.16 : 1)
     this.steering = damp(this.steering, input.turn, 11.2, dt)
     // Flick the rear into a hairpin, then keep driving the front wheels
     // along the tangent. Countersteering opens the arc. Releasing the
     // handbrake straightens the car before the next acceleration zone.
     const bend =
-      this.track.alpine && input.drift && speed > 10
+      this.track.alpine && !car.oil && input.drift && speed > 10
         ? this.track.sections.find((a) => hairpin(a) && a.start < this.s + 28 && a.end > this.s)
         : undefined
     const slide = bend ? bend.turn * smooth((this.steering * bend.turn + 0.18) / 0.55) : 0
     this.driftAngle = damp(this.driftAngle, slide * smooth((speed - 8) / 14) * 0.51, slide ? 7.9 : 6.9, dt)
+    if (glued || car.oil) this.driftAngle = 0
     const driftLock = Math.abs(this.driftAngle) / 0.51
     car.x = this.u
     car.z = -this.s
-    car.heading = this.yaw - this.driftAngle
-    car.vx = this.du
+    car.heading = glued ? 0 : this.yaw - this.driftAngle
+    car.vx = glued ? 0 : this.du
     car.vz = -speed
     car.yaw = 0
     car.step(
-      { ...input, drift: input.drift && !slide, turn: input.turn * 0.59 * (1 - driftLock) },
+      { ...input, drift: input.drift && !slide, turn: glued ? 0 : input.turn * 0.59 * (1 - driftLock) },
       water,
       dt,
       contact,
@@ -383,14 +387,18 @@ export class Ride {
     const demand = curveDemand * (level === 0 ? 1 : level === 1 ? 0.939 : 0.827)
     const restoring = (level === 0 ? 2.81 : level === 1 ? 1.11 : 0.48) * this.u
     const bias = input.turn ? 0.09 + 0.91 * driftLock : 1
-    const force = clamp(
-      demand -
-        bias * restoring -
-        this.du * (input.drift && !slide ? 0.54 : 1.76) +
-        this.steering * grip * 1.42 * steerGain * (1 - 0.91 * driftLock),
-      -traction,
-      traction,
-    )
+    // Glue supplies all the cornering force, even through a boosted
+    // hairpin. Steering still chooses a lane across the deck.
+    const force = glued
+      ? curveDemand + (5.3 * this.steering - this.u) * 15 * steerGain - this.du * 7.8
+      : clamp(
+          demand -
+            bias * restoring -
+            this.du * (input.drift && !slide ? 0.54 : 1.76) +
+            this.steering * grip * 1.42 * steerGain * (1 - 0.91 * driftLock),
+          -traction,
+          traction,
+        )
     const lateral = force - curveDemand
     this.du += lateral * dt
     const grade = gravity * p.forward.y
@@ -415,8 +423,10 @@ export class Ride {
       9.7,
       dt,
     )
-    car.ay = force
-    car.slip = Math.max(car.slip, clamp((Math.abs(this.du) - 3) * 0.063 + (input.drift ? 0.45 : 0)))
+    car.ay = glued ? clamp(force, -21, 21) : force
+    car.slip = glued
+      ? 0
+      : Math.max(car.slip, clamp((Math.abs(this.du) - 3) * 0.063 + (input.drift ? 0.45 : 0)))
     this.u += this.du * dt
     this.s += (this.v * dt) / clamp(1 - this.u * p.sideBend, 0.87, 1.13)
     this.point = this.track.at(this.s)

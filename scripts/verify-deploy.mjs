@@ -20,11 +20,11 @@ async function verifyEntry(origin, version, sha) {
   assert.equal(info.environment, 'production')
   assert.equal(info.version, version)
   assert.equal(info.sha, sha, `Live build ${info.sha} differs from local build ${sha}`)
-  for (const path of ['/009123', '/009-123']) {
+  for (const path of ['/', '/009123', '/009-123']) {
     const invite = await request(origin + path)
     assert.ok(
       Buffer.from(await invite.arrayBuffer()).equals(readFileSync('dist/index.html')),
-      `The invite at ${origin}${path} must open the same game build`,
+      `${origin}${path} must open the same game build`,
     )
   }
 }

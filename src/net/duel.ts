@@ -1,5 +1,6 @@
 import type { Car, Controls } from '../game/physics.ts'
 import type { Progress } from '../game/circuit.ts'
+import type { Action } from '../game/pickups.ts'
 import { angle, clamp } from '../game/math.ts'
 import { Ride, chamfer } from '../game/ride.ts'
 import { trackFor } from '../game/skyway.ts'
@@ -7,7 +8,7 @@ import { mallRoof } from '../game/mall.ts'
 import { MAX_DRIVERS, type Pose, type SkyPose, type Room } from './protocol.ts'
 import { neutral } from '../game/physics.ts'
 
-type Sender = (pose: Pose, immediate: boolean, nitro?: number) => void
+type Sender = (pose: Pose, immediate: boolean, nitro?: number, action?: Action) => void
 
 // Drive locally at 120 Hz. Sample controls and chassis state at 20 Hz,
 // with a separate immediate packet on every gate. Keep a predictor for
@@ -51,13 +52,13 @@ export class Duel {
     peer.nitro = nitro
     peer.stamp = stamp
   }
-  publish(car: Car, lap: Progress, control: Controls, immediate = false) {
+  publish(car: Car, lap: Progress, control: Controls, immediate = false, action?: Action) {
     // Report the most recent pose of the frame. Gate crossings are sent
     // at their exact substep even if another crossing occurs this frame.
     if (this.remainingMs && !immediate) return
     const now = performance.now()
     if (!immediate && now - this.sent < 48) return
-    this.sent = now
+    if (!action) this.sent = now
     const compact = (v: number) => Math.round(v * 1000) / 1000
     const pose: Pose = [
       compact(car.x),
@@ -77,7 +78,7 @@ export class Duel {
     ]
     const r = car.ride
     const nitro = compact(car.nitro) || undefined
-    if (!r) return this.transmit(pose, immediate, nitro)
+    if (!r) return this.transmit(pose, immediate, nitro, action)
     this.transmit(
       [
         ...pose,
@@ -94,6 +95,7 @@ export class Duel {
       ],
       immediate,
       nitro,
+      action,
     )
   }
   // Follow distance along the ribbon, not a straight chord through a loop.

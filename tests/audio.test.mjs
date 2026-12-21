@@ -256,6 +256,27 @@ test('Tyres are audible when the powered axle spins even at low road speed', () 
   for (const wet of [0, 1]) assert.ok(energy(1, wet) > energy(0, wet) * 4)
 })
 
+test('The Meadow Run verge rumbles on the side that leaves the tarmac and falls silent at rest', () => {
+  function energy(speed, leftGrass, rightGrass) {
+    const scene = new Soundscape(48000)
+    scene.update({
+      gain: 0.69,
+      rain: 0,
+      wet: 0,
+      player: { ...state, speed, leftGrass, rightGrass, cylinders: 6, volume: 0 },
+    })
+    const channels = [new Float32Array(24000), new Float32Array(24000)]
+    scene.render(...channels)
+    return channels.map((samples) => samples.reduce((sum, v) => sum + v * v, 0))
+  }
+  const [left, right] = energy(50, 1, 0)
+  assert.ok(left > right * 1.6)
+  const [l, r] = energy(50, 0, 1)
+  assert.ok(r > l * 1.6)
+  assert.ok(r > energy(25, 0, 1)[1] * 2)
+  assert.deepEqual(energy(0, 1, 1), energy(0, 0, 0))
+})
+
 test('The elevated train passes from one ear to the other at the rendered position', async () => {
   const { nearbyTrain, trainPosition } = await import('../src/game/rail.ts')
   assert.equal(trainPosition(0, 1), 6)

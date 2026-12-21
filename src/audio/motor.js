@@ -509,6 +509,9 @@ export class Soundscape {
     this.rolloff = 1 - Math.exp((-tau * 4840) / rate)
     this.patter = new Mode(rate, 1825, 0.00146)
     this.road = new Mode(rate, 391, 0.0026)
+    this.verge = new Mode(rate, 114, 0.014)
+    this.clods = new Mode(rate, 637, 0.0036)
+    this.grassL = this.grassR = 0
     this.squeal = new Mode(rate, 967, 0.009)
     this.scrub = new Mode(rate, 1444, 0.0036)
     this.wallL = new StreetEcho(rate, 14.7)
@@ -661,6 +664,17 @@ export class Soundscape {
       this.gain += (this.master - this.gain) * dt * 14
       let outL = a + common + this.sprayL + drop + echoL * 0.86 + echoR * 0.23
       let outR = b + common + this.sprayR + drop * 0.8 + echoR * 0.86 + echoL * 0.23
+      // Soil shakes the suspension. Small clods knock against the wheel
+      // arch on the side that left the road, more often at higher speed.
+      this.grassL += ((driver.control.leftGrass || 0) - this.grassL) * dt * 38
+      this.grassR += ((driver.control.rightGrass || 0) - this.grassR) * dt * 38
+      if (this.grassL + this.grassR > 0.0001) {
+        const knock = diffuse > 1 - dt * this.tyre * 386 ? 1 : 0
+        const soil =
+          (this.verge.tick(noise) * 0.197 + this.clods.tick(knock) * 0.67 + diffuse * 0.073) * this.tyre
+        outL += soil * (this.grassL + 0.23 * this.grassR)
+        outR += soil * (this.grassR + 0.23 * this.grassL)
+      }
       if (this.tunnelTail > 0) {
         this.tunnelTail--
         this.tunnelMix += (this.inTunnel - this.tunnelMix) * dt * 8.74
