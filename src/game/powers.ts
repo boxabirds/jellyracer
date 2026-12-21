@@ -74,12 +74,18 @@ export class PowerField {
   private returns = new Map<number, number>()
   private clock = 0
   private serial = 0
-  private counterAt = 8
-  private readonly ai = loadout()
-  private aiBlind = 0
-  nextLap(rival = false) {
+  private bots = new WeakMap<Car, { kit: ReturnType<typeof loadout>; blind: number; counterAt: number }>()
+  rival(car: Car) {
+    let state = this.bots.get(car)
+    if (!state) {
+      state = { kit: loadout(), blind: 0, counterAt: 8 }
+      this.bots.set(car, state)
+    }
+    return state
+  }
+  nextLap(car?: Car) {
     // Only the bottles return. Keep any charges the driver saved.
-    const kit = rival ? this.ai : this.kit
+    const kit = car ? this.rival(car).kit : this.kit
     kit.collected.length = 0
   }
   constructor(circuit?: Circuit, pace = 1) {
@@ -192,28 +198,29 @@ export class PowerField {
   }
   // The computer driver backs off in a smoke plume, except during
   // stunts where slowing down would immediately end its run.
-  visibility(car: Car, dt: number) {
-    this.aiBlind = decay(this.aiBlind, dt)
+  visibility(car: Car) {
+    const bot = this.rival(car)
     const kind = car.ride?.point.section.kind
     if (car.ride && (car.ride.jump || car.ride.air || kind === 'roll' || kind === 'loop' || kind === 'ramp'))
       return 1
     for (const c of this.clouds) {
       if (c.owner === car || c.age < 0.05 || c.age > 1.65) continue
       if ((car.x - c.x) ** 2 + (car.z - c.z) ** 2 + (car.elevation - c.y) ** 2 < 25) {
-        this.aiBlind = 0.75
+        bot.blind = this.clock + 0.75
         break
       }
     }
-    return 1 - 0.34 * clamp(this.aiBlind * 2)
+    return 1 - 0.34 * clamp((bot.blind - this.clock) * 2)
   }
   // A defensive response when a faster player is bearing down. Cruise
-  // lets beginners practise unopposed. Mochi needs to hit a bottle just
+  // lets beginners practise unopposed. Each rival needs to hit a bottle just
   // like the player, including before the first chance to defend.
   defend(car: Car, player: Car, pace: number) {
-    this.pickup(car, false, this.ai)
+    const bot = this.rival(car)
+    this.pickup(car, false, bot.kit)
     if (
       !pace ||
-      this.clock < this.counterAt ||
+      this.clock < bot.counterAt ||
       car.speed < 13 ||
       player.speed < car.speed - 1 ||
       car.ride?.air ||
@@ -229,15 +236,15 @@ export class PowerField {
     // Allow a full second to steer clear of the near edge of the oil.
     // When a driver is already on the bumper, smoke is the fairer play.
     const reaction = ahead - player.speed
-    const oil = pace === 2 && this.ai.stock[1] && reaction >= 13 && reaction <= 31
+    const oil = pace === 2 && bot.kit.stock[1] && reaction >= 13 && reaction <= 31
     if (
       ahead < 13 ||
-      (!oil && (ahead > 29 || !this.ai.stock[2])) ||
+      (!oil && (ahead > 29 || !bot.kit.stock[2])) ||
       Math.abs(dx * cos + dz * sin) > 3.3 ||
       Math.abs(car.elevation - player.elevation) > 6 ||
       Math.cos(car.heading - player.heading) < 0.83
     )
       return
-    if (this.use(car, oil ? 1 : 2, this.ai)) this.counterAt = this.clock + 17
+    if (this.use(car, oil ? 1 : 2, bot.kit)) bot.counterAt = this.clock + 17
   }
 }

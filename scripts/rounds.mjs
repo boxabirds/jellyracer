@@ -11,7 +11,10 @@ mkdirSync(out, { recursive: true })
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, hasTouch: true })
   const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('pageerror', (e) => {
+    console.error(e)
+    errors.push(e.message)
+  })
   const click = (id) => page.locator('#' + id).click()
   const ready = () => page.waitForFunction(() => window.game && document.querySelector('#boot').hidden)
   const shot = (name) => page.screenshot({ path: out + '/' + name + '.jpg', quality: 92 })
@@ -45,6 +48,7 @@ try {
   await click('startRace')
   await page.waitForFunction(() => game.mode === 'countdown')
   assert.deepEqual(await page.evaluate(() => game.powers.kit.stock), [0, 0, 0])
+  await page.waitForFunction(() => document.getElementById('roundInfo').textContent)
   assert.equal(await page.innerText('#roundInfo').then((t) => t.toLowerCase()), 'lap 1 / 3')
   await shot('grid')
   await page.evaluate(() => {
@@ -135,10 +139,13 @@ try {
       [844, 390],
     ]) {
       await page.setViewportSize({ width, height })
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+      )
       const clipped = await page.evaluate(() =>
         [...document.querySelectorAll('#panel, #resultsPane button')]
           .filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)
-          .map((e) => e.id),
+          .map((e) => [e.id, e.clientWidth, e.scrollWidth, e.clientHeight, e.scrollHeight]),
       )
       await shot('final-' + width)
       assert.deepEqual(clipped, [], width + ' × ' + height + ' · ' + clipped.join(', '))

@@ -408,6 +408,7 @@ export class Progress {
 
 // A pure-pursuit driver with a braking envelope integrated backwards from
 // each corner. The car only receives throttle, brake and rack inputs.
+export type RacingLine = { straight: number; line: number; braking: number; evading: boolean }
 export class Pilot {
   circuit: Circuit
   stuck = 0
@@ -417,17 +418,18 @@ export class Pilot {
   constructor(route: Circuit) {
     this.circuit = route
   }
-  drive(car: Car, other: Car | null, wet: number, pace = 1, dt = 1 / 120): Controls {
-    if (car.ride) return skyPilot(car, other, pace)
+  drive(car: Car, other: Car | null, wet: number, pace = 1, dt = 1 / 120, plan?: RacingLine): Controls {
+    if (car.ride) return skyPilot(car, other, pace, plan)
     const route = this.circuit
     const { s, point, distance: d } = route.nearest(car.x, car.z)
     const speed = Math.max(0, car.speed)
     const look = clamp(5.55 + speed * 0.461, 7, 22)
     let target = route.sample(s + look)
     const otherDistance = other ? distance(car, other) : Infinity
-    let wanted = 0
-    let speedGoal = 44 * pace
-    if (route.track && s < route.track.entry) speedGoal = clamp(64 * pace, 43, 69)
+    let wanted = plan?.line ?? 0
+    const straight = plan?.straight ?? pace
+    let speedGoal = 44 * straight
+    if (route.track && s < route.track.entry) speedGoal = clamp(64 * straight, 43, 69)
     // Match a moving leader's braking envelope before planning a move.
     // A stationary obstruction still needs a lane change well in advance.
     let range = other ? clamp(23 + 1.63 * (speed - other.speed), 28, 78) : 0
@@ -449,7 +451,7 @@ export class Pilot {
         }
         const direction = this.passing
         const inside = target.bend * direction > 0
-        const room = inside ? 1.42 : 3.75
+        const room = inside ? 1.42 : plan && !target.bend ? 5.35 : 3.75
         const lane = clamp(3.29 + direction * theirSide, 1.38, room)
         wanted = direction * lane * clamp((range + 1 - otherDistance) * 0.107)
         if (Math.abs(gap) < 2.235 && ahead > 1.2 && ahead < 14) {
@@ -457,17 +459,21 @@ export class Pilot {
         }
       }
     } else this.passing = 0
-    const rate = car.ax < -3.5 ? 1.96 : wanted ? 4.36 : 2.02
+    // Queue behind a driver taking the same escape lane. Trying to pass
+    // them here would send us back through the slick.
+    if (plan?.evading) wanted = plan.line
+    const rate = plan?.evading ? 5.8 : car.ax < -3.5 ? 1.96 : wanted ? 4.36 : 2.02
     this.lane = damp(this.lane, wanted, rate, dt)
     const offset = this.lane
     for (const corner of route.corners) {
       if (!corner) continue
       const delta = mod(corner.s - s + 23, route.length) - 23
-      if (delta > 162) continue
+      // A boosted car can need well over 200 metres to slow down.
+      if (delta > (plan ? 320 : 162)) continue
       // Account for available road friction and the car's steering response.
       const limit = Math.sqrt(9.81 * car.spec.grip * (1 - wet * 0.131) * cornerRadius) * pace * 0.836
       const brakeDist = Math.max(0, delta - 28)
-      speedGoal = Math.min(speedGoal, Math.sqrt(limit * limit + 2 * 8.6 * brakeDist))
+      speedGoal = Math.min(speedGoal, Math.sqrt(limit * limit + 2 * (plan?.braking ?? 8.6) * brakeDist))
     }
     target = {
       ...target,
@@ -482,7 +488,7 @@ export class Pilot {
     const turn = clamp((steering * 1.19 - car.yaw * 0.022) / max, -1, 1)
     const gas = clamp((speedGoal - speed) * 0.354)
     const brake = clamp((speed - speedGoal) * 0.438)
-    this.stuck = speed < 2 && gas > 0.5 ? this.stuck + dt : 0
+    this.stuck = !car.oil && this.backing <= 0 && Math.abs(car.speed) < 2 && gas > 0.5 ? this.stuck + dt : 0
     if (this.stuck > 1.18) {
       this.backing = 1.08
       this.stuck = 0

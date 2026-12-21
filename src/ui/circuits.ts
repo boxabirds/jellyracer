@@ -3,6 +3,7 @@ import { difficulties, type Game } from '../game/game.ts'
 import { mod } from '../game/math.ts'
 import type { Records } from '../game/records.ts'
 import { icon } from './icons.ts'
+import { roster } from './rivals.ts'
 import { roundPicker } from './view.ts'
 
 const count = courses.length
@@ -164,7 +165,7 @@ export class CircuitPicker {
     })
     el('seriesInfo').innerHTML =
       icon('trophy') +
-      `<strong>${won} / ${count}</strong> <span>${won === count ? 'All circuits won' : 'Beat Mochi on each circuit'}</span>`
+      `<strong>${won} / ${count}</strong> <span class="roster">${won === count ? 'All circuits won' : roster}</span>`
     this.pace.selectedIndex = this.game.difficulty
     this.rounds.value = String(this.game.rounds)
     this.showDistance()

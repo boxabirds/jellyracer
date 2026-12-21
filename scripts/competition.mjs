@@ -1,10 +1,17 @@
-import { Game } from '../src/game/game.ts'
+// Give the same scripted player every car, street route and difficulty.
+// Use the closest car for passing decisions, independent of the grid order.
+import assert from 'node:assert/strict'
+import { Game, difficulties } from '../src/game/game.ts'
 import { cars } from '../src/game/cars.ts'
-import { Pilot } from '../src/game/circuit.ts'
+import { Pilot, streets } from '../src/game/circuit.ts'
+import { distance } from '../src/game/math.ts'
 import { STEP, neutral } from '../src/game/physics.ts'
 
-for (const difficulty of [0, 1, 2])
-  for (let route = 0; route < 3; route++)
+const pace = Number(process.env.PACE || 0.957)
+for (const [difficulty, name] of difficulties.entries()) {
+  const places = [0, 0, 0, 0]
+  for (const route of streets.keys()) {
+    if (process.env.COURSE && route !== Number(process.env.COURSE)) continue
     for (const car of cars.keys()) {
       const game = new Game()
       game.select(car)
@@ -16,32 +23,40 @@ for (const difficulty of [0, 1, 2])
         rescues = 0,
         n = 0,
         max = 0
-      const restore = game.aiLap.restore.bind(game.aiLap)
-      game.aiLap.restore = (car) => {
-        rescues++
-        restore(car)
+      for (const bot of game.soloRivals) {
+        const restore = bot.lap.restore.bind(bot.lap)
+        bot.lap.restore = (car) => {
+          rescues++
+          restore(car)
+        }
       }
       game.onEvent = (e) => {
         if (e === 'impact') bumps++
       }
       while (game.mode !== 'results' && n++ < 185 / STEP) {
+        const closest = game.opponents.reduce((a, b) =>
+          distance(game.player, a.car) <= distance(game.player, b.car) ? a : b,
+        )
         const input =
-          game.mode === 'race'
-            ? pilot.drive(game.player, game.rival, game.weather.water, +process.env.PACE || 0.957)
-            : neutral()
+          game.mode === 'race' ? pilot.drive(game.player, closest.car, game.weather.water, pace) : neutral()
         game.tick(input)
-        max = Math.max(max, game.aiLap.off)
+        for (const other of game.opponents) max = Math.max(max, other.lap.off)
       }
+      places[game.place - 1]++
       console.log(
-        difficulty,
-        route,
-        game.player.spec.id,
-        's',
-        game.lap.finish.toFixed(1),
-        game.aiLap.finish.toFixed(1),
-        'gate',
-        game.lap.next,
-        game.aiLap.next,
+        name,
+        game.circuit.name,
+        game.player.spec.name,
+        'place',
+        game.place,
+        game.soloOrder
+          .map(
+            (d) =>
+              game.driverName(d.slot) +
+              ' ' +
+              (d.lap.finish ? d.lap.finish.toFixed(2) + 's' : d.lap.passed + ' gates'),
+          )
+          .join(' / '),
         'rescues',
         rescues,
         'max',
@@ -49,5 +64,11 @@ for (const difficulty of [0, 1, 2])
         'impacts',
         bumps,
       )
-      if (!game.lap.finish || !game.aiLap.next) process.exitCode = 1
+      if (!game.lap.finish || game.opponents.some((d) => !d.lap.passed)) process.exitCode = 1
+      assert.equal(game.opponents.length, 3)
+      assert.equal(game.soloOrder[game.place - 1].slot, 0)
+      assert.equal(game.wonGame, game.place === 1)
     }
+  }
+  console.log('Placings', name, pace, places)
+}

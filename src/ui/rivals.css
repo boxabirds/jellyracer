@@ -1,0 +1,227 @@
+.rivalFace {
+  flex-shrink: 0;
+  width: 2em;
+  height: 2em;
+  vertical-align: middle;
+}
+.driverTag:not(.soloTag) .rivalFace {
+  display: none;
+}
+.driverTag.soloTag span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px 2px 4px;
+  box-shadow: 0 3px 10px #13072855;
+}
+.driverTag.soloTag svg {
+  color: var(--tag);
+  filter: drop-shadow(0 1px 3px #13072899);
+}
+.soloTag .rivalFace {
+  width: 1.55em;
+  height: 1.55em;
+}
+.roster,
+.roster b {
+  display: inline-flex;
+  align-items: center;
+}
+.roster {
+  gap: 1em;
+}
+.roster b {
+  gap: 0.28em;
+}
+#places .roster {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  gap: 0.35em;
+  cursor: pointer;
+  min-height: 42px;
+  padding: 6px 8px;
+  background: #ffffff0d;
+  border: 1px solid #ffffff1c;
+  border-radius: 13px;
+}
+#places summary::-webkit-details-marker {
+  display: none;
+}
+#places .roster:hover {
+  background: #ffffff1c;
+}
+#places .roster svg {
+  width: 16px;
+  color: var(--mint);
+}
+.scouting[open] summary svg {
+  transform: rotate(180deg);
+}
+@media (max-width: 742px) {
+  #places .roster {
+    font-size: 11px;
+    gap: 0.2em;
+  }
+  #places .rivalFace {
+    width: 1.65em;
+    height: 1.65em;
+  }
+}
+.rivalProfiles {
+  margin-top: 20px;
+  background: #fff1;
+  border-radius: 16px;
+  padding: 14px;
+}
+.rivalProfiles h3 {
+  font-size: 16px;
+  margin: 0;
+}
+.rivalBio {
+  display: flex;
+  align-items: center;
+  margin-top: 12px;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.rivalBio .rivalFace {
+  width: 2.6em;
+  height: 2.6em;
+}
+.rivalBio small {
+  display: block;
+  margin-top: 2px;
+  color: #dcd5f8;
+  line-height: 1.35;
+  font-weight: 500;
+  font-size: 13px;
+}
+#soloOrder {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0;
+  line-height: 1.4;
+  font-size: 14px;
+}
+#soloOrder > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 9px;
+  border-radius: 9px;
+  background: #ffffff0b;
+  color: var(--tag);
+}
+#soloOrder .you {
+  background: #ffda651c;
+}
+#soloOrder b {
+  width: 0.85em;
+  font-style: italic;
+  color: #fff;
+}
+#soloOrder .rivalFace,
+#soloOrder svg {
+  width: 1.65em;
+  height: 1.65em;
+}
+#soloOrder em {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: white;
+  font-style: normal;
+}
+#soloOrder small {
+  color: #d3cceb;
+  font-weight: 600;
+}
+.podium #panel:has(#soloOrder) {
+  max-height: calc(100dvh - 2 * var(--edge));
+}
+@media (max-width: 780px), (max-height: 710px) {
+  #soloOrder {
+    margin: 6px 0;
+    gap: 3px;
+    font-size: 13px;
+  }
+  #soloOrder > div {
+    padding: 2px 7px;
+    gap: 6px;
+  }
+  .podium #panel:has(#soloOrder) {
+    padding: 15px;
+    max-height: calc(100dvh - 32px - env(safe-area-inset-bottom));
+  }
+  #resultsPane:has(#soloOrder) .resultRow {
+    font-size: 13px;
+    padding: 2px 0;
+  }
+  #resultsPane:has(#soloOrder) .row,
+  #resultsPane:has(#soloOrder) #nextCircuit {
+    margin-top: 8px;
+  }
+}
+@media (max-width: 550px) and (min-height: 630px) and (orientation: portrait) {
+  #seriesInfo .roster {
+    display: flex;
+    gap: 0.75em;
+  }
+  #seriesInfo .rivalFace {
+    width: 1.65em;
+    height: 1.65em;
+  }
+}
+@media (max-width: 360px), (max-width: 695px) and (orientation: landscape) {
+  #soloOrder small {
+    display: none;
+  }
+  #seriesInfo .roster {
+    gap: 0.4em;
+    margin-left: 0;
+  }
+}
+/* Leave the middle of the grid clear for the two inside drivers. */
+@media (orientation: landscape) and (max-height: 700px) {
+  #hud:not(.cockpit):has(#ownTag:not([hidden])) #count {
+    top: max(59px, 18dvh);
+    font-size: clamp(38px, 13dvh, 70px);
+  }
+}
+@media (orientation: landscape) and (max-height: 490px) {
+  #shade.podium:has(#soloOrder) {
+    padding: 8px;
+  }
+  .podium #panel:has(#soloOrder) {
+    max-height: calc(100dvh - 16px);
+    padding: 10px 13px;
+    width: min(372px, 53vw);
+  }
+  #resultsPane:has(#soloOrder) .resultRow {
+    display: none;
+  }
+  #resultsPane:has(#soloOrder) .action {
+    height: 36px;
+    font-size: 13px;
+  }
+  #panel:has(#soloOrder) #titlebar {
+    margin-bottom: 0;
+  }
+  #panel:has(#soloOrder) #nextCircuit,
+  #panel:has(#soloOrder) #resultsPane .row {
+    margin-top: 5px;
+  }
+  #soloOrder {
+    gap: 2px;
+    margin-block: 4px;
+  }
+  #soloOrder > div {
+    padding-block: 1px;
+  }
+  #soloOrder .rivalFace,
+  #soloOrder svg {
+    width: 1.42em;
+    height: 1.42em;
+  }
+}

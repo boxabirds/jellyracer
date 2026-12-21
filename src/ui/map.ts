@@ -3,7 +3,6 @@ import { stops } from '../game/tour.ts'
 import { lanesX, lanesZ } from '../game/map.ts'
 import type { Game } from '../game/game.ts'
 import { distance, TAU } from '../game/math.ts'
-import { driverColors } from '../net/protocol.ts'
 import { bankZ } from '../game/valley.ts'
 
 export function district(x: number, z: number) {
@@ -202,7 +201,7 @@ export class Minimap {
       g.rotate(r.heading)
       g.beginPath()
       g.arc(0, 0, 11, 0, TAU)
-      g.fillStyle = game.online ? driverColors[slot] : '#fc4d97'
+      g.fillStyle = game.driverColor(slot)
       g.fill()
       g.lineWidth = 4
       g.strokeStyle = '#fff'

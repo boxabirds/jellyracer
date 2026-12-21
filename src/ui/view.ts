@@ -1,4 +1,5 @@
 import { icon, type Icon } from './icons.ts'
+import { faces, profiles } from './rivals.ts'
 import { gauge } from './map.ts'
 import { cars, type CarSpec } from '../game/cars.ts'
 import { MAX_ROUNDS } from '../game/rounds.ts'
@@ -99,13 +100,13 @@ export const view = `
   <div id="landingAim" hidden aria-hidden="true"></div>
   <section id="rank">
     <div id="raceInfo">
-      <div class="standing"><strong id="place"></strong><em id="fieldSize">/ 2</em></div>
+      <div class="standing"><strong id="place"></strong><em id="fieldSize">/ 4</em></div>
       <div class="splits"><div id="roundInfo" class="eyebrow" hidden></div><span id="gates" class="eyebrow"></span><div id="time"></div></div>
     </div>
     <div id="roamInfo">
       <span class="eyebrow">${icon('compass')} Free roam</span>
       <div class="tripline"><span id="trip"></span><button id="stars" title="City map (G)" aria-label="Jelly stars and city map">${icon('star')}<span id="starTotal"></span></button></div>
-      <button id="challenge">${icon('flag')} Race Mochi</button>
+      <button id="challenge">${icon('flag')} Race rivals</button>
     </div>
     <div id="mirrorMount" aria-hidden="true"></div>
   </section>
@@ -114,7 +115,7 @@ export const view = `
     <div id="nextTurn"></div>
     <button hidden id="regain" title="Return to the last safe point (R)">${icon('reset')} Back to track <kbd id="recoverKey">R</kbd></button>
   </div>
-  ${['', '2', '3'].map((i) => `<div class="driverTag" id="rival${i}" hidden><span id="rivalName${i}"></span>${icon('down')}</div>`).join('')}
+  ${['', '2', '3'].map((i, index) => `<div class="driverTag" id="rival${i}" hidden><span>${faces[index]}<b id="rivalName${i}"></b></span>${icon('down')}</div>`).join('')}
   <div id="ownTag" class="driverTag" hidden><span>You</span>${icon('down')}</div>
   <div id="count"></div>
   <div id="drift"></div>
@@ -212,6 +213,7 @@ export const view = `
     </div>
     <div id="helpPane" hidden>
       <p>Choose 1–${MAX_ROUNDS} laps. Drive straight through the line each lap. The clock keeps running and the first driver to complete every lap wins. In multiplayer the host chooses the distance.</p>
+      <section data-solo class="rivalProfiles"><h3>Meet your rivals</h3>${profiles}</section>
       <p>Hold Space, the lightning bolt or gamepad A through the countdown to boost at Go. Release before Go to save it. During the race, tap to boost. Hold either Shift key as you steer to drift.</p>
       <p>Standard nitro gives 2× speed for 5 seconds and recharges in 20 seconds. Boba Jet has the lowest base speed but gets 3× speed for 7.5 seconds and recharges in 15 seconds.</p>
       <p>Press 1 for five seconds of glue, 2 to drop an oil slick or 3 for five seconds of smoke. A slick lasts 12 seconds and overrides glue. Tap the matching buttons on a phone. On a controller, hold LB and press D-pad left, down or right.</p>

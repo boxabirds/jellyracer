@@ -1,5 +1,5 @@
 import type { Car, Controls } from './physics.ts'
-import type { Progress } from './circuit.ts'
+import type { Progress, RacingLine } from './circuit.ts'
 import {
   advance,
   deckHalfWidth,
@@ -30,8 +30,8 @@ export const gripLimit = (p: TrackPoint, v: number, wet: number, grip: number) =
   const load = clamp(gLoad(p, v) / gravity, 0.4, 1.82)
   return gravity * grip * (1 - 0.125 * wet) * Math.sqrt(load)
 }
-export function speedPlan(s: number, pace: number, track: Skyway = skyway) {
-  let desired = clamp(66 * pace, 44, 66)
+export function speedPlan(s: number, pace: number, track: Skyway = skyway, straight = pace) {
+  let desired = clamp(66 * straight, 44, 66)
   // Match the street driver's target before the downhill deck ends.
   // Waiting for the handover meant full braking across uneven puddles,
   // leaving very little lateral grip for steering on the return straight.
@@ -476,11 +476,12 @@ export function attach(car: Car, s: number, offset: number, speed: number, track
   return ride
 }
 
-export function skyPilot(car: Car, other: Car | null, pace: number): Controls {
+export function skyPilot(car: Car, other: Car | null, pace: number, plan?: RacingLine): Controls {
   const r = car.ride!
-  const target = speedPlan(r.s, pace, r.track)
+  const target = speedPlan(r.s, pace, r.track, plan?.straight)
   const bend = r.point.sideBend
   let aim = r.track.alpine ? clamp(bend * 103, -1.1, 1.1) : -clamp(bend * 224, -2.6, 2.6)
+  if (plan && !bend && !r.jump && r.up.y > 0.92) aim = plan.line
   if (other?.ride && Math.abs(other.ride.s - r.s) < 42) {
     aim = other.ride.u > r.u ? -2.44 : 2.44
   }

@@ -190,7 +190,7 @@ async function main() {
     // headlamp pass. Every vehicle still participates in the mirror pass.
     const nearby = game.drivers.filter((driver) => driver !== car)
     if (nearby.length > 1) nearby.sort((a, b) => distance(car, a) - distance(car, b))
-    const rival = nearby[0] ?? game.rival
+    const rival = nearby[0]
     const track = !ready ? game.circuit.track : undefined
     const cover = game.roof(car)
     const inMall = game.circuit.mall && !ready
@@ -215,7 +215,7 @@ async function main() {
     else if (results) chase.podium(car, game.celebration, innerWidth, innerHeight)
     else if (!ready) {
       chase.step(car, game.paused ? 0 : dt, false, !!game.rejoin.cause)
-      if (game.online && game.drivers.length > 2) chase.grid(car, game.countdown)
+      if (game.drivers.length > 2) chase.grid(car, game.countdown)
     } else {
       stage.camera.up.set(0, 1, 0)
       stage.camera.position.set(car.x, 1.64, car.z + 7.32 + Math.max(0, 1.4 - stage.camera.aspect) * 3.82)
@@ -260,10 +260,12 @@ async function main() {
     sprinkle(game)
     effects.update(stage, game)
     stage.light.player.value.set(car.x, car.z, car.heading, car.brake)
-    stage.light.rival.value.set(rival.x, rival.z, rival.heading, rival.brake)
-    stage.light.heights.value.set(car.elevation, rival.elevation)
+    stage.light.heights.value.set(car.elevation, rival?.elevation ?? 0)
     stage.light.playerPaint.value.set(car.spec.paint)
-    stage.light.rivalPaint.value.set(rival.spec.paint)
+    if (rival) {
+      stage.light.rival.value.set(rival.x, rival.z, rival.heading, rival.brake)
+      stage.light.rivalPaint.value.set(rival.spec.paint)
+    } else stage.light.rival.value.x = 9999
     for (let i = 0; i < 2; i++) {
       const driver = nearby[i + 1]
       const lights = stage.light.extra[i]
@@ -305,7 +307,7 @@ async function main() {
     sound.wipe = game.wipers.phase > 0 ? Math.sin(2 * Math.PI * game.wipers.phase) : 0
     sound.update(
       car,
-      rival,
+      rival ?? null,
       rainfall,
       weather.water * (1 - cover) * (1 - 0.85 * snowfall),
       document.hidden || game.paused ? 0 : ready || results ? 0.55 : 1,

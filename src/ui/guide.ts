@@ -1,9 +1,9 @@
-import { driverColors } from '../net/protocol.ts'
 import type { Game } from '../game/game.ts'
 import { lanesX, lanesZ } from '../game/map.ts'
 import { plazas } from '../game/places.ts'
 import { stops } from '../game/tour.ts'
 import { distance, type XZ } from '../game/math.ts'
+import { profiles, roster } from './rivals.ts'
 import { icon } from './icons.ts'
 import { bankZ } from '../game/valley.ts'
 
@@ -95,7 +95,7 @@ function diagram(game: Game) {
       .filter((o) => o.car !== player)
       .map(
         ({ car, slot }) =>
-          `<circle cx="${car.x}" cy="${car.z}" r="12" stroke="white" stroke-width="4" fill="${game.online ? driverColors[slot] : '#fc4d97'}"/>`,
+          `<circle cx="${car.x}" cy="${car.z}" r="12" stroke="white" stroke-width="4" fill="${game.driverColor(slot)}"/>`,
       )
       .join('')}
     <path d="M0 -28L-21 21L0 12L21 21Z" transform="translate(${player.x} ${player.z}) rotate(${(player.heading * 180) / Math.PI})" fill="#7affee" stroke="#171033" stroke-width="6" stroke-linejoin="round"/>
@@ -134,6 +134,13 @@ export function guide(game: Game) {
       }</p>
     <div class="eyebrow">${game.viewLap.rounds > 1 ? 'Lap ' + game.viewLap.round + ' / ' + game.viewLap.rounds + ' · ' : ''}Gate ${game.viewLap.next + 1} / ${game.circuit.gates.length}</div>
     <p>${((game.circuit.length * game.viewLap.rounds - game.viewLap.distance) / 1000).toFixed(2)} km to the finish</p>
+    ${
+      game.online
+        ? ''
+        : `<details class="scouting"><summary class="roster" aria-label="Meet your rivals">${roster}${icon('down')}</summary>
+      ${profiles}
+    </details>`
+    }
     <button class="action primary" data-target="-1">${icon('play')}Resume</button>
     ${game.canRecover && game.rejoin.cause ? '<button class="action" id="mapRecover" data-target="-3">' + icon('reset') + 'Back to track</button>' : ''}`
     : `<p>${tour.complete ? 'All eight stars collected.' : tour.target >= 0 ? 'Select the highlighted stop to clear your route.' : 'Pick a star to plan a route. Mochi will meet you there.'}</p>

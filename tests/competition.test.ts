@@ -67,7 +67,10 @@ test('A race freezes on pause, counts down, allows revs and rematches', () => {
   game.select(2)
   game.route(2)
   game.start(true)
-  assert.equal(game.rival.spec.id, 'sakura')
+  assert.deepEqual(
+    game.drivers.map((c) => c.spec.id),
+    ['yuzu', 'ramune', 'sakura', 'boba'],
+  )
   game.paused = true
   game.tick(neutral())
   assert.equal(game.time, 0)

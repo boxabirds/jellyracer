@@ -264,25 +264,29 @@ test('Smoke emits for exactly five seconds, blocks labels and slows an AI caught
   assert.ok(a.smoke > 0)
   assert.ok(field.obscured(b, a))
   assert.ok(!field.obscured(a, b))
-  assert.ok(field.visibility(b, STEP) < 0.7)
-  assert.equal(field.visibility(street(12, 4), 1), 1)
+  assert.ok(field.visibility(b) < 0.7)
+  assert.equal(field.visibility(street(12, 4)), 1)
   field.tick([a, b], STEP, b)
   assert.equal(a.smoke, 0)
   for (let i = 0; i < 240; i++) field.tick([a, b], STEP, b)
   assert.equal(field.clouds.length, 0)
-  assert.equal(field.visibility(b, STEP), 1)
+  assert.equal(field.visibility(b), 1)
   assert.ok(!field.obscured(b, a))
 })
 
-function collectForMochi(field: PowerField, kind: number) {
+function collectForRival(field: PowerField, car: Car, kind: number) {
   const bottle = field.items[kind]
-  const car = street(bottle.x, bottle.z)
-  field.defend(car, street(), 2)
+  const { x, z } = car
+  car.x = bottle.x
+  car.z = bottle.z
+  field.defend(car, car, 2)
+  car.x = x
+  car.z = z
   assert.ok(field.available(bottle.id))
   assert.deepEqual(field.kit.stock, [0, 0, 0])
 }
 
-test('Mochi only deploys defensive powers under pursuit on Sport and Pro', () => {
+test('A rival only deploys defensive powers under pursuit on Sport and Pro', () => {
   for (const level of [0, 1, 2]) {
     const a = street(),
       b = street(0, level === 2 ? 44 : 19),
@@ -292,8 +296,8 @@ test('Mochi only deploys defensive powers under pursuit on Sport and Pro', () =>
     for (let i = 0; i < 1000; i++) field.tick([a, b], STEP, b)
     field.defend(a, b, level)
     assert.equal(field.slicks.length + a.smoke, 0)
-    collectForMochi(field, 1)
-    collectForMochi(field, 2)
+    collectForRival(field, a, 1)
+    collectForRival(field, a, 2)
     field.defend(b, a, level)
     assert.equal(field.slicks.length + b.smoke, 0)
     field.defend(a, b, level)
@@ -306,9 +310,9 @@ test('A Pro rival gives a pursuing driver a full second to dodge oil', () => {
   const a = street(),
     b = street(0, 24),
     field = new PowerField(new Circuit(), 2)
-  collectForMochi(field, 1)
-  collectForMochi(field, 2)
-  field.nextLap(true)
+  collectForRival(field, a, 1)
+  collectForRival(field, a, 2)
+  field.nextLap(a)
   a.speed = 29
   b.speed = 31
   for (let i = 0; i < 1000; i++) field.tick([a, b], STEP, b)

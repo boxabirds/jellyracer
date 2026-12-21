@@ -1,5 +1,5 @@
 // End-to-end race playthrough. Only steering / pedal inputs are supplied by
-// the harness. Collisions, route, other driver, timing and gates are live.
+// the harness. Collisions, route, the three opponents, timing and gates are live.
 import { chromium } from 'playwright-core'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { strict as assert } from 'node:assert'
@@ -55,7 +55,7 @@ try {
     const state = await page.evaluate(() => [
       game.mode,
       game.lap.next,
-      game.aiLap.next,
+      game.soloRivals.map(({ lap }) => lap.passed),
       +game.timer.toFixed(2),
       +car.x.toFixed(1),
       +car.z.toFixed(1),
@@ -78,8 +78,13 @@ try {
       car: car.spec.name,
       passed,
       hits,
-      aiNext: game.aiLap.next,
-      aiTime: game.aiLap.finish,
+      rivals: game.soloRivals.map(({ profile, lap, retired }) => ({
+        name: profile.name,
+        gates: lap.passed,
+        time: lap.finish,
+        retired,
+      })),
+      place: game.place,
       playerTime: game.lap.finish,
       won: game.leading,
       bumps: game.playerBumps,
@@ -104,7 +109,10 @@ try {
   assert.equal(result.lighting, lighting)
   assert.equal(result.passed.length, result.gates)
   assert.ok(result.passed.every(([index, t], i) => index === i + 1 && (!i || t > result.passed[i - 1][1])))
-  assert.ok(result.playerTime > 45 && result.aiNext > 0)
+  assert.ok(result.playerTime > 45)
+  assert.equal(result.rivals.length, 3)
+  assert.ok(result.rivals.every((r) => r.gates > 0 || r.retired))
+  assert.equal(result.place === 1, result.won)
   await page.waitForFunction(() => game.celebration > 1)
   const suspension = await page.evaluate(() => ({
     height: car.height - car.wheelY.reduce((sum, y) => sum + y, 0) / 4,

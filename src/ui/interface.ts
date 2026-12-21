@@ -25,12 +25,14 @@ import { district, Minimap } from './map.ts'
 import { guide } from './guide.ts'
 import { nitroStats, view } from './view.ts'
 import { Friends, invitedRoom } from './friends.ts'
-import { driverColors, inviteURL, newCode, occupied } from '../net/protocol.ts'
+import { faces } from './rivals.ts'
+import { inviteURL, newCode, occupied } from '../net/protocol.ts'
 import { preferences, preferencesKey } from './preferences.ts'
 import { CircuitPicker } from './circuits.ts'
 import './style.css'
 import './friends.css'
 import './circuits.css'
+import './rivals.css'
 
 type Pane = 'guide' | 'settings' | 'help' | 'tracks' | 'results' | 'friends' | 'recent'
 const renderScales = [1, 0.713, 1, 1.304]
@@ -721,7 +723,7 @@ export class Interface {
       settings: game.mode === 'garage' || game.online ? 'Settings' : 'Paused',
       tracks: 'Choose circuit',
       help: 'Controls',
-      results: game.leading ? 'You win!' : 'Mochi wins',
+      results: 'Race results',
     }
     text('title', title[pane])
     const settingsIcon = byId('close')
@@ -805,24 +807,38 @@ export class Interface {
       const improved = this.records.finish(game.course, splits, game.wonGame ? game.racePace : -1)
       const record = this.records.list[game.course].time
       if (game.wonGame) this.offerCircuit()
-      text('resultTime', clock(time || game.aiLap.finish))
+      const order = game.soloOrder
+      const first = order[0].lap
+      text('resultTime', clock(first.finish || time))
+      const summary = !game.wonGame && time ? 'Your time ' + clock(time) : detail
       const medal = game.wonGame ? icon('trophy') : icon('flag')
-      const gap =
-        game.aiLap.finish && time
-          ? '+' + clock(Math.max(0, time - game.aiLap.finish))
-          : Math.max(1, Math.round(Math.abs(game.lap.distance - game.aiLap.distance))) + ' m'
+      const standings = order
+        .map(({ slot, lap, car, retired }, i) => {
+          const gap = retired
+            ? 'DNF'
+            : i === 0
+              ? clock(first.finish)
+              : lap.finish
+                ? '+' + (lap.finish - first.finish).toFixed(2) + ' s'
+                : '−' + Math.max(1, Math.round(first.distance - lap.distance)) + ' m'
+          return `<div class="${slot ? '' : 'you'}" style="--tag:${game.driverColor(slot)}">
+        <b>${i + 1}</b>${slot ? faces[slot - 1] : icon('wheel')}
+        <strong>${game.driverName(slot)}</strong><small>${car.spec.name}</small><em>${gap}</em></div>`
+        })
+        .join('')
       const lapTime = !splits.length
-        ? 'Winning time · You reached gate ' + passed
+        ? 'Winning time · You placed ' + game.place + ' of ' + order.length
         : rounds > 1
           ? (improved ? 'New best lap' : 'Best lap') + ' · ' + clock(splits.at(-1)!)
           : improved
             ? 'New personal best'
             : 'Personal best · ' + clock(record)
-      byId('title').innerHTML = medal + (game.wonGame ? ' You win!' : ' Mochi wins')
+      byId('title').innerHTML =
+        medal + (game.wonGame ? ' You win!' : ' ' + game.driverName(order[0].slot) + ' wins')
       byId('resultMeta').innerHTML = `
-        <div class="resultCourse">${game.circuit.name} · ${detail}</div>
+        <div class="resultCourse">${game.circuit.name} · ${summary}</div>
         <div class="record">${lapTime}${game.wonGame ? ' · ' + difficulties[game.racePace] + ' trophy' : ''}</div>
-        <div class="resultRow">${icon('flag')}${game.wonGame ? 'Lead over Mochi' : 'Gap to Mochi'}<strong>${gap}</strong></div>
+        <div id="soloOrder" aria-label="Race standings">${standings}</div>
         <div class="resultRow">${icon('next')}Top speed<strong>${Math.round(game.topSpeed * 3.6)} km/h</strong></div>
         <div class="resultRow">${icon('tire')}Longest drift<strong>${Math.round(game.driftBest)} m</strong></div>
         <div class="resultRow">${icon('star')}Jelly bumps<strong>${game.playerBumps}</strong></div>`
@@ -879,7 +895,7 @@ export class Interface {
     this.noteUntil = this.game.time + 2.5
   }
   gate(number: number) {
-    const { course, lap, aiLap } = this.game
+    const { course, lap } = this.game
     const existing = this.records.list[course].splits[number - 1]
     const prefix = 'Gate ' + number + ' · '
     if (this.game.online) {
@@ -889,9 +905,12 @@ export class Interface {
       this.note(prefix + Math.abs(metres) + ' m ' + (metres >= 0 ? 'ahead' : 'behind'))
       return
     }
+    const aiLap = this.game.bestRival?.lap
     if (existing) {
       const delta = lap.splits[lap.passed - 1] - lap.lapStart - existing
       this.note(prefix + (delta < 0 ? '−' : '+') + Math.abs(delta).toFixed(2) + ' s vs best')
+    } else if (!aiLap) {
+      this.note('Gate ' + number)
     } else if (aiLap.passed >= lap.passed) {
       this.note(prefix + (lap.splits[lap.passed - 1] - aiLap.splits[lap.passed - 1]).toFixed(2) + ' s behind')
     } else {
@@ -1307,7 +1326,10 @@ export class Interface {
         'Gate ' + Math.min(game.lap.next + 1, game.circuit.gates.length) + ' / ' + game.circuit.gates.length,
       )
       text('place', String(game.place))
-      text('fieldSize', '/ ' + (game.online?.room.order?.length ?? 2))
+      const fieldSize = game.online
+        ? (game.online.room.order?.length ?? game.drivers.length)
+        : game.soloRivals.length + 1
+      text('fieldSize', '/ ' + fieldSize)
       text('time', clock(game.timer))
       if (game.online && watching) {
         text('gates', 'DNF')
@@ -1356,10 +1378,10 @@ export class Interface {
       const local = i === 3
       const tag = byId(local ? 'ownTag' : i ? 'rival' + (i + 1) : 'rival')
       const peer =
-        local && game.online && game.drivers.length > 2 && game.countdown > -0.65 && !this.chase.inside
-          ? { car: player, slot: game.online.slot }
-          : game.opponents[i]
-      if (!peer || (!local && peer.car === game.viewCar)) {
+        local && game.drivers.length > 2 && game.countdown > -0.65 && !this.chase.inside
+          ? { car: player, slot: game.online?.slot ?? 0 }
+          : (game.soloRivals[i] ?? game.opponents[i])
+      if (!peer || game.soloRivals[i]?.retired || (!local && peer.car === game.viewCar)) {
         tag.hidden = true
         continue
       }
@@ -1393,14 +1415,21 @@ export class Interface {
             ) >= range)
       )
       if (tag.hidden) continue
-      const name = local ? 'You' : (game.online?.room.players[slot]?.name ?? 'Mochi')
+      const name = local ? 'You' : game.driverName(slot)
+      const solo = !game.online && !local
+      tag.classList.toggle('soloTag', solo)
       if (!local) text(i ? 'rivalName' + (i + 1) : 'rivalName', name)
-      tag.style.setProperty('--tag', game.online ? driverColors[slot] : '#ff488c')
-      const width = Math.min(innerWidth * 0.34, 30 + name.length * 10)
-      const x = Math.round((carPos.x + 1) * innerWidth * 0.5)
+      tag.style.setProperty('--tag', game.driverColor(slot))
+      const width = Math.min(
+        innerWidth * 0.34,
+        (innerWidth <= 930 ? 20 + name.length * 8 : 30 + name.length * 10) + (solo ? 21 : 0),
+      )
+      const x = Math.round(
+        Math.max(width / 2, Math.min(innerWidth - width / 2, (carPos.x + 1) * innerWidth * 0.5)),
+      )
       let y = Math.round((1 - carPos.y) * innerHeight * 0.5)
-      while (labels.some((t) => Math.abs(x - t.x) < (width + t.width) * 0.5 && Math.abs(y - t.y) < 32))
-        y -= 33
+      while (labels.some((t) => Math.abs(x - t.x) < (width + t.width) * 0.5 && Math.abs(y - t.y) < 36))
+        y -= 37
       labels.push({ x, y, width })
       tag.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) translate(-50%,-87%)'
     }

@@ -39,6 +39,7 @@ try {
     await run('puddles')
     await run('rejoin')
     await run('rounds')
+    await run('solo-grid')
     await run('play', { TOUCH: '' })
     await run('play', { TOUCH: '1' })
     for (const name of ['pad', 'listen', 'radio', 'photo', 'street', 'tour', 'records', 'weather', 'skyline'])

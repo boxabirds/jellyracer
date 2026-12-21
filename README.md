@@ -6,7 +6,7 @@ Race a translucent jelly car through neon streets, up a skyscraper and out into 
 
 ![The Sakura GT in the Jellyracer garage, with the city reflected in the wet road](docs/garage.jpg)
 
-Choose one of four cars and race Mochi, the AI driver. Choose **1–10 continuous laps** on your favourite circuit. The first driver to complete the full distance wins. For a race with **2–4 players**, select **Play against a friend** and share the link or six-digit room code. **Recent games** takes you back to the same room for a rematch. In free roam, pin a destination on the city map and see who gets there first.
+Choose one of four cars and race [**Mochi, Tora and Sumi**](docs/drivers-guide.md#meet-your-rivals) over **1–10 continuous laps**. Mochi carries speed through the corners, Tora saves nitro for long straights and Sumi collects bottles to defend a lead. All three get quicker as you move from Cruise to Sport to Pro. The first driver to complete the full distance wins. For a race with **2–4 players**, select **Play against a friend** and share the link or six-digit room code. **Recent games** takes you back to the same room for a rematch. In free roam, pin a destination on the city map and see who gets there first.
 
 ## Credits
 

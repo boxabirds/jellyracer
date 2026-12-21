@@ -1,6 +1,6 @@
 # Jellyracer driver’s guide
 
-[Play Jellyracer](https://jellyracer.away.software/) · [Choose a car](#choose-your-car) · [Circuits](#race-or-explore) · [Multiplayer](#play-against-a-friend) · [Controls](#controls) · [Credits](../README.md#credits)
+[Play Jellyracer](https://jellyracer.away.software/) · [Choose a car](#choose-your-car) · [Rivals](#meet-your-rivals) · [Circuits](#race-or-explore) · [Multiplayer](#play-against-a-friend) · [Controls](#controls) · [Credits](../README.md#credits)
 
 ## A first lap
 
@@ -52,7 +52,7 @@ The HUD shows how far you slid. The Sakura recorded 21.37 metres in this run. Th
 
 ## Power-ups
 
-Everyone starts empty, including Mochi. Drive through a glowing bottle to collect one charge. The two bars under each button show how many charges you carry. You can save up to two of each. Press the matching number or tap its button to use one.
+Everyone starts empty, including all three AI drivers. Drive through a glowing bottle to collect one charge. The two bars under each button show how many charges you carry. You can save up to two of each. Press the matching number or tap its button to use one.
 
 | Key | Power | How to use it |
 | --- | --- | --- |
@@ -64,9 +64,27 @@ On [Neon Loop](https://jellyracer.away.software/?map=neon), stay in the starting
 
 ![A green glue bottle above the road and three empty power-up slots](refill.jpg)
 
-Every driver gets their own bottles. On Neon Loop there are 13 on Cruise, eight on Sport and five on Pro. Each bottle returns on your next lap. In free roam it returns after 30 seconds. Mochi slows down in smoke and can use collected smoke on Sport and both smoke and oil on Pro.
+Every driver gets their own bottles. On Neon Loop there are 13 on Cruise, eight on Sport and five on Pro. Each bottle returns on your next lap. In free roam it returns after 30 seconds. Rivals back off in thick smoke and can slip on your oil. Drop a slick near a corner to give them less room to avoid it.
 
 Press **Tab** or tap the steering wheel to switch to the cockpit. The rear-view mirror shows bottles you passed, oil slicks, smoke and a rival’s green glue glow. In portrait and on small screens, look just below your race position.
+
+## Meet your rivals
+
+![Four cars lined up on Harbour Run, with a portrait over each rival](rivals.jpg)
+
+Every solo race has four drivers. Look for the portraits above the cars and the matching colours on the minimap. Tap the map and then the portraits to see each driver’s tactics. You have first pick of the cars. If you choose a rival’s usual car, that driver takes the Sakura GT.
+
+| Rival | Usual car | Watch for |
+| --- | --- | --- |
+| **Mochi** · mint rabbit | Ramune RS | Brakes early and carries speed through tight turns. Save a boost for the exit. |
+| **Tora** · amber tiger | Yuzu R | First to launch. Uses nitro on clear straights and can drop smoke when you close in. |
+| **Sumi** · violet cat | Boba Jet | Changes lanes to chase bottles and saves the Boba’s long boost for a pass. Can use smoke on Sport and Pro, and oil on Pro. |
+
+Start on **Cruise** to learn the course. The three rivals take longer to react at the lights and leave their boosts and bottles unused. **Sport** brings quicker starts, later braking and active use of nitro, glue and smoke. On **Pro**, expect higher corner speeds, fewer bottles and drivers who look farther ahead for oil slicks.
+
+On Pro, a driver who falls over an open edge is out of the race. Retired rivals appear as **DNF** below the active drivers. Keep going to the finish even if you’re the only one left.
+
+Free roam keeps Mochi as your companion. Friend rooms only include the people who joined.
 
 ## Race or explore
 
@@ -76,7 +94,7 @@ Choose **Laps** beside Difficulty to set a race of one to ten laps. The circuit 
 
 Drive through every gate in order and keep going across the stripe. **Next lap** changes to **Finish** on your last lap. Speed, nitro, music and unused charges carry through. The first driver to complete the full distance wins. Solo records track your quickest complete lap. A trophy requires winning the race. **Restart** takes you back to the start of lap one.
 
-Every circuit is open from the start. Beat Mochi on a circuit to put a trophy beside its name. Choose **Next** on the results screen to highlight the next circuit you have yet to win. **Rematch** keeps the current circuit. Press **Space** in the garage to skip straight to the selected race.
+Every circuit is open from the start. Beat all three rivals on a circuit to put a trophy beside its name. Choose **Next** on the results screen to highlight the next circuit you have yet to win. **Rematch** keeps the current circuit. Press **Space** in the garage to skip straight to the selected race.
 
 | Circuit | Length | Gates |
 | --- | ---: | ---: |
@@ -89,9 +107,9 @@ Every circuit is open from the start. Beat Mochi on a circuit to put a trophy be
 | [Meadow Run](https://jellyracer.away.software/?map=country) | 4.13 km | 15 |
 | [Alpine Escape](https://jellyracer.away.software/?map=alpine) | 13.86 km | 27 |
 
-Pass the gates in order. The final gate is the finish. The map marks your next gate in pink. Beat Mochi to earn a trophy. The circuit picker remembers your best time and your highest trophy independently. The pacing options are **Cruise**, **Sport** and **Pro**. If you change pace mid-race, the lowest setting used counts for the trophy.
+The map marks your next gate in pink. The circuit picker remembers your best time and your highest trophy independently. The pacing options are **Cruise**, **Sport** and **Pro**. If you change pace mid-race, the lowest setting used counts for the trophy.
 
-Gate messages show your gap to Mochi until you set a personal best. Subsequent runs show the difference against your own splits. If you miss a turn, the cyan arrows and the minimap show the way to the next gate. Press **G** to see the whole detour. On Skyline Rush, follow the cyan line to the ramp if you missed the entrance. In solo play, press **R** or tap **Back to track**. You keep your completed gates and the clock keeps running. In multiplayer, drive back to the route using the arrows. Manual resets are disabled. A missed jump still bounces the car upright and returns it to the approach.
+Gate messages show your gap to the leading rival until you set a personal best. Subsequent runs show the difference against your own splits. If you miss a turn, the cyan arrows and the minimap show the way to the next gate. Press **G** to see the whole detour. On Skyline Rush, follow the cyan line to the ramp if you missed the entrance. In solo play, press **R** or tap **Back to track**. You keep your completed gates and the clock keeps running. In multiplayer, drive back to the route using the arrows. Manual resets are disabled. A missed jump still bounces the car upright and returns it to the approach.
 
 ![Cyan arrows and a turn distance guide the driver from a side street back to Neon Loop](rejoin.jpg)
 

@@ -26,7 +26,8 @@ The modelling language is [Sculta](https://github.com/wrong-nebula/sculta). The 
 - **Wheelspin.** A backward Euler step models the longitudinal slip speed of each axle. A bounded iteration solves for wheel speed and clutch torque together. Each tyre pair has an equivalent rotational mass and limits for braking and traction control. The resulting slip drives the tachometer through the gearbox, wheel rotation, tyre noise, spray and rubber marks.
 - **Contact.** A spatial index narrows the city to nearby obstacles. Rounded footprints and three overlapping circles on each car supply contact points. A spring and damper act on the compressed region over time. The force falls to zero as the cars separate. Car-to-car impulses include rotational leverage and conserve total linear momentum. A coupled 3 × 5 lattice transports the local displacement across each shell. The wheel hubs follow the arch displacement.
 - **Residents.** The 780 residents follow pavement and crossing routes. Nearby walkers steer around one another, parked cars and scenery. Bumps drive an impulse, squash, spin, damped bounces and a return to walking. The city uses six character meshes with varied colours, scale and gestures.
-- **Mochi.** A look-ahead driver follows rounded street corners, estimates braking distance and chooses a passing side in circuit coordinates. The rival uses the same throttle, steering, brake and contact models as the player. A stranded rival can recover to previously verified progress.
+- **Solo races.** [Three drivers](../src/game/rivals.ts) each have a car, steering controller, gate history, nitro tank and independent power-up inventory. They use the player’s tyre, engine and collision models. Difficulty sets launch delay, throttle, braking and target speeds on straights and bends. Each driver measures traffic ahead and behind independently, taking the road level into account. A stranded rival can only recover to previously verified progress.
+- **Driving styles.** Mochi saves glue for the approach to a corner. Tora uses nitro when the braking distance and traffic allow it. Sumi looks for uncollected bottles, saves the Boba’s 7.5-second nitro tank for straights over 480 metres and checks the speed and distance of a pursuer before spending smoke or oil. On Sport and Pro, rivals slow for visible slicks and can follow one another around them. The same oil and smoke effects apply to the other AI cars.
 - **Shared destinations.** In free roam, selecting a star dispatches Mochi from their current position. The driver chooses wide approaches, checks turning clearance on departure and replans after braking for a U-turn. If the destination appears inside the stopping distance, the driver can reverse through a clear gap. Mochi leaves room for you to collect the star, then merges back onto the circuit. The rival cannot take a star from the player.
 - **Race and tour.** Gates only count in order in the intended direction. A recovery cannot award a missed gate. The free-roam guide computes shortest paths over junctions and plaza entrances, checks line segments against the actual street geometry and updates the connection as you drive. In a race, `src/game/rejoin.ts` uses the same graph to approach the next gate from the correct side. If the next gate is over the harbour, it routes to the ramp entrance. One path drives the HUD instructions, road arrows and both maps.
 - **Circuit picker.** Play opens a swipeable carousel with a route drawn from the same centreline and gates that the scorer uses. The game stores best splits and the highest trophy separately. The next-circuit button looks for the next unclaimed trophy and wraps around the list. Run `npm run covers` to render the circuit posters from fixed game cameras. Rebuild to include the updated JPEGs in the production bundle.
@@ -37,7 +38,7 @@ The modelling language is [Sculta](https://github.com/wrong-nebula/sculta). The 
 
 `src/game/ride.ts` runs the tyre, engine and suspension step on the local road plane. The chassis gains or loses speed on grades. Curvature, gravity, tyre grip and bank angle determine lateral acceleration and whether the road can keep supporting the car. Open edges rise on a rounded chamfer. On Sport and Pro, a sufficiently fast sideways slide can leave the track. A Pro edge departure ends a race. Insufficient speed in a loop instead releases the car into a gravity-driven fall. The jelly cushion deforms around the impact and the car tumbles, rebounds and rights itself.
 
-On the last descent, Mochi plans to reach street speed 24 metres before the elevated road ends. The driver works backwards from that point using 6.7 m/s² of deceleration. This leaves steering grip for the uneven standing water on the first street. Player inputs stay in control throughout the descent.
+On the last descent, each rival plans to reach street speed 24 metres before the elevated road ends. Each driver works backwards from that point using 6.7 m/s² of deceleration. This leaves steering grip for the uneven standing water on the first street. Player inputs stay in control throughout the descent.
 
 ## Mall Chase and Spire Dive
 
@@ -69,7 +70,7 @@ The terrain follows the road survey and blends back into Meadow Run. Distant til
 
 ## Power-ups
 
-`src/game/pickups.ts` lays out bottles every 130, 220 or 365 metres from the 100 m mark. It skips jumps and inversions. The race simulation and the Worker share the pickup test. The road coordinate and lane offset separate different levels of a spiral. Every driver starts with zero charges. Mochi, human players and the room use the same collection rules. Each driver's bitset of collected bottles clears at the line. The stock of up to two charges per type carries over until the end of the race.
+`src/game/pickups.ts` lays out bottles every 130, 220 or 365 metres from the 100 m mark. It skips jumps and inversions. The race simulation and the Worker share the pickup test. The road coordinate and lane offset separate different levels of a spiral. Every driver starts with zero charges. All three AI drivers, human players and the room use the same collection rules. Each driver's bitset of collected bottles clears at the line. The stock of up to two charges per type carries over until the end of the race.
 
 `src/game/powers.ts` simulates the oil and smoke at the same fixed step as the tyres. Glue rotates the velocity along the steered heading on streets. On a banked road it supplies the lateral force required by the bend. Oil takes priority over glue, kicks the car sideways on contact and cuts the available tyre force to 16 percent. The remaining charge time keeps counting down.
 
@@ -157,10 +158,13 @@ Use Node.js 24. Browser tests use the installed Google Chrome through `playwrigh
 | `node scripts/rejoin.mjs` | Recover from a wrong turn, a missed gate and a missed ramp. Check 3,472 paths against the buildings and solid street props |
 | `node scripts/radio.mjs` | Measure decoded audio on both decks through every race state, shuffle, mute and reload. Set `WEBKIT=1` for a separate WebKit run |
 | `npm run test:traffic` | Clean laps, digital inputs, difficulty combinations, 128 companion trips and 172 accelerated races with city obstacles |
-| `npm run test:races` | Seven real-time browser races with frame timing, gate screenshots and a rematch check |
+| `npm run test:races` | Eight real-time browser races with frame timing, gate screenshots and a rematch check |
 | `npm run test:performance` | Measure night rain in two districts and the cockpit, then repeat the Skyline chase with frame limiting disabled |
 | `npm run test:all` | Unit and browser suites, including traffic and real-time races |
 | `node scripts/nitro.mjs` | Four cars, both boost profiles, camera response, cooldown, pause, held keys, both Shift keys and release of one while holding the other |
+| `node scripts/rivals.mjs` | Race all three AI drivers through eight circuits in rain, then compare their finish times on Cruise, Sport and Pro. Set `CAR=1` through `CAR=4` to reserve a car, `WEATHER=3` for clear weather or `COURSE=0` through `COURSE=7` to run one circuit. |
+| `PACE=0.91 node scripts/competition.mjs` | Run the same scripted driver against the field with every car on the three original street circuits at all difficulties |
+| `node scripts/solo-grid.mjs` | Four unique cars, seven viewport sizes, live placings, a two-lap AI win, results order and a clean rematch and Pro eliminations |
 | `node scripts/rounds.mjs` | Three continuous laps, split times, a single podium and the saved lap selector |
 | `node scripts/mirror.mjs` | Compare rear-view pixels for bottles, slicks, glue and smoke on desktop and touch layouts |
 | `node scripts/live-tabs.mjs` | Switch and freeze a real Chrome tab with a second WebSocket driver, then verify reconnection, the race clock and controls. Use the local Worker on port 8787 |
@@ -175,7 +179,7 @@ Use Node.js 24. Browser tests use the installed Google Chrome through `playwrigh
 | `node scripts/alpine.mjs` | Inspect the Alpine Escape climb, hairpins, snow, night driving and valley views |
 | `node scripts/powers.mjs` | Drive through a refill, trigger all three powers and inspect oil, smoke, the cockpit and the results screen |
 | `COURSE=7 LAP=1 node scripts/party.mjs` | Race four cars over the mountain and check that each client sees all three powers on Skyline Vista |
-| `COURSE=7 CAR=2 NAME=alpine-run node scripts/race.mjs` | Race Mochi over the pass and verify all 27 gates |
+| `COURSE=7 CAR=2 NAME=alpine-run node scripts/race.mjs` | Race all three rivals over the pass and verify all 27 gates |
 | `COURSE=6 node scripts/sections.mjs` | Measure GPU queue time, draw calls and triangle counts at fixed stations with an uncapped browser |
 | `npm run soundcheck` | Ten-second stereo WAV renders of all four engines in `captures/audio/` |
 | `npm run handling` | Standing start, peak slip and braking distance in the dry and wet |
@@ -253,6 +257,28 @@ The 22.6-second detour recording follows a Ramune RS from the garage through cir
 
 ## Measurements
 
+### Solo field in 1.15.0
+
+The three rivals raced each other on all eight circuits with the test car parked clear of the finish. The test reserved each of the four models for the player in turn and used the Rain and Clear presets. This produced 192 races and 576 AI finishes. All three drivers improved on both difficulty steps in every combination. No rival needed a checkpoint recovery in these runs.
+
+| AI lap time on Neon Loop in rain, with the Sakura GT reserved | Cruise | Sport | Pro |
+| --- | ---: | ---: | ---: |
+| Mochi | 109.32 s | 88.63 s | 76.35 s |
+| Tora | 122.42 s | 98.45 s | 85.81 s |
+| Sumi | 117.69 s | 93.62 s | 82.13 s |
+
+Across the full set, the median reduction in lap time was 17.8% from Cruise to Sport and 13.3% from Sport to Pro. Each comparison holds the driver, player car, circuit and weather preset constant. Repeat a combination with `CAR=1 COURSE=0 WEATHER=2 node scripts/rivals.mjs`.
+
+In another 108 races, a scripted player took part using all four cars on Neon Loop, Harbour Run and Sugar Rush. The pace value scales the test driver’s target speeds. The script uses no nitro or items. The table counts wins out of 12 races per cell. It measures how the opponents respond to difficulty in a repeatable scenario. A human driver can choose different lines, use nitro and time power-ups.
+
+| Player pace | Cruise | Sport | Pro |
+| --- | ---: | ---: | ---: |
+| 0.87 | 12 | 9 | 0 |
+| 0.91 | 12 | 11 | 0 |
+| 1.00 | 12 | 12 | 2 |
+
+A separate real-time run used `COURSE=1 CAR=1 LIGHTING=3 node scripts/race.mjs` in headless Chrome on an Apple M2. The Sakura GT completed all nine Harbour Run gates in 108.49 seconds on Sport with all three rivals racing. The browser recorded 6,508 frames at 59.99 FPS, with a 16.8 ms 99th percentile frame interval. Adaptive rendering ended the race at 1,881 × 1,222 pixels. Other machines, browsers and weather conditions will vary.
+
 ### Alpine Escape
 
 In a 15-second test on Apple M2, the Ramune RS activated all three power-ups six seconds into a night race in heavy rain. Headless Chrome rendered 900 frames in 15.014 seconds at 1881 × 1222 with audio enabled. The mean was 59.95 FPS. Frame intervals were 17.8 ms at the 95th percentile and 18.6 ms at the 99th percentile.
@@ -327,7 +353,7 @@ Performance depends on the GPU, browser, quality and other work running on the m
 
 ## Traffic and free roam
 
-The accelerated street test drove the three original circuits with all three cars at three start offsets. The offset changes where the residents are when the cars arrive. With two drivers using the usual controls and full city collision geometry, the test completed all 108 races and crossed 1,116 gates. The pace parameter scales the test driver's corner speed and target speed. These are scripted matchups, so the counts do not predict a human driver's chances.
+Before the move to three AI opponents in 1.15.0, the accelerated street test drove the three original circuits with all three cars at three start offsets. The offset changes where the residents are when the cars arrive. With two drivers using the usual controls and full city collision geometry, the test completed all 108 races and crossed 1,116 gates. The pace parameter scales the test driver's corner speed and target speed. These are scripted matchups, so the counts do not predict a human driver's chances.
 
 | Mochi setting | Player driver pace | Player wins | Mochi wins |
 | --- | ---: | ---: | ---: |

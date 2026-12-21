@@ -52,6 +52,8 @@ test('A slow online renderer keeps the same launch, boost, gate and travel as a 
     )
     const g = new Game()
     g.start(true, duel)
+    assert.equal(g.soloRivals.length, 0)
+    assert.equal(g.opponents.length, 3)
     const input = { ...neutral(), gas: 1, nitroHeld: true }
     for (let i = 1; i <= fps * 8; i++) {
       now = (i * 1000) / fps

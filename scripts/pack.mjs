@@ -62,6 +62,10 @@ Cars 1–3 get 2× speed for 5 seconds and recharge in 20 seconds.
 Press 4 for Boba Jet. It has the lowest base speed and the strongest
 nitro, with 3× speed for 7.5 seconds and a 15-second recharge.
 
+In a solo race, watch for Mochi on the bends, Tora on the straights
+and Sumi at the bottles. Start on Cruise to learn a circuit. Sport and
+Pro make all three quicker and more aggressive with power-ups.
+
 Choose 1 to 10 laps beside Difficulty. Keep driving across the stripe.
 The first driver to finish all laps wins. Your speed, nitro and saved
 charges carry through. Rematch starts a new race.
