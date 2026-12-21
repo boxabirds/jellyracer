@@ -10,6 +10,8 @@ import {
   texture,
   uniform,
   uv,
+  vec2,
+  vec3,
 } from 'three/tsl'
 import { buildSpire } from './spire.ts'
 import { arcade } from '../game/mall.ts'
@@ -109,9 +111,13 @@ const distantProfile = profile.filter(
 )
 function deck(frame: TrackPoint, b: Batch, seal: number, edges = profile, fork?: Fork, outside = false) {
   const start = b.pos.length / 3
-  const lane = outside ? belts.outside : belts.inside
   const before = fork && frame.s < fork.belt
   const after = fork && frame.s > fork.coast
+  const metres = roadMetres(fork, frame.s, outside)
+  // The rounded lip shares triangles with the deck. Keep the two lane
+  // flags constant across every vertex, including the underside and LOD.
+  const pink = fork && !outside ? 1 : 0
+  const mint = fork && outside ? 1 : 0
   for (const [x, y, rx, ry, mode] of edges) {
     const p = onTrack(frame, x, y + 0.038)
     const n = advance(advance({ x: 0, y: 0, z: 0 }, frame.right, rx), frame.up, ry)
@@ -125,18 +131,7 @@ function deck(frame: TrackPoint, b: Batch, seal: number, edges = profile, fork?:
         p.y = frame.pos.y + Math.min(0, y) + 0.038
       }
     }
-    const velocity = fork && !mode ? lane.velocity : 0
-    emit(
-      b,
-      p,
-      n,
-      x,
-      roadMetres(fork, frame.s, outside),
-      mode,
-      mode ? 1 : seal,
-      velocity,
-      fork ? frame.s - fork.belt : 0,
-    )
+    emit(b, p, n, x, metres, mode, seal, pink, mint)
   }
   if (start) stitch(b, start, edges.length)
 }
@@ -296,20 +291,20 @@ function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Materi
   for (let s = skyway.entry + 36; s < skyway.exit - 13; s += 48) {
     const p = skyway.at(s)
     if (skyway.enclosure(s) > 0.06 || p.section.kind === 'jump' || p.pos.y < 6) continue
-    const floating =
+    const separate =
       p.section.kind === 'loop' ||
       p.section.kind === 'roll' ||
-      (skyway.dive && (p.section.kind === 'spiral' || p.pos.y > 80))
+      (skyway.dive && (p.section.kind === 'spiral' || p.section.kind === 'road'))
     const x = p.pos.x,
       z = p.pos.z
-    if (!floating && p.pos.y > 18 && !(z > -1230 && z < -1110 && Math.abs(x - 34) < 61)) {
+    if (!skyway.dive && !separate && p.pos.y > 18 && !(z > -1230 && z < -1110 && Math.abs(x - 34) < 61)) {
       const h = p.pos.y - 3.2
       rim.post(x, h * 0.5, z, 1.56, h + 3.6, ink, -2)
       rim.post(x, h - 5.84, z, 1.69, 1.34, cerise, 1.6)
       rim.post(x, h - 4.03, z, 1.72, 0.58, mint, 2)
       for (const side of [-1, 1]) bar({ x, y: h - 8, z }, onTrack(p, side * 6, -0.94), 0.671, ink, -2)
     }
-    if (p.pos.y > 10 && p.up.y > 0.89 && !floating) {
+    if (p.pos.y > 10 && p.up.y > 0.89 && !separate) {
       for (const side of [-1, 1]) {
         bar(onTrack(p, side * 8.82, -0.31), onTrack(p, side * 8.82, 3.59), 0.124, ink)
         bar(onTrack(p, side * 8.82, 1.25), onTrack(p, side * 8.82, 3.723), 0.093, s % 2 ? mint : cerise, 2.35)
@@ -821,7 +816,12 @@ export function buildSkyline(
       sampler(environment),
       asphalt,
       sampler(asphalt),
-      ...(skyway.rural ? [...stage.sunlight.nodes, cover, sampler(cover)] : []),
+      ...(skyway.rural
+        ? [...stage.sunlight.nodes, cover, sampler(cover)]
+        : [
+            vec3(candyTrack.fork!.belt, belts.inside.length, belts.outside.length),
+            vec2(belts.inside.velocity, belts.outside.velocity),
+          ]),
     ),
   )
   mat.side = T.DoubleSide

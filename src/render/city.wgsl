@@ -6,7 +6,7 @@ fn district(p:vec3f,eye:vec3f,normal:vec3f,dye:vec4f,uv:vec2f,sun:vec3f,wx:vec4f
   let r=reflect(-v,n);
   let diffuse=dot(n,sun);
   let f=fresnel(.042,nv);
-  let c=dye.rgb;
+  let c=max(dye.rgb,vec3f(0.));
   let k=dye.w;
   let sunlit=directLight(p,n,sunMatrix,sunMap);
   let nl=clamp(diffuse*.6+.4,0.,1.);
@@ -53,8 +53,8 @@ fn district(p:vec3f,eye:vec3f,normal:vec3f,dye:vec4f,uv:vec2f,sun:vec3f,wx:vec4f
     let hitEnd=all(abs(xy2-.5)<vec2f(.5));
     let hitFront=all(abs(xy1-.5)<vec2f(.5));
     let roomLight=vec3f(.11,.074,.137)+wall*.174;
-    let lamp=pow(max(0.,cos(xy.x*24.9)),22.)*smoothstep(.28,.04,xy.y);
-    let sideWall=roomLight*(.311+.546*smoothstep(.94,.13,xy.y)+1.326*lamp);
+    let lamp=pow(max(0.,cos(xy.x*24.9)),22.)*(1.-smoothstep(.04,.28,xy.y));
+    let sideWall=roomLight*(.311+.546*(1.-smoothstep(.13,.94,xy.y))+1.326*lamp);
     let interior=mix(select(sideWall,wall,hitEnd),counter.rgb,select(0.,counter.a,hitFront));
     let neon=pow(max(0.,cos(dot(r,right)*32.+r.y*12.1)),19.);
     let glass=vec3f(.183,.192,.43)*(.491+neon*.352+.446*r.y);
@@ -76,7 +76,7 @@ fn district(p:vec3f,eye:vec3f,normal:vec3f,dye:vec4f,uv:vec2f,sun:vec3f,wx:vec4f
     let street=min(line.x,line.y);
     let along=max(line.x,line.y);
     let outer=step(street,10.99);
-    let shadow=smoothstep(15.85,12.,street);
+    let shadow=1.-smoothstep(12.,15.85,street);
     rgb=vec3f(.105,.103,.194)*(.72+.38*hashCell(floor(floorUV))-.331*mortar)*(.29+shadow*.78);
     // Tactile tiles run along the shops and form a dimpled pad at each
     // crossing. Fade the tiny relief once a pixel spans a whole stud.
@@ -152,7 +152,9 @@ fn district(p:vec3f,eye:vec3f,normal:vec3f,dye:vec4f,uv:vec2f,sun:vec3f,wx:vec4f
   }
   let foot=.47+.53*smoothstep(-.22,2.7,p.y);
   let shutdown=night*unlitZone(p);
-  rgb*=1.-shutdown*.838;
+  // Keep reflected light in the domain of the headlamp response.
+  // One bad sample here is picked up by several wet-road filter taps.
+  rgb=max(vec3f(0.),rgb*(1.-shutdown*.838));
   rgb+=(headlights(p,n,car)+headlights(p,n,rival))*(.396+sqrt(rgb))*(1.+night*.643+shutdown*.73);
   rgb*=foot*mix(vec3f(.756,.827,.944),vec3f(1.09,1.028,.975),sunlit);
   return vec4f(mist(rgb,p,eye,sun,wx,night),1.);

@@ -8,17 +8,24 @@ const out = process.env.OUT || 'captures/candyworks'
 const touch = process.env.TOUCH === '1'
 const cockpit = process.env.COCKPIT === '1'
 const difficulty = process.env.DIFFICULTY || 'Cruise'
+const software = process.env.SWIFTSHADER === '1'
+const sweep = process.env.SWEEP === '1'
+const only =
+  process.env.ONLY || (software ? 'works,doors,entry,choice,vat,belt,wrapLine,outfeed,dispatch,taffy' : '')
 mkdirSync(out, { recursive: true })
-const browser = await launchBrowser()
+const browser = await launchBrowser(
+  software ? ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--use-angle=swiftshader'] : [],
+)
 try {
   for (const outside of process.env.LINE ? [process.env.LINE === 'mint'] : [false, true]) {
     const name = outside ? 'mint' : 'pink'
-    const [w, h] = touch ? (outside ? [390, 844] : [844, 390]) : [1360, 800]
+    const [w, h] = touch ? (outside ? [390, 844] : [844, 390]) : software ? [640, 384] : [1360, 800]
     const page = await browser.newPage({
       viewport: { width: Number(process.env.W || w), height: Number(process.env.H || h) },
       hasTouch: touch,
       isMobile: touch,
     })
+    if (software) page.setDefaultTimeout(180000)
     const errors = []
     page.on('console', (m) => {
       if (['error', 'warning'].includes(m.type())) errors.push(m.text().slice(0, 321))
@@ -27,6 +34,11 @@ try {
     const url = new URL('/?map=candyworks&view=city&rounds=1', process.env.URL || 'http://127.0.0.1:5173/')
     await page.goto(url.href)
     await page.waitForFunction(() => window.game && document.getElementById('boot').hidden)
+    if (software)
+      assert.equal(
+        await page.evaluate(() => stage.renderer.backend.device.adapterInfo.architecture),
+        'swiftshader',
+      )
     await page.selectOption('#atlasPace', difficulty)
     await page.evaluate(
       ({ light, rain }) => {
@@ -55,69 +67,113 @@ try {
       else await page.keyboard.press('Tab')
       await page.waitForSelector('#hud.cockpit')
     }
-    await page.evaluate(async () => {
-      const renderer = stage.renderer
-      const frame = renderer.getAnimationLoop()
-      await renderer.setAnimationLoop(null)
-      stage.motionBlur = false
-      const pilot = new game.pilot.constructor(game.circuit)
-      const coast = { gas: 0, brake: 0, turn: 0, drift: false }
-      const events = game.onEvent
-      const resets = [],
-        paths = {}
-      game.onEvent = (name, ...args) => {
-        if (name === 'reset') resets.push(Math.round(game.lap.s))
-        events(name, ...args)
-      }
-      const fork = game.circuit.track.fork
-      window.sample = () => {
-        frame(game.time * 1000 + 4499)
-        return window.buttons
-      }
-      window.runCandy = async (s) => {
-        let ticks = 0
-        while (game.mode !== 'results' && (game.mode === 'countdown' || game.lap.s < s)) {
-          if (++ticks > 22000) throw Error('Stuck at ' + game.lap.s)
-          let controls = game.mode === 'race' ? pilot.drive(car, game.rival, game.weather.water, 0.97) : coast
-          if (car.ride && car.ride.s > fork.start - 82 && car.ride.s < fork.start + 5) {
-            // Approach the centre, then steer using the actual held inputs.
-            if (car.ride.s >= fork.start - 25) controls = window.buttons
-            else controls.turn = Math.max(-1, Math.min(1, -car.ride.u * 0.21 - 0.14 * car.ride.du))
+    await page.evaluate(
+      async ({ software, sweep }) => {
+        const renderer = stage.renderer
+        const frame = renderer.getAnimationLoop()
+        await renderer.setAnimationLoop(null)
+        stage.motionBlur = sweep
+        // Inspect the resolved scene before bloom. A single out-of-range
+        // pixel can spread across the frame without any GPU validation error.
+        let sceneTarget
+        stage.scene.onAfterRender = (_, scene, camera, target) => {
+          if (camera === stage.camera) sceneTarget = target
+        }
+        window.checkRadiance = async () => {
+          const { width, height } = sceneTarget
+          const pixels = await renderer.readRenderTargetPixelsAsync(sceneTarget, 0, 0, width, height)
+          if (pixels.BYTES_PER_ELEMENT !== 2) throw Error('Expected RGBA16F scene colour')
+          // Magnitudes above 32 include infinity and NaN in half precision.
+          // The brightest sunlight and brake lights in this scene stay below 26.
+          const values = new Uint16Array(pixels.buffer, pixels.byteOffset, pixels.length)
+          const stride = Math.ceil(width / 32) * 128
+          for (let y = 0; y < height; y++)
+            for (let x = 0; x < width * 4; x++) {
+              const bits = values[y * stride + x]
+              if ((bits & 0x7fff) > 0x5000) {
+                const pixel = `${Math.floor(x / 4)}, ${y}`
+                const where = `${Math.round(game.lap.s)} m`
+                throw Error(
+                  `Invalid HDR channel ${x % 4} at (${pixel}) near ${where} (0x${bits.toString(16)})`,
+                )
+              }
+            }
+        }
+        const pilot = new game.pilot.constructor(game.circuit)
+        const coast = { gas: 0, brake: 0, turn: 0, drift: false }
+        const events = game.onEvent
+        const resets = [],
+          paths = {}
+        game.onEvent = (name, ...args) => {
+          if (name === 'reset') resets.push(Math.round(game.lap.s))
+          events(name, ...args)
+        }
+        const fork = game.circuit.track.fork
+        const [[door, exit]] = game.circuit.track.covers
+        let steps = 0,
+          frames = 0
+        window.sample = () => {
+          frame(game.time * 1000 + 4499)
+          return window.buttons
+        }
+        window.runCandy = async (s) => {
+          let ticks = 0
+          while (game.mode !== 'results' && (game.mode === 'countdown' || game.lap.s < s)) {
+            if (++ticks > 22000) throw Error('Stuck at ' + game.lap.s)
+            let controls =
+              game.mode === 'race' ? pilot.drive(car, game.rival, game.weather.water, 0.97) : coast
+            if (car.ride && car.ride.s > fork.start - 82 && car.ride.s < fork.start + 5) {
+              // Approach the centre, then steer using the actual held inputs.
+              if (car.ride.s >= fork.start - 25) controls = window.buttons
+              else controls.turn = Math.max(-1, Math.min(1, -car.ride.u * 0.21 - 0.14 * car.ride.du))
+            }
+            game.tick(controls)
+            // A distant ribbon can flicker through the doorway well before
+            // choosing a lane. Scan the moving chase camera at 60 Hz.
+            if (sweep && game.lap.s >= door - 230 && game.lap.s <= exit + 90 && ++steps % 2 === 0) {
+              if (!frames) events('reset', 1)
+              frame(game.time * 1000 + 4500)
+              await window.checkRadiance()
+              frames++
+            }
+            for (const [i, c] of game.drivers.entries())
+              if (c.ride && c.ride.s > fork.belt + 20 && c.ride.s < fork.coast - 20) paths[i] = c.ride.belt
           }
-          game.tick(controls)
-          for (const [i, c] of game.drivers.entries())
-            if (c.ride && c.ride.s > fork.belt + 20 && c.ride.s < fork.coast - 20) paths[i] = c.ride.belt
+          if (!sweep || !frames || game.lap.s > exit + 90) {
+            if (game.mode !== 'results') events('reset', 1)
+            for (let i = 0; i < (software ? 2 : 4); i++) {
+              frame(game.time * 1000 + 4400 + i * 16.67)
+              await renderer.backend.device.queue.onSubmittedWorkDone()
+            }
+          }
+          return {
+            frames,
+            s: Math.round(game.lap.s),
+            speed: Math.round(car.speed * 3.6),
+            x: Math.round(car.x),
+            z: Math.round(car.z),
+            outside: car.ride?.outside,
+            belt: car.ride?.belt,
+            shelter: game.roof(car),
+            rain: stage.light.weather.value.y,
+            reverb: sound.tunnel,
+            wiping: game.wipers.active,
+            wet: game.wipers.film,
+            planar: stage.planar,
+            edges: stage.scene
+              .getObjectByName('Candyworks')
+              .children.filter((m) => m.visible && ['Sugar ribbon lights', 'Sugar kerb'].includes(m.name))
+              .map((m) => m.name),
+            paths,
+            resets,
+            mode: game.mode,
+            gates: game.lap.next,
+            finish: game.lap.finish,
+          }
         }
-        if (game.mode !== 'results') events('reset', 1)
-        for (let i = 0; i < 4; i++) {
-          frame(game.time * 1000 + 4400 + i * 16.67)
-          await renderer.backend.device.queue.onSubmittedWorkDone()
-        }
-        return {
-          s: Math.round(game.lap.s),
-          speed: Math.round(car.speed * 3.6),
-          x: Math.round(car.x),
-          z: Math.round(car.z),
-          outside: car.ride?.outside,
-          belt: car.ride?.belt,
-          shelter: game.roof(car),
-          rain: stage.light.weather.value.y,
-          reverb: sound.tunnel,
-          wiping: game.wipers.active,
-          wet: game.wipers.film,
-          planar: stage.planar,
-          edges: stage.scene
-            .getObjectByName('Candyworks')
-            .children.filter((m) => m.visible && ['Sugar ribbon lights', 'Sugar kerb'].includes(m.name))
-            .map((m) => m.name),
-          paths,
-          resets,
-          mode: game.mode,
-          gates: game.lap.next,
-          finish: game.lap.finish,
-        }
-      }
-    })
+      },
+      { software, sweep },
+    )
     const steer = outside ? 'KeyA' : 'KeyD'
     const client = touch ? await page.context().newCDPSession(page) : null
     async function hold(active) {
@@ -192,13 +248,10 @@ try {
       finish: Math.ceil(track.length),
     }
     for (const [id, s] of Object.entries(stations)) {
-      if (
-        process.env.ONLY &&
-        !process.env.ONLY.split(',').includes(id) &&
-        !['split', 'commit', 'finish'].includes(id)
-      )
-        continue
+      if (only && !only.split(',').includes(id) && !['split', 'commit', 'finish'].includes(id)) continue
       result = await page.evaluate((d) => window.runCandy(d), s)
+      if ((s >= stations.works && s <= stations.taffy) || id === 'finish')
+        await page.evaluate(() => window.checkRadiance())
       if (['bank', 'split', 'belt', 'taffy', 'vista'].includes(id)) {
         const expected = { Cruise: ['Sugar ribbon lights'], Sport: ['Sugar kerb'], Pro: [] }
         assert.deepEqual([...new Set(result.edges)], expected[difficulty])
@@ -224,7 +277,15 @@ try {
         assert.equal(await page.getAttribute('#navigation', 'data-belt'), 'fork')
         await hold(true)
       }
-      console.log(name, id, result.s, result.speed, result.belt || 0, result.paths)
+      console.log(
+        name,
+        id,
+        result.s,
+        result.speed,
+        result.belt || 0,
+        result.paths,
+        sweep ? result.frames : '',
+      )
       await page.screenshot({ path: out + '/' + name + '-' + id + '.jpg', quality: 92 })
       assert.deepEqual(errors, [])
       if (id !== 'finish') {
@@ -239,6 +300,7 @@ try {
       if (id === 'belt') assert.equal(result.outside, outside)
     }
     assert.equal(result.mode, 'results')
+    if (sweep) assert.ok(result.frames > 600)
     assert.equal(result.gates, track.gates.length)
     assert.deepEqual(result.resets, [])
     assert.equal(result.paths[0], outside ? 9 : -6)

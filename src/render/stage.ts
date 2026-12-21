@@ -134,7 +134,17 @@ export class Stage {
     this.scene.add(this.sky)
     const view = pass(this.scene, this.camera, { samples: 4 })
     const color = view.getTextureNode('output')
-    const glow = bloom(color, 0.265, 0.39, 0.85)
+    // A bad texel can spread through every bloom mip. Reject negative
+    // and non-finite channels before filtering and leave headroom above
+    // the sun and brake lamps. The main image keeps its full HDR range.
+    const highlights = shader(
+      `fn highlights(c:vec4f) -> vec4f {
+        let positiveFinite=bitcast<vec4u>(c)<vec4u(0x7f800000u);
+        return select(vec4f(0.),min(c,vec4f(32.)),positiveFinite);
+      }`,
+      color,
+    )
+    const glow = bloom(highlights as T.Node<'vec4'>, 0.265, 0.39, 0.85)
     glow.setResolutionScale(0.5)
     const grade = shader(
       gradeCode + glassCode,

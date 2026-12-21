@@ -227,6 +227,77 @@ function waterfront(root: T.Group, city: T.Material, track: Skyway, tiles: Recor
   return bollards
 }
 
+// At a 41° bank, "down" in road coordinates points well away from the
+// tower. Lay out the foundations in world space, then use the banked
+// frame only at the bearing that meets the underside of the road.
+export function buildSpirePiers(d: District, track: Skyway) {
+  const spiral = track.points.filter((p) => p.section.kind === 'spiral')
+  const start = spiral[0].section.start
+  const end = spiral.at(-1)!.s
+  const bays = 12
+  const column = (x: number, z: number, top: number, r: number) => {
+    // The pile goes through the flared base and below the quay or water.
+    d.post(x, (top - 1) / 2, z, r, top + 3, 0x352663, -2)
+    d.slab(x, 0.64, z, 4.6 * r, 3.1, 4.6 * r, 2.25 * r, 0.92, ink, -2, 4)
+    d.post(x, 2.16, z, r * 1.85, 0.37, ice, 1.75)
+    d.post(x, 2.71, z, r * 1.52, 0.87, grape, -2)
+  }
+  const brace = (foot: Axis, s: number, colour: number) => {
+    const p = track.at(s)
+    const xyz = (v: Axis) => [v.x, v.y, v.z]
+    const a = xyz(onTrack(p, -6.64, -1.65))
+    const b = xyz(onTrack(p, 6.64, -1.65))
+    d.rod(a, b, 0.87, ink, -2)
+    d.rod(xyz(foot), a, 1.07, 0x46338a, -2)
+    d.rod(xyz(foot), b, 0.6, colour, 1.44)
+  }
+  const collar = (p: Axis, r: number, colour: number) => {
+    d.post(p.x, p.y, p.z, r + 0.47, 3.35, ink, -2)
+    d.post(p.x, p.y - 1.32, p.z, r + 0.55, 0.44, colour, 1.9)
+    d.post(p.x, p.y + 1.4, p.z, r + 0.5, 0.22, pearl, 1.6)
+  }
+  // Each column supports two turns. Pair the brackets by polar angle
+  // because the change in grade makes equal road distances misalign.
+  const count = bays * 2
+  for (let i = 0; i < bays; i++) {
+    const a = (TAU * i) / bays
+    const radius = spiral[0].section.radius - 18
+    const x = spire.x - radius * Math.cos(a)
+    const z = spire.z - radius * Math.sin(a)
+    let top = 0
+    for (let k = i; k <= count; k += bays) {
+      const seats = [k - 0.25, k + 0.25]
+        .filter((j) => j > 0 && j < count)
+        .map((j) => spiral[Math.round((spiral.length * j) / count) - 1])
+      top = Math.min(...seats.map((p) => p.pos.y - 14 - 16 * Math.abs(p.right.y)))
+      const hub = { x, y: top, z }
+      const colour = k < bays ? berry : ice
+      collar(hub, 1.68, colour)
+      for (const p of seats) brace(hub, p.s, colour)
+    }
+    column(x, z, top, 1.68)
+  }
+  // The high straight starts above two lower roads. Place the launch
+  // columns in the open strip west of both turns and the terminal.
+  const span = track.gap!.start - end
+  for (let i = 1; i <= 4; i++) {
+    const s = end + (span * i) / 4 - 9
+    const { x, y, z } = track.at(s).pos
+    const hub = { x: x - 12.5, y: y - 19, z }
+    column(hub.x, z, hub.y, 2.04)
+    collar(hub, 2.04, gold)
+    for (const sign of [-1, 1]) brace(hub, s + sign * 8, ice)
+  }
+  // Carry Pearl Bridge from the end of the ramp foundation to the helix.
+  for (let s = start - 48; s > track.entry + 72; s -= 46) {
+    const { x, y, z } = track.at(s).pos
+    const hub = { x, y: Math.max(1, y - 11), z }
+    column(x, z, hub.y, 1.56)
+    if (hub.y > 5) collar(hub, 1.56, berry)
+    brace(hub, s, ice)
+  }
+}
+
 export function buildSpire(
   group: T.Group,
   city: T.Material,
@@ -275,15 +346,12 @@ export function buildSpire(
   group.add(belt)
 
   const rails = new District()
+  buildSpirePiers(rails, track)
   const bar = (a: Axis, b: Axis, r: number, c: number, k: number) =>
     rails.rod([a.x, a.y, a.z], [b.x, b.y, b.z], r, c, k)
   for (let s = track.entry; s < track.gap!.start; s += 21.4) {
     const frame = track.at(s)
     if (frame.section.kind === 'spiral') {
-      const outer = onTrack(frame, 0, -1)
-      const foot = onTrack(frame, 36, -25)
-      bar(outer, foot, 1.138, ink, -2)
-      bar(onTrack(frame, 5, -1.6), foot, 0.371, berry, 1.7)
       bar(onTrack(frame, -8.36, 0.59), onTrack(frame, -8.36, 2.8), 0.185, ice, 2.74)
       bar(onTrack(frame, -8.36, 2.8), onTrack(frame, -8.36, 4.13), 0.252, pearl, 2.13)
     } else if (s > track.gap!.start - 167) {
@@ -315,7 +383,9 @@ export function buildSpire(
     rails.slab(0, h + 8.73, 0, 21.2, 3.67, 1.49, 0.694, 0.477, berry, -2)
     rails.panel(0, h + 8.73, 0.76, 14.1, 3.19, tiles.travel[label], 0, 1.75)
   }
-  group.add(new T.Mesh(rails.geometry(), city))
+  const structure = new T.Mesh(rails.geometry(), city)
+  structure.name = 'Pearl Spire piers and lighting'
+  group.add(structure)
   return (time: number, street: boolean) => {
     belt.rotation.y = time * 0.092
     bollards.visible = street

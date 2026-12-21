@@ -1,6 +1,6 @@
 fn skyway(p:vec3f,norm:vec3f,eye:vec3f,coord:vec2f,paint:vec4f,driver:vec4f,others:vec4f,
   wx:vec4f,night:f32,sun:vec3f,probe:texture_cube<f32>,es:sampler,
-  grit:texture_2d<f32>,gs:sampler)->vec4f{
+  grit:texture_2d<f32>,gs:sampler,belts:vec3f,speeds:vec2f)->vec4f{
   let t=wx.x;
   let x=coord.x;
   let lane=abs(x);
@@ -55,17 +55,24 @@ fn skyway(p:vec3f,norm:vec3f,eye:vec3f,coord:vec2f,paint:vec4f,driver:vec4f,othe
     col+=min(mirror,vec3f(1.))*fres*.086;
     return vec4f(mix(col,vec3f(.088,.077,.18),1.-exp(-distance*.0042)),1.);
   }
+  // The road stores two lane flags. Only the separate tube mesh above
+  // carries RGB. Signed speed and distance must never enter the gel colour.
+  let outside=paint.b>.5;
+  let conveyor=paint.g>.5 || outside;
+  let dye=select(vec3f(1.97,.041,.34),vec3f(.007,1.31,.872),outside);
   if(paint.w>.5){
     let ribGlow=1.-smoothstep(.013,.041,frame);
-    let base=paint.rgb*(.29+.62*warm+.132*n.y);
-    let gel=base+sqrt(paint.rgb)*(.228+.63*fres)+mirror*(.19+.43*fres);
+    let trim=select(vec3f(1.,0.,0.),dye*.51,conveyor);
+    let base=trim*(.29+.62*warm+.132*n.y);
+    let gel=base+sqrt(trim)*(.228+.63*fres)+mirror*(.19+.43*fres);
     let rails=smoothstep(6.25,6.52,lane);
     let ribs=(1.-smoothstep(.04,.077+dx*.028,frame));
     let core=mix(vec3f(.053,.053,.185),gel,.169)+cool*(.039+.312*ribs)+a*.874*exp(-abs(lane-5.464)*5.8);
     let color=mix(core,gel,rails)+vec3f(.91,.292,.145)*pow(shine,47.)+cool*(.021+ribGlow*.428+pulse*.083);
     return vec4f(mist(color,p,eye,sun,wx,night),1.);
   }
-  let rainLevel=wx.z*(1.-paint.r*.94)*smoothstep(.68,.99,n.y);
+  let tunnel=clamp(paint.r,0.,1.);
+  let rainLevel=wx.z*(1.-tunnel*.94)*smoothstep(.68,.99,n.y);
   let wet=smoothstep(.1,.71,surfaceWater(vec2f(0.),0.,basin,rainLevel).x);
   let groove=abs(fract((x+.08)/3.6+.5)-.5);
   let dash=1.-smoothstep(.036,.082+dx*.19,abs(lane-3.76));
@@ -79,7 +86,6 @@ fn skyway(p:vec3f,norm:vec3f,eye:vec3f,coord:vec2f,paint:vec4f,driver:vec4f,othe
   let slots=1.-smoothstep(.05,.124+along*.28,abs(fract((m-lane*.44)*.31)-.53));
   let detail=1.-smoothstep(25.,69.,distance);
   let down=1.-smoothstep(0.,1.,n.y);
-  let tunnel=paint.r;
   let fade=mix(1.,.234,tunnel)*(1.-night*.517);
   let centre=vec3f(.063,.04,.132)*(.81+.32*warm)*fade+vec3f(.009,.012,.03);
   var col=centre*(1.+(grain*.38-.13*panel-.213*smoothstep(.11,.389,groove))*detail);
@@ -101,14 +107,15 @@ fn skyway(p:vec3f,norm:vec3f,eye:vec3f,coord:vec2f,paint:vec4f,driver:vec4f,othe
   col+=outer*(.144+1.12*pulse)*amber+bead*vec3f(1.9,1.767,1.107);
   col+=vec3f(.83,.852,.966)*(stripe+dash*.64*smoothstep(.108,.188,frame))*(1.-down*.31);
   col+=arrow*(.405+pulse*1.88)*mix(a,vec3f(.817,1.271,.17),.36);
-  if(abs(paint.g)>2.){
-    let direction=sign(paint.g);
-    let u=paint.b;
-    let materialDistance=u*select(1.,4./3.,direction>0.);
-    let speed=paint.g;
-    let dye=select(vec3f(1.97,.041,.34),vec3f(.007,1.31,.872),direction>0.);
-    let onBelt=smoothstep(-1.4,0.,u)*(1.-smoothstep(240.,241.4,u));
-    let flow=materialDistance-speed*t;
+  if(conveyor){
+    // The UV follows physical metres along each belt, including the
+    // longer outer arc. Both share the same starting station.
+    let u=m-belts.x;
+    let span=select(belts.y,belts.z,outside);
+    let speed=select(speeds.x,speeds.y,outside);
+    let direction=sign(speed);
+    let onBelt=smoothstep(-1.4,0.,u)*(1.-smoothstep(span,span+1.4,u));
+    let flow=u-speed*t;
     let tooth=abs(fract((flow+lane*.712*direction)/7.+.5)-.5)*7.;
     let arrows=(1.-smoothstep(.26,.364+along*.8,tooth))*(1.-smoothstep(2.56,2.8,lane));
     let teeth=1.-smoothstep(.056,.129+along*.73,abs(fract(flow/1.25+.5)-.5));
@@ -121,7 +128,7 @@ fn skyway(p:vec3f,norm:vec3f,eye:vec3f,coord:vec2f,paint:vec4f,driver:vec4f,othe
     let pair=select(driver,others,i>=2);
     let loc=select(pair.xy,pair.zw,i==1 || i==3);
     if(loc.x<0.){ continue; }
-    let ahead=m-loc.x+select(0.,10000.,paint.g>2.);
+    let ahead=m-loc.x+select(0.,10000.,outside);
     if(abs(ahead)>34.){ continue; }
     let across=abs(loc.y-x);
     let shadow=length(max(vec2f(across-1.02,abs(ahead)-1.83),vec2f(0.)));

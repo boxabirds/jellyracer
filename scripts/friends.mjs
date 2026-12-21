@@ -152,6 +152,9 @@ try {
     await b.waitForFunction(() => !!game.rival.ride?.air)
     await shot(a, 'slide')
     await wait('results')
+    // The WebSocket updates the game before the next rendered frame
+    // creates the standings. Check the visible result on both clients.
+    await both((p) => p.locator('#duelTitle').waitFor({ state: 'visible' }))
     const result = await both((p) =>
       p.evaluate(() => [
         game.online.room.winner,

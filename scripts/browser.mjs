@@ -10,5 +10,10 @@ export function launchBrowser(args = []) {
       (existsSync(official) ? official : official.replace('webkit-2405', 'webkit-2388'))
     return webkit.launch({ headless: true, executablePath })
   }
-  return chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', ...args] })
+  const metal = process.platform === 'darwin' && !args.some((flag) => flag.startsWith('--use-angle='))
+  return chromium.launch({
+    channel: 'chrome',
+    headless: true,
+    args: metal ? ['--use-angle=metal', ...args] : args,
+  })
 }
