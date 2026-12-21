@@ -5,7 +5,7 @@ import { maxCharges, slickLength, slickWidth } from '../game/pickups.ts'
 import type { Slick } from '../game/powers.ts'
 import { surface } from '../game/map.ts'
 import { chamfer } from '../game/ride.ts'
-import { onTrack, type TrackPoint } from '../game/skyway.ts'
+import { onTrack, trackFor, type TrackPoint } from '../game/skyway.ts'
 import { powerArt } from '../ui/power-art.ts'
 import { ACTORS, POWERS, artTexture, canvas2d, material, shader } from './gpu.ts'
 import { Batch, sculta } from './mesh.ts'
@@ -99,7 +99,7 @@ function film(stage: Stage) {
   const pos = geo.getAttribute('position'),
     tex = geo.getAttribute('uv')
   let last: Slick | undefined
-  function update(s: Slick, game: Game) {
+  function update(s: Slick) {
     life.value = s.left
     if (s === last) return
     last = s
@@ -109,7 +109,7 @@ function film(stage: Stage) {
       const u = (tex.getX(i) - 0.5) * 2.34 * slickWidth
       const v = (tex.getY(i) - 0.5) * 2.34 * slickLength
       if (s.s !== undefined) {
-        const p = game.circuit.track!.at(s.s + v)
+        const p = trackFor(s.road!)!.at(s.s + v)
         const a = Math.max(-8.6, Math.min(8.6, s.u! + u))
         const point = onTrack(p, a, 0.093 + chamfer(a))
         pos.setXYZ(i, point.x, point.y, point.z)
@@ -174,7 +174,7 @@ export async function makePowers(stage: Stage, painted: T.Material) {
         }
         const { body, floor } = entry.pool[entry.used++]
         body.visible = floor.visible = true
-        const p = item.deck ? game.circuit.track!.at(item.s) : undefined
+        const p = item.deck ? trackFor(item.road!)!.at(item.s) : undefined
         orient(floor, p, item.heading)
         floor.position.set(item.x, item.y + 0.112, item.z)
         floor.scale.set(5.16, 1, 5.16)
@@ -199,7 +199,7 @@ export async function makePowers(stage: Stage, painted: T.Material) {
         if (count === slicks.length) slicks.push(film(stage))
         const oil = slicks[count++]
         oil.mesh.visible = true
-        oil.update(s, game)
+        oil.update(s)
       }
     for (let i = count; i < slicks.length; i++) slicks[i].mesh.visible = false
     for (const [i, g] of glue.entries()) {

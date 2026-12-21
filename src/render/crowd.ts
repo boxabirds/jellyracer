@@ -132,12 +132,16 @@ export async function residents(stage: Stage) {
   const pose = new T.Object3D()
   const forward = new T.Vector3()
   return (crowd: Crowd, garage: boolean) => {
-    for (const { mesh } of groups) mesh.active = 0
+    for (const { mesh } of groups) {
+      mesh.active = 0
+      mesh.visible = false
+    }
     shadows.active = 0
+    shadows.visible = false
     // The residents are instanced per species. Cull before batching so
     // characters down side aisles don't enter either camera's draw list.
     const camera = stage.camera
-    if (camera.position.z < -700 && camera.position.y > 74) return
+    if (!crowd.active.length || camera.position.y > 155) return
     camera.getWorldDirection(forward)
     const horizontal = Math.hypot(forward.x, forward.z)
     const cosHalf = Math.cos(Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) + 0.16)
@@ -185,9 +189,11 @@ export async function residents(stage: Stage) {
       shadows.setMatrixAt(shadows.active++, pose.matrix)
     }
     for (const { mesh, stride, syrup, expression } of groups) {
+      if (!mesh.active) continue
+      mesh.visible = true
       mesh.instanceMatrix.needsUpdate = true
       expression.needsUpdate = stride.needsUpdate = syrup.needsUpdate = true
     }
-    shadows.instanceMatrix.needsUpdate = true
+    if (shadows.active) shadows.visible = shadows.instanceMatrix.needsUpdate = true
   }
 }

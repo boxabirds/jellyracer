@@ -375,9 +375,9 @@ export function buildValley(
   }
   const grovesInView = groves.finish(root)
   const cull = visibility(root)
-  return (g: Game) => {
-    grovesInView(stage.camera, stage.planar)
-    cull(stage.camera.position.x, stage.camera.position.z)
+  return (g: Game, camera: T.PerspectiveCamera) => {
+    grovesInView(camera, stage.planar)
+    cull(camera.position.x, camera.position.z)
     balloons(g.time, g.weather.rain)
     for (const [i, mesh] of mills.entries())
       mesh.rotation.z = i * 0.734 - g.time * (0.315 + 0.039 * (i % 3) + 0.067 * g.weather.rain)

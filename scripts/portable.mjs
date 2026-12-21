@@ -4,8 +4,8 @@ import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, readdirSync, rmSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readdirSync, rmSync, readFileSync } from 'node:fs'
+import { workDir } from './work.mjs'
 import { join, relative } from 'node:path'
 import pkg from '../package.json' with { type: 'json' }
 import { release } from './release.mjs'
@@ -168,7 +168,7 @@ async function verify(origin) {
   }
 }
 
-const dir = mkdtempSync(join(tmpdir(), 'jellyracer-portable-'))
+const dir = workDir('jellyracer-portable-')
 try {
   execFileSync('unzip', ['-qq', 'captures/Jellyracer.zip', '-d', dir])
   const game = join(dir, 'Jellyracer')

@@ -6,7 +6,6 @@ export async function prepare({ shot, vertical, slot, take }) {
   const frame = renderer.getAnimationLoop()
   await renderer.setAnimationLoop(null)
   const id = shot.id
-  const rival = g.rival
   const go = g.tick.bind(g)
   const idle = { gas: 0, brake: 0, turn: 0, drift: false }
   const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x))
@@ -39,12 +38,13 @@ export async function prepare({ shot, vertical, slot, take }) {
   g.weather.clock = 0
   g.time = g.crowd.time = 0
   let walker, lost
-  if (!shot.display) g.start(!shot.roam)
+  if (!shot.display) g.start(!shot.roam && !shot.trace)
   else {
     g.time = g.crowd.time = 1.55
     c.gel.press(-0.845, 1.535)
     sound.pop(0.85)
   }
+  const rival = g.rival
   if (shot.trace) {
     // Game.select pairs each model with its successor. Get the precise
     // model chosen in the shared room, even when both choose the same one.
@@ -58,7 +58,15 @@ export async function prepare({ shot, vertical, slot, take }) {
     if (shot.display) control = { ...idle, rev: true }
     else if (g.mode === 'race') {
       control = pilot.drive(c, rival, g.weather.water, shot.pace || 0.966)
-      if (shot.fall && !lost && c.ride?.s > 727) control = { ...idle, brake: +(c.ride.s < 818) }
+      // Arrive at the first loop below the speed needed to stay on.
+      // The quicker field can bump us from behind during the run-up.
+      if (shot.fall && !lost && c.ride?.s > 644) {
+        control = {
+          ...idle,
+          gas: c.ride.s < 790 && c.ride.v < 20 ? 0.78 : 0,
+          brake: +(c.ride.v > 22),
+        }
+      }
     } else if (id === 'drift') {
       const f = Math.round(g.timer * 60)
       control = {
@@ -96,6 +104,10 @@ export async function prepare({ shot, vertical, slot, take }) {
     while (waiting() && n++ < 23000 && g.mode !== 'results') advance()
     if (waiting()) throw Error('Did not reach ' + id + ' - ' + g.mode + ' at ' + g.lap.s)
   }
+  const approach = g.circuit.track?.approach
+  // The bundled race predates the district rotation. Keep its timing and
+  // suspension and map the original local coordinates onto the south grid.
+  const legacy = take?.coordinates !== 'world' && approach
   // Reconstruct the two clients' original views, including the actual remote
   // prediction. Interpolate only the recorded sample times onto 60 Hz frames.
   const pose = (car, a, b, f) => {
@@ -105,6 +117,15 @@ export async function prepare({ shot, vertical, slot, take }) {
     car.heading = m(2)
     car.vx = m(3)
     car.vz = m(4)
+    if (legacy) {
+      const pos = legacy.point(car.x, car.z)
+      const velocity = legacy.axis({ x: car.vx, y: 0, z: car.vz })
+      car.x = pos.x
+      car.z = pos.z
+      car.vx = velocity.x
+      car.vz = velocity.z
+      car.heading += legacy.heading
+    }
     car.yaw = m(5)
     car.engine.rpm = m(6)
     car.engine.gear = f < 0.5 ? a[7] : b[7]
@@ -156,13 +177,18 @@ export async function prepare({ shot, vertical, slot, take }) {
   const camera = stage.camera
   const draw = stage.render.bind(stage)
   let i = 0
-  let chaseZ = Math.max(c.z, rival.z)
+  // The trackside plans use the original local survey. Rotate each
+  // moving camera into the district along with the road and cars.
+  const local = (p) => (approach ? { ...approach.toLocal(p), y: p.y } : p)
+  let chaseZ = Math.max(local(c).z, local(rival).z)
   const playerName = take?.room.players[slot].name
   const otherName = take?.room.players[1 - slot].name
   const shotCam = (x, y, z, tx, ty, tz, fov) => {
     camera.up.set(0, 1, 0)
-    camera.position.set(x, y, z)
-    camera.lookAt(tx, ty, tz)
+    const from = approach?.point(x, z) ?? { x, z }
+    const aim = approach?.point(tx, tz) ?? { x: tx, z: tz }
+    camera.position.set(from.x, y, from.z)
+    camera.lookAt(aim.x, ty, aim.z)
     camera.fov = fov
     camera.updateProjectionMatrix()
   }
@@ -192,7 +218,7 @@ export async function prepare({ shot, vertical, slot, take }) {
         v ? (end ? 62 : 68) : end ? 39 : 40,
       )
     } else if (id === 'flight') {
-      const p = c.ride.pos
+      const p = local(c.ride.pos)
       const h = v ? 3.21 : 2.63
       const dist = v ? 10.93 : 8.57
       const theta = -0.92 + 0.489 * t
@@ -208,7 +234,8 @@ export async function prepare({ shot, vertical, slot, take }) {
     } else if (id === 'loop') {
       // Move from a chasing arm to the outside of the loop. A level horizon
       // shows the inversion even when a portrait screen hides the skyline.
-      const { pos: p, up: u } = c.ride
+      const p = local(c.ride.pos)
+      const u = { y: c.ride.up.y, z: c.ride.up.z * approach.cos - c.ride.up.x * approach.sin }
       const side = ease((i - 13) / 98) * (1 - ease((i - 225) / 100))
       const distance = lerp(v ? 9 : 7.5, v ? 12.76 : 12, side)
       const h = lerp(v ? 3.02 : 2.39, v ? 3.86 : 3.55, side)
@@ -258,13 +285,13 @@ export async function prepare({ shot, vertical, slot, take }) {
         v ? 58 : 35,
       )
     } else if (id === 'versus') {
-      const x = (rival.x + c.x) * 0.5,
-        z = (rival.z + c.z) * 0.5
+      const x = (local(rival).x + local(c).x) * 0.5,
+        z = (local(rival).z + local(c).z) * 0.5
       shotCam(x + 0.72 - 1.44 * t, 1.014 + 1.18 * t, z - (v ? 12.83 : 7.34), x, 1.34, z, v ? 67 : 42)
     } else if (id === 'duel') {
       const side = slot === 0 ? -1 : 1
-      const mid = (c.x + rival.x) * 0.5
-      const near = Math.max(c.z, rival.z)
+      const mid = (local(c).x + local(rival).x) * 0.5
+      const near = Math.max(local(c).z, local(rival).z)
       chaseZ = Math.abs(near - chaseZ) > 7 ? near : lerp(chaseZ, near, 0.51)
       const boom = slot === 0 ? 9.26 : 10.27
       shotCam(
@@ -277,17 +304,18 @@ export async function prepare({ shot, vertical, slot, take }) {
         v ? 55 : 61,
       )
     } else if (id === 'drop' || id === 'bounce') {
-      const p = c.ride.pos
+      const p = local(c.ride.pos)
       // Keep the same orbit through the rebound and lift the framing as
       // the nose touches the gel to keep the entire car visible.
-      const phase = clamp((lost.age - 2.97) / (160 / 60))
-      const distance = v ? 10.708 : 10.232
-      const a = -0.353 + 1.366 * ease(phase * 1.342)
+      const phase = (i / shot.frames + (id === 'bounce' ? 1 : 0)) / 2
+      const distance = v ? 11.6 : 10.232
+      // Aim back into the loop from its outside edge, clear of the deck.
+      const a = 1.69 - 0.677 * ease(phase * 1.342)
       const y = lost.floor + 2.15
       const focus = y + 0.5 * (p.y + 0.28 - y + Math.hypot(p.y + 0.28 - y, 0.652))
       shotCam(
         p.x + distance * Math.sin(a),
-        focus + 3.53 - 2.18 * phase,
+        focus + 3.53 - 2.18 * phase - 4 * (1 - ease(phase * 3.5)),
         p.z + distance * Math.cos(a),
         p.x,
         focus,

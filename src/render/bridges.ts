@@ -122,7 +122,9 @@ export function bridges(root: T.Group, city: T.Material, tiles: Tiles, track: Sk
     signs.slab(0, y + 7.31, 0, 13.86, 0.216, 0.72, 0.349, 0.093, mango, 1.84)
     signs.panel(0, y + 9.26, 0.441, 13.57, 3.395, tiles.travel[id], 0, 1.46)
   }
-  root.add(new T.Mesh(signs.geometry(), city))
+  const arches = new T.Mesh(signs.geometry(), city)
+  arches.name = 'Bridge signs'
+  root.add(arches)
   // Keep repeating rails in short blocks so both the mirror and main
   // camera can reject entire runs that are behind the car.
   const start = track.entry + 6,

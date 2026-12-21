@@ -84,7 +84,10 @@ export const view = `
       </div>
     </div>
     <div id="launch">
-      <button id="course" class="course" title="Choose circuit (Q)" type="button">${icon('map')}<span id="courseName"></span><small id="length"></small>${icon('down')}</button>
+      <div class="courseRow">
+        <button id="browseCity" type="button" title="City and surrounds (G)">${icon('map')}City map</button>
+        <button id="course" class="course" title="Choose circuit (Q)" type="button"><span id="courseName"></span><small id="length"></small>${icon('down')}</button>
+      </div>
       <div class="row">
         ${action('roam', 'Free roam', 'compass')}
         ${action('race', 'Play', 'play', 'primary')}
@@ -143,7 +146,10 @@ export const view = `
 <div id="note" role="status" hidden></div>
 <div id="shade" hidden>
   <section id="panel" role="dialog" aria-modal="true" aria-labelledby="title">
-    <div id="titlebar"><h2 id="title"></h2><button id="photo" type="button" title="Photo mode (H)">${icon('camera')} Photo</button>${circle('close', 'close', 'Close')}</div>
+    <div id="titlebar"><h2 id="title"></h2>
+      <button id="openAtlas" class="atlasSwitch" type="button" hidden title="Browse all courses (G)">${icon('map')}<span>City map</span></button>
+      <button id="previews" class="atlasSwitch" type="button" hidden>${icon('view')}<span>Previews</span></button>
+      <button id="photo" type="button" title="Photo mode (H)">${icon('camera')} Photo</button>${circle('close', 'close', 'Close')}</div>
     <div id="recentPane" hidden>
       <label class="eyebrow" for="inviteCode">Enter a 6-digit code</label>
       <form id="joinGame">
@@ -220,13 +226,15 @@ export const view = `
       <p>You start empty. Drive through glowing bottles to collect up to two charges of each power. Everyone gets their own bottles each lap. Look for more on Cruise and fewer on Pro.</p>
       <p>Press Tab or tap the steering wheel for the driver's view. Use E or the windscreen button to switch the wipers on or off. They start automatically in rain on Cruise and Sport. On Pro you control them manually.</p>
       ${keys.map(([label, ...buttons]) => `<div class="keyrow" ${['R', 'Esc', 'H', 'L', 'T'].includes(buttons[0]) ? 'data-solo' : ''}><span>${label}</span><div>${buttons.map((b) => '<kbd>' + b + '</kbd>').join('')}</div></div>`).join('')}
-      <p>In the garage, press 1–${cars.length} to choose a car. Press Enter to browse circuits, use the arrows to choose one and press Enter to race. Space starts a quick race. F opens free roam. Drag to turn the car, tap to wobble or hold E to rev.</p>
+      <p>In the garage, press G to see every course across the city. Choose a route with 1–8, press Z to fit it, C for the city or 0 for the whole region. Drag to pan and pinch or scroll to zoom.</p>
+      <p>Press 1–${cars.length} to choose a car. Press Enter to browse circuits, use the arrows to choose one and press Enter to race. Space starts a quick race. F opens free roam. Drag to turn the car, tap to wobble or hold E to rev.</p>
       <p>Press J in the garage to host a game or enter a friend’s six-digit code. For a group of three or four, set Wait for before everyone is ready. Rematch and Recent games reopen the same room.</p>
       <p>Pass through every gate in order. If you miss a turn, follow the cyan arrows back to the course. <span data-solo>In solo play, press R or tap Back to track to return to your last safe position. In free roam, open the map to find all eight jelly stars or practise drifting in the plazas.</span></p>
       <p>Tap Jelly FM in the garage to switch music on or off. On the road, tap it or press N to skip to the next song. Click the right stick on a gamepad.</p>
       <p>On a gamepad, use the left stick to steer, RT for gas, LT to brake, A for nitro, X to drift, Y to switch camera and LB to look back. Press View for the map and Menu for settings. <span data-solo>LB + A starts a race from free roam. RB opens photo mode. Press D-pad up to recover.</span></p>
     </div>
     <div id="guidePane" hidden></div>
+    <div id="atlasPane" hidden></div>
     <div id="tracksPane" hidden></div>
     <div id="resultsPane" hidden>
       <div id="resultTime"></div>

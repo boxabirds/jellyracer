@@ -1,5 +1,6 @@
 import { mix, smooth, TAU } from './math.ts'
 import { passHeight } from './valley.ts'
+import { approaches } from './world.ts'
 
 export const skylineId = 3
 export const towerId = 5
@@ -85,6 +86,9 @@ export class Skyway {
   }
   get alpine() {
     return this.variant === 'alpine'
+  }
+  get bridgeName() {
+    return this.alpine ? 'Glacier Bridge' : 'Sundew Bridge'
   }
   get rural() {
     return this.country || this.alpine
@@ -354,7 +358,7 @@ export class Skyway {
       this.arc(name, radius, (degrees * Math.PI) / 180, 0.184)
       gate()
     }
-    this.run('road', 'Sundew Bridge', 328)
+    this.run('road', this.bridgeName, 328)
     gate()
     curve('Blossom Bend', 118, -65)
     this.run('road', 'Apricot Orchard', 160)
@@ -378,8 +382,8 @@ export class Skyway {
     this.run('road', 'Rainbow Bridge', -348 - this.pos.z)
   }
 
-  // Two ridges either side of Meadow Run. Their switchbacks point across
-  // the valley. Matching the sum of the radii and the signed traverse
+  // Two ridges on the east bank. Their switchbacks point across
+  // the city. Matching the sum of the radii and the signed traverse
   // lengths closes the route without making the descent a mirror image.
   private mountain(gate: () => void) {
     const road = (name: string, length: number, height: number) => this.run('road', name, length, height)
@@ -387,7 +391,7 @@ export class Skyway {
       this.arc(name, radius, (degrees * Math.PI) / 180, radius < 60 ? 0.134 : 0.081)
       gate()
     }
-    road('Sundew Bridge', 296, 13)
+    road(this.bridgeName, 296, 13)
     turn('Birch Junction', 96, -90)
     road('Ferry Terrace', 564, 54)
     turn('Lower Falls', 104, 90)
@@ -438,10 +442,13 @@ export class Skyway {
     road('Apricot Run', 564, 13)
     turn('Rainbow Bend', 96, -90)
     this.heading = Math.PI
-    this.run('road', 'Rainbow Bridge', -348 - this.pos.z, 0)
+    this.run('road', 'Frost Bridge', -348 - this.pos.z, 0)
   }
 
-  constructor(variant: Skyway['variant'] = 'skyline') {
+  get approach() {
+    return approaches[this.variant]
+  }
+  constructor(variant: Skyway['variant'] = 'skyline', local = false) {
     this.variant = variant
     const gate = () => this.gates.push(this.length)
     this.run('road', 'Sakura Central', 206)
@@ -497,6 +504,18 @@ export class Skyway {
           a = p.sideBend
         p.normalBend = n * c + a * sn
         p.sideBend = a * c - n * sn
+      }
+    }
+    // Physics, gates, navigation and networking all use city coordinates.
+    // Procedural district builders use the original survey inside a group
+    // with the same rigid transform, including scenery off the road.
+    if (!local && !this.dive) {
+      const t = this.approach
+      for (const p of this.points) {
+        p.pos = { ...t.point(p.pos.x, p.pos.z), y: p.pos.y }
+        p.forward = t.axis(p.forward)
+        p.right = t.axis(p.right)
+        p.up = t.axis(p.up)
       }
     }
   }
@@ -564,6 +583,25 @@ export const skyway = new Skyway()
 export const towerTrack = new Skyway('tower')
 export const countryTrack = new Skyway('country')
 export const alpineTrack = new Skyway('alpine')
+export const highways = [skyway, towerTrack, countryTrack, alpineTrack]
+// Street traffic can cross under the high ends of the bridges. The solid
+// plinth below each approach occupies the low part of the ramp, leaving
+// room for a car to cross the seam before switching contact surfaces.
+export const rampBase = { start: 3.6, end: 57, half: 8.9 }
+export const rampIslands = highways.flatMap((track) => {
+  const { start, end, half } = rampBase
+  const { point, cos } = track.approach
+  const along = (end - start) / 2
+  const base = (x: number) => ({
+    ...point(x, quay.endZ - (start + end) / 2),
+    hw: cos ? half : along,
+    hd: cos ? along : half,
+    r: 0.54,
+  })
+  return [base(0), track.dive ? quayIsland : base(quay.x)]
+})
+const roadIds = { skyline: skylineId, tower: towerId, country: countryId, alpine: alpineId }
+export const trackId = (track: Skyway) => roadIds[track.variant]
 export const trackFor = (course: number) =>
   course === skylineId
     ? skyway

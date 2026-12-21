@@ -1,5 +1,5 @@
 import type { Circuit } from './circuit.ts'
-import { onTrack, type Axis, type Skyway } from './skyway.ts'
+import { onTrack, trackId, type Axis, type Skyway } from './skyway.ts'
 import type { Pose } from '../net/protocol.ts'
 
 export const powers = ['Glue', 'Oil slick', 'Smoke'] as const
@@ -12,12 +12,20 @@ export const slickDuration = 12
 export const skidDuration = 2.25
 
 export type Action = { use: Power } | { take: number }
-export type Location = { x: number; z: number; heading: number; s?: number; u?: number }
+export type Location = { x: number; z: number; heading: number; s?: number; u?: number; road?: number }
 export function location(pose: Pose): Location {
-  return { x: pose[0], z: pose[1], heading: pose[2], s: pose[14], u: pose[15] }
+  return { x: pose[0], z: pose[1], heading: pose[2], s: pose[14], u: pose[15], road: pose[24] }
 }
 
-export type Pickup = Axis & { s: number; u: number; deck: boolean; kind: Power; id: number; heading: number }
+export type Pickup = Axis & {
+  s: number
+  u: number
+  deck: boolean
+  road?: number
+  kind: Power
+  id: number
+  heading: number
+}
 
 // A driver can pick up each capsule once per lap. Keeping a personal
 // bitset also means every slot fits in its own hibernating socket record.
@@ -46,7 +54,16 @@ export function layout(circuit: Circuit, difficulty: number) {
           y: 0,
           z: road.z + Math.sin(road.heading) * u,
         }
-    result.push({ ...point, heading: road.heading, s, u, deck, id, kind })
+    result.push({
+      ...point,
+      heading: road.heading,
+      s,
+      u,
+      deck,
+      road: deck ? trackId(track) : undefined,
+      id,
+      kind,
+    })
   }
   return result
 }
@@ -90,7 +107,14 @@ export function behind(at: Location, track?: Skyway): Location {
     if (s >= track.entry) {
       const frame = track.at(s)
       const { x, z } = onTrack(frame, at.u!)
-      return { x, z, s, u: at.u, heading: Math.atan2(frame.forward.x, -frame.forward.z) }
+      return {
+        x,
+        z,
+        s,
+        u: at.u,
+        road: trackId(track),
+        heading: Math.atan2(frame.forward.x, -frame.forward.z),
+      }
     }
   }
   return {

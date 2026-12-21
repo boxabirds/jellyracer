@@ -18,8 +18,8 @@ const shots = [
     course: 1,
     car: 1,
     pose: [-347, 420, 1.69],
-    sun: 1.82,
-    high: 0.134,
+    sun: 1.75,
+    high: 0.144,
     eye: [-353.9, 2.41, 415.4, -346.1, 0.5, 420.14, 38, 0.1],
   },
   {
@@ -105,15 +105,19 @@ try {
     stage.motionBlur = false
     document.getElementById('ui').style.display = 'none'
     let cam
-    stage.render = () => {
+    // Install the shot before the city, mall and pedestrians are culled.
+    // Changing only the render camera leaves actors behind its back.
+    const project = camera.updateProjectionMatrix.bind(camera)
+    stage.render = () => draw(true)
+    camera.updateProjectionMatrix = () => {
+      if (!cam) return project()
       const [x, y, z, tx, ty, tz, fov, roll = 0] = cam
       camera.up.set(0, 1, 0)
       camera.position.set(x, y, z)
       camera.lookAt(tx, ty, tz)
       camera.rotateZ(roll)
       camera.fov = fov
-      camera.updateProjectionMatrix()
-      draw(true)
+      project()
     }
     const go = g.tick.bind(g)
     g.tick = () => {}
@@ -131,14 +135,22 @@ try {
       sky,
       beads = 0.46,
     }) => {
+      cam = undefined
       g.select(car)
       g.route(course)
       g.start(false)
       g.tour.found = new Set([0, 1, 2, 3, 4, 5, 6, 7])
       g.time = g.crowd.time = t
       if (sky) {
-        c.place(-2, -347.97, 0)
-        c.vz = -60
+        const { track } = g.circuit
+        const frame = track.approach
+        g.circuit.place(c, -2, track.entry - 0.03)
+        c.vx = 60 * frame.sin
+        c.vz = -60 * frame.cos
+        const from = frame.point(eye[0], eye[2]),
+          target = frame.point(eye[3], eye[5])
+        eye = [from.x, eye[1], from.z, target.x, eye[4], target.z, eye[6], eye[7]]
+        sun += frame.heading
         go({ turn: 0, gas: 0, brake: 0, drift: false })
         const Ride = c.ride.constructor
         c.ride = new Ride(sky[0], sky[1], 0, g.circuit.track)
@@ -146,6 +158,10 @@ try {
       } else {
         c.place(...pose)
         g.crowd.tick(1 / 60, c, g.rival, false, () => {}, g.obstacles)
+        if (course === 2) {
+          for (const p of g.crowd.active)
+            if (Math.hypot(p.x - c.x, p.z - c.z) < 8) p.yaw = Math.atan2(eye[0] - p.x, eye[2] - p.z)
+        }
       }
       g.rival.place(...(other || [300, 300, 0]))
       Object.assign(g.weather, {
@@ -158,9 +174,7 @@ try {
         azimuth: sun,
       })
       cam = eye
-      camera.position.set(eye[0], eye[1], eye[2])
-      camera.lookAt(eye[3], eye[4], eye[5])
-      camera.fov = eye[6]
+      camera.updateProjectionMatrix()
       for (let i = 0; i < 3; i++) {
         renderer.info.reset()
         renderer._nodes.nodeFrame.update()

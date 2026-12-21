@@ -1,7 +1,7 @@
 fn boulevard(p:vec3f,eye:vec3f,screen:vec2f,wx:vec4f,sun:vec3f,night:f32,car:vec4f,other:vec4f,
   paint:vec3f,rivalPaint:vec3f,
   third:vec4f,thirdPaint:vec3f,fourth:vec4f,fourthPaint:vec3f,
-  mirror:texture_2d<f32>,ms:sampler,noise:texture_2d<f32>,ns:sampler,sunMatrix:mat4x4f,sunMap:texture_2d<f32>,poolMap:texture_2d<f32>,mall:f32) -> vec4f {
+  mirror:texture_2d<f32>,ms:sampler,noise:texture_2d<f32>,ns:sampler,sunMatrix:mat4x4f,sunMap:texture_2d<f32>,poolMap:texture_2d<f32>) -> vec4f {
   let sunlit=directLight(p,vec3f(0.,1.,0.),sunMatrix,sunMap);
   let view=normalize(eye-p);
   let q=p.xz;
@@ -133,7 +133,7 @@ fn boulevard(p:vec3f,eye:vec3f,screen:vec2f,wx:vec4f,sun:vec3f,night:f32,car:vec
   color+=mix(vec3f(2.9,1.036,.25),vec3f(.28,.566,1.48),night)*pow(max(0.,dot(normal,h)),133.+166.*glass)*dampness*(1.-wx.w)*sunlit;
   // Polished indoor terrazzo. Keep the car shadows, paint spill and actual
   // reflection pass, but replace the road markings, water and asphalt.
-  if(mall>.5 && q.x> -17. && q.x<257. && q.y> -317. && q.y< -81. && lane<15.){
+  if(q.x> -17. && q.x<257. && q.y> -317. && q.y< -81. && lane<15.){
     let tile=q*.68;
     let seam=abs(fract(tile)-.5);
     let mortar=smoothstep(.477-paintWidth*.44,.495,max(seam.x,seam.y));

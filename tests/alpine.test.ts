@@ -5,7 +5,7 @@ import { Circuit } from '../src/game/circuit.ts'
 import { clamp } from '../src/game/math.ts'
 import { Car, neutral, STEP } from '../src/game/physics.ts'
 import { attach, skyPilot } from '../src/game/ride.ts'
-import { alpineId, alpineTrack as track, countryTrack, dot3, onTrack } from '../src/game/skyway.ts'
+import { alpineId, alpineTrack as track, Skyway, dot3, onTrack } from '../src/game/skyway.ts'
 import { driftSpeed, hairpin, snowAt } from '../src/game/snow.ts'
 import { fieldSamples, fieldSize, waterLine } from '../src/render/hills.ts'
 import { liftPitch, liftRoutes, mountain } from '../src/render/mountain.ts'
@@ -27,10 +27,10 @@ test('Alpine Escape is a closed mountain pass with ten hairpins and long acceler
     const before = track.sections[i - 1]
     assert.ok(before.end - before.start >= 345)
   }
-  assert.ok(Math.abs(track.at(track.exit).pos.x - 240) < 0.001)
-  assert.ok(Math.abs(track.at(track.exit).pos.z + 348) < 0.001)
-  assert.ok(Math.abs(track.at(track.length).pos.x) < 0.001)
-  assert.ok(Math.abs(track.at(track.length).pos.z - 12) < 0.001)
+  assert.ok(Math.abs(track.at(track.exit).pos.x - 288) < 0.001)
+  assert.ok(Math.abs(track.at(track.exit).pos.z - 180) < 0.001)
+  assert.ok(Math.abs(track.at(track.length).pos.x + 72) < 0.001)
+  assert.ok(Math.abs(track.at(track.length).pos.z + 60) < 0.001)
   assert.equal(Math.max(...track.points.map((p) => p.pos.y)), 448)
   for (let i = 1; i < track.points.length; i++) {
     const p = track.points[i],
@@ -43,6 +43,8 @@ test('Alpine Escape is a closed mountain pass with ten hairpins and long acceler
 })
 
 test('Snow and rock remain below both edges of the banked pass, with a sightline to town', () => {
+  const track = new Skyway('alpine', true),
+    countryTrack = new Skyway('country', true)
   const hills = mountain(track, countryTrack)
   for (const { s, side } of liftRoutes(track))
     for (let i = 0; i < 4; i++) {

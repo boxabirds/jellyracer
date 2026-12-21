@@ -2,7 +2,7 @@ import * as T from 'three/webgpu'
 import { cameraPosition, normalWorld, positionWorld, sampler, texture } from 'three/tsl'
 import { fieldSize as size, fieldSamples, waterLine, type Hills } from './hills.ts'
 import type { Stage } from './stage.ts'
-import { material, shader } from './gpu.ts'
+import { DETAILS, material, shader } from './gpu.ts'
 import meadow from './meadow.wgsl?raw'
 import common from './common.wgsl?raw'
 
@@ -65,6 +65,19 @@ export function terrain(root: T.Group, stage: Stage, hills: Hills, alpine = fals
     ),
   )
   // Matching edge samples and central differences keep seams invisible.
+  // One distant silhouette, sampled from the same heightfield as the road cuttings.
+  const width = alpine ? 3900 : 1890,
+    depth = alpine ? 2690 : 1440
+  const backdrop = new T.PlaneGeometry(width, depth, 75, 47)
+    .rotateX(-Math.PI / 2)
+    .translate(90, 0, waterLine - depth / 2)
+  const attr = backdrop.attributes.position
+  for (let i = 0; i < attr.count; i++) attr.setY(i, hills.at(attr.getX(i), attr.getZ(i)))
+  backdrop.computeVertexNormals()
+  const distant = new T.Mesh(backdrop, grass)
+  distant.layers.set(DETAILS)
+  distant.name = 'Far hills'
+  root.add(distant)
   for (let row = 0; row < (alpine ? 18 : 8); row++)
     for (let col = alpine ? -11 : -5; col < (alpine ? 12 : 6); col++) {
       const g = new T.PlaneGeometry(size, size, fieldSamples, fieldSamples).rotateX(-Math.PI / 2)

@@ -191,6 +191,22 @@
     margin-left: 0;
   }
 }
+/* Keep the outer cars visible above the instruments on short phones. */
+@media (any-pointer: coarse) and (orientation: portrait) and (max-height: 650px) {
+  #hud #mapWrap,
+  #hud #gauge {
+    transition: scale 180ms ease-out;
+  }
+  #hud #mapWrap {
+    transform-origin: left bottom;
+  }
+  #hud #gauge {
+    transform-origin: right bottom;
+  }
+  #hud:has(#ownTag:not([hidden])) :is(#mapWrap, #gauge) {
+    scale: 0.81;
+  }
+}
 /* Leave the middle of the grid clear for the two inside drivers. */
 @media (orientation: landscape) and (max-height: 700px) {
   #hud:not(.cockpit):has(#ownTag:not([hidden])) #count {

@@ -37,7 +37,7 @@ fn country(p:vec3f,norm:vec3f,eye:vec3f,coord:vec2f,paint:vec4f,driver:vec4f,oth
   let line=1.-smoothstep(.07,.07+px,abs(lane-5.88));
   let seam=1.-smoothstep(.059,.059+px,abs(lane-.125));
   let dash=1.-smoothstep(1.53-py*.61,1.64+py*.61,abs(fract(m*.112)-.5)*8.93);
-  let bridge=1.-smoothstep(610.,674.,-p.z);
+  let bridge=1.-smoothstep(610.,674.,abs(p.x)+60.);
   color=mix(color,vec3f(.884,.91,.907),line*.9);
   color=mix(color,vec3f(.984,.724,.198),seam*mix(dash,1.,bridge));
   let paintRed=step(.5,fract(m*.186));

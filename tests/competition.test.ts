@@ -9,8 +9,8 @@ import { Car, STEP, neutral } from '../src/game/physics.ts'
 
 test('A handbrake turn scores the slide, catches the exit and banks the longest drift', () => {
   const game = new Game()
-  game.time = game.crowd.time = 20
   game.start(false)
+  game.time = game.crowd.time = 20
   const drive = (ticks: number, controls: Partial<ReturnType<typeof neutral>>) => {
     const input = { ...neutral(), ...controls }
     for (let i = 0; i < ticks; i++) game.tick(input)

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, copyFileSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { copyFileSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { workDir } from '../work.mjs'
 import { join, resolve } from 'node:path'
 import { fps, frames, shots, quickFrames, quick } from './cuts.mjs'
 
@@ -61,7 +61,7 @@ const html = social('Preview.html')
   .replace('PREVIEW_SCRIPT', () => social('player.js'))
 const root = process.env.ROOT || 'captures/showreel'
 const dest = resolve(root, 'Jellyracer-social.zip')
-const temp = mkdtempSync(join(tmpdir(), 'jellyracer-share-'))
+const temp = workDir('jellyracer-share-')
 try {
   const files = ['Jellyracer.srt', 'Jellyracer-short.srt', 'Post.txt', 'Preview.html']
   writeFileSync(join(temp, 'Preview.html'), html)

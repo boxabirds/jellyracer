@@ -67,6 +67,11 @@ try {
     await p.evaluate(() => [game.lap.next, game.lap.splits.length, game.rejoin.path.length]),
     [0, 0, 0],
   )
+  // Let the field clear both test positions. A head-on hit in the
+  // arcade spins the player around before the wrong-way arrow can show.
+  await p.waitForFunction(() => game.soloRivals.every((driver) => driver.lap.s > 335), undefined, {
+    timeout: 30000,
+  })
   await place(0, -102, Math.PI)
   assert.match((await verify('reverse')).detail, /WRONG WAY/)
   await p.keyboard.press('r')
@@ -83,20 +88,56 @@ try {
     await p.evaluate(() => [game.lap.next, game.lap.splits.length, game.rejoin.path.length]),
     [1, 1, 0],
   )
+  // Enter the eastern bridge during Neon Loop. The cyan line should
+  // include the distant hairpins, even while the car is still in town.
+  await p.evaluate(() => {
+    car.place(287.92, -60, Math.PI / 2)
+    car.vx = 29
+    game.onEvent('reset', 1)
+  })
+  await p.waitForFunction(() => car.ride?.track.alpine && game.lap.detour)
+  await p.keyboard.press('g')
+  await p.locator('#mapRecover').waitFor()
+  await shot('other-road')
+  const cyan = await p.evaluate(() => {
+    const canvas = document.getElementById('guideMap')
+    const { width: w, height: h } = canvas
+    const { data } = canvas.getContext('2d').getImageData(0, 0, w, h)
+    let left = w,
+      right = 0,
+      top = h,
+      bottom = 0
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] !== 86 || data[i + 1] !== 250 || data[i + 2] !== 255) continue
+      const x = (i / 4) % w,
+        y = Math.floor(i / 4 / w)
+      left = Math.min(left, x)
+      right = Math.max(right, x)
+      top = Math.min(top, y)
+      bottom = Math.max(bottom, y)
+    }
+    return { width: right - left, height: bottom - top, margin: Math.min(left, w - right, top, h - bottom) }
+  })
+  console.log('Detour on the Alpine road during Neon Loop', cyan)
+  assert.ok(cyan.margin >= 25 && cyan.width > 400 && cyan.height > 400)
+  await p.click('#mapRecover')
+  await p.waitForFunction(() => !car.ride && !game.paused)
+  assert.deepEqual(await p.evaluate(() => [game.course, game.lap.next, game.lap.splits.length]), [0, 1, 1])
   await p.keyboard.press('Escape')
   await p.click('#home')
   await p.click('#race')
   await p.click('#course3')
   await p.click('#startRace')
   await p.waitForFunction(() => game.mode === 'race')
-  await place(2, -392, Math.PI)
+  // Start beyond the solid footing on the cross street under the ramp.
+  await place(-2, 419, 0)
   await p.evaluate(() => {
     game.lap.next = 1
     game.lap.splits = [game.timer]
     game.lap.safe = 206
   })
   const ramp = await verify('ramp')
-  assert.deepEqual(ramp.path.at(-1), [0, -348])
+  assert.deepEqual(ramp.path.at(-1), [0, 348])
   await p.keyboard.press('r')
   await p.locator('#regain').waitFor({ state: 'hidden' })
   assert.deepEqual(

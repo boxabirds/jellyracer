@@ -67,8 +67,8 @@ export const streets = [
       [120, -180],
       [120, -300],
       [360, -300],
-      [360, -60],
-      [240, -60],
+      [360, 60],
+      [240, 60],
       [240, 180],
       [-120, 180],
       [-120, 60],
@@ -112,6 +112,11 @@ export class Circuit {
   points: Point[] = []
   gates: Gate[] = []
   corners: Gate[] = []
+  // Grid positions use the surveyed course tangent, including online seats.
+  place(car: Car, lane: number, ahead = 0) {
+    const p = this.sample(ahead)
+    return car.place(p.x + Math.cos(p.heading) * lane, p.z + Math.sin(p.heading) * lane, p.heading)
+  }
   constructor(index = 0) {
     const course = courses[index]
     this.mall = index === mallId
@@ -135,8 +140,7 @@ export class Circuit {
         const i = skyway.gates.indexOf(part.end)
         const p = skyway.at((part.start + part.end) / 2)
         this.corners[i] = {
-          x: i === this.gates.length - 3 ? 240 : 0,
-          z: 60,
+          ...skyway.approach.point(i === this.gates.length - 3 ? 240 : 0, 60),
           s: p.s,
           heading: roadYaw(p),
           bend: 1 / 29,
@@ -338,7 +342,7 @@ export class Progress {
     const backwards = car.vx * Math.sin(near.point.heading) - car.vz * Math.cos(near.point.heading) < -2
     const alignment = Math.cos(car.heading - near.point.heading)
     const reversed = alignment < -0.62
-    const missedRamp = route.skyline && this.next === 1 && car.z < -352
+    const missedRamp = route.track && this.next === 1 && route.track.approach.toLocal(car).z < -352
     const returning = this.detour && (this.off > 10.5 || alignment < 0.42)
     this.detour = missedRamp
       ? 'ramp'
@@ -372,6 +376,8 @@ export class Progress {
       z = car.z - gate.z
     const ahead = x * Math.sin(gate.heading) - z * Math.cos(gate.heading)
     const across = x * Math.cos(gate.heading) + z * Math.sin(gate.heading)
+    // A street pose beneath a bridge cannot pass a gate on its deck.
+    if (route.track && gate.s > route.track.entry && gate.s < route.track.exit) return false
     if (
       ahead >= 0 &&
       ahead <= 4 &&
@@ -401,7 +407,7 @@ export class Progress {
       return
     }
     this.safe = this.s = gate?.s || 0
-    if (!gate) car.place(-2.2, grid.z, 0)
+    if (!gate) this.circuit.place(car, -2.2)
     else car.place(gate.x, gate.z, gate.heading)
   }
 }

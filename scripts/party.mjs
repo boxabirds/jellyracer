@@ -129,7 +129,7 @@ try {
     p.evaluate(() => [
       game.online.room.start,
       game.online.slot,
-      car.x,
+      game.circuit.track?.approach.toLocal(car).x ?? car.x,
       game.drivers.map((c) => [c.spec.name, c.x, c.z]),
     ]),
   )
@@ -288,7 +288,7 @@ try {
     )
     const active = await each((p) =>
       p.evaluate(() => {
-        const oil = game.powers.slicks[0]
+        const oil = game.circuit.track.approach.toLocal(game.powers.slicks[0])
         return [game.powers.kit.stock.join(''), +oil.x.toFixed(2), +oil.z.toFixed(2)]
       }),
     )
@@ -304,7 +304,7 @@ try {
     await Promise.all(
       [a, b, c].map((p) =>
         p.waitForFunction(() =>
-          game.opponents.some((o) => o.slot === 3 && o.car.driveRatio === 3 && o.car.z < 8),
+          game.opponents.some((o) => o.slot === 3 && o.car.driveRatio === 3 && o.lap.s > 4),
         ),
       ),
     )
@@ -370,10 +370,11 @@ try {
   await mode('race')
   if (!full) {
     await b.evaluate(collectBottles, [1])
-    await b.evaluate(() => car.place(-2.1, -108, 0))
+    await b.evaluate(() => game.circuit.place(car, -2.1, 120))
     await a.evaluate(() => {
-      car.place(-2.1, -80, 0)
-      car.vz = -18
+      game.circuit.place(car, -2.1, 92)
+      car.vx = 18 * Math.sin(car.heading)
+      car.vz = -18 * Math.cos(car.heading)
     })
     await a.waitForFunction(() => game.powers.kit.stock[0] === 1)
     await Promise.all([a.keyboard.press('1'), b.keyboard.press('2')])

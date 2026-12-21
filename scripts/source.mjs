@@ -1,9 +1,9 @@
 // Archive an explicit list of project inputs. Keep Cloudflare state, local
 // configuration, the generated deployment and video intermediates out.
 import { execFileSync } from 'node:child_process'
-import { cpSync, copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, copyFileSync, mkdirSync, rmSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
-import { tmpdir } from 'node:os'
+import { workDir } from './work.mjs'
 
 const inputs = [
   'package.json',
@@ -28,7 +28,7 @@ const inputs = [
   'replay/driver-0.json',
   'replay/driver-1.json',
 ]
-const stage = mkdtempSync(join(tmpdir(), 'jellyracer-source-'))
+const stage = workDir('jellyracer-source-')
 const name = 'Jellyracer-source.zip'
 const archive = resolve('captures', name)
 try {

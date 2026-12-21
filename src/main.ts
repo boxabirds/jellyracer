@@ -18,7 +18,7 @@ import { metropolis } from './render/city.ts'
 import { residents, wardrobe } from './render/crowd.ts'
 import { Chase } from './render/camera.ts'
 import { cars } from './game/cars.ts'
-import type { Skyway } from './game/skyway.ts'
+import { highways } from './game/skyway.ts'
 import { courses } from './game/circuit.ts'
 import { Game } from './game/game.ts'
 import { powers } from './game/pickups.ts'
@@ -45,16 +45,15 @@ async function main() {
   const cabinReady = makeCabin(stage)
   const landscape = loadValley()
   const crowd = await residents(stage)
-  const { mesh: surface, mall: tileFloor, setSpire } = ground(stage)
-  let mall: ReturnType<typeof buildMall> | undefined
-  const highways = new Map<Skyway, ReturnType<typeof buildSkyline>>()
+  const surface = ground(stage)
   const world = await metropolis(stage)
-  const north = stage.scene.getObjectByName('North waterfront')
-  stage.bake()
+  const mall = buildMall(stage, world.mat, world.tiles)
   const jelly = jellyMaterial(stage)
   const [displayTour, displayPowers] = await Promise.all([makeTour(stage, jelly), makePowers(stage, jelly)])
   const cabin = await cabinReady
   const valley = await landscape
+  const districts = highways.map((road) => buildSkyline(stage, world.mat, world.tiles, road, valley))
+  stage.bake()
   const sprinkle = celebration(stage)
   const effects = new Effects(stage)
   const marker = new RaceLine(stage)
@@ -76,8 +75,8 @@ async function main() {
     if (course && /^\d+$/.test(course) && courses[+course]) game.route(Number(course))
     if (carId && /^\d$/.test(carId) && cars[+carId]) game.select(+carId)
   }
-  game.obstacles = world.collisions
-  game.tour.bind(world.collisions)
+  game.obstacles = world.arcade(mall.walls)
+  game.tour.bind(game.obstacles)
   const { player: car, weather } = game
   const ui = new Interface(game, chase, stage, sound)
   const timeName = params.get('time')
@@ -92,11 +91,8 @@ async function main() {
   game.onEvent = (event, param, source, second) => {
     if (event === 'start' || event === 'finish') ui.updateCursor()
     if (event === 'start') {
-      if (game.circuit.mall) {
-        mall ??= buildMall(stage, world.mat, world.tiles)
-        game.obstacles = world.arcade(mall.walls)
-      } else game.obstacles = game.circuit.track?.dive ? world.underpass() : world.collisions
-      game.tour.bind(game.obstacles)
+      // Draw the grid on the next refresh even under GPU back pressure.
+      stage.dirty = true
       effects.clear()
       sound.radio.sync(game.mode, game.paused, true)
     }
@@ -146,7 +142,7 @@ async function main() {
       ui.star(param)
     }
     if (event === 'finish') sound.fanfare(!!param)
-    if (event === 'fall' && game.circuit.track?.dive && param === 2) ui.note('Missed the shaft · Relaunching')
+    if (event === 'fall' && car.ride?.track.dive && param === 2) ui.note('Missed the shaft · Relaunching')
     else if (event === 'fall')
       ui.note(param === 1 ? 'Off the edge!' : param === 2 ? 'More speed for the jump' : 'Too slow to stay on')
   }
@@ -154,6 +150,11 @@ async function main() {
   let last = 0,
     frozen = false
   let hiddenTimer: number | undefined
+  const { queue } = (renderer.backend as typeof renderer.backend & { device: GPUDevice }).device
+  let submitted = 0
+  const completed = () => {
+    submitted--
+  }
   document.addEventListener('visibilitychange', () => {
     last = 0
     window.clearInterval(hiddenTimer)
@@ -163,6 +164,11 @@ async function main() {
   })
   function frame(t: number) {
     if (failed) return
+    // Avoid rendering old steering inputs far ahead of the display. The
+    // next draw includes the elapsed time, including any skipped refresh.
+    // Offline capture owns its own clock and explicitly drains its queue.
+    const live = !!renderer.getAnimationLoop() && !document.hidden && !game.paused && !ui.photo.active
+    if (live && submitted >= 3 && !stage.dirty && last && t - last < 66) return
     const elapsed = last ? Math.max(0, (t - last) * 0.001) : 0
     const dt = Math.min(0.066, elapsed)
     last = t
@@ -191,22 +197,14 @@ async function main() {
     const nearby = game.drivers.filter((driver) => driver !== car)
     if (nearby.length > 1) nearby.sort((a, b) => distance(car, a) - distance(car, b))
     const rival = nearby[0]
-    const track = !ready ? game.circuit.track : undefined
+    const track = car.ride?.track
+    const localZ = track ? track.approach.toLocal(car).z : car.z
     const cover = game.roof(car)
-    const inMall = game.circuit.mall && !ready
-    if (mall) mall.root.visible = inMall
-    if (tileFloor.value !== +inMall) {
-      tileFloor.value = +inMall
-      stage.bake()
-    }
-    if (track && !highways.has(track))
-      highways.set(track, buildSkyline(stage, world.mat, world.tiles, track, valley))
-    if (north) north.visible = !track
     // Nova's island and closed tunnels obscure the flat harbour plane.
     // Its planar reflection is only used by the lower city and open sea.
     const emerging = !!track?.dive && !!car.ride && car.ride.s > track.exit - 230
-    setSpire(!!track?.dive)
-    stage.planar = surface.visible = emerging || !car.ride || (cover < 0.64 && (car.z > -838 || photo.active))
+    stage.planar = surface.visible =
+      emerging || !car.ride || (cover < 0.64 && (localZ > -838 || photo.active))
     stage.probeHeight = car.elevation
     chase.rear = ui.input.held('KeyV') || ui.pad.rear
     const results = game.mode === 'results'
@@ -215,7 +213,7 @@ async function main() {
     else if (results) chase.podium(car, game.celebration, innerWidth, innerHeight)
     else if (!ready) {
       chase.step(car, game.paused ? 0 : dt, false, !!game.rejoin.cause)
-      if (game.drivers.length > 2) chase.grid(car, game.countdown)
+      if (game.countdown > 0) chase.grid(game.circuit.points[0], game.drivers, game.countdown)
     } else {
       stage.camera.up.set(0, 1, 0)
       stage.camera.position.set(car.x, 1.64, car.z + 7.32 + Math.max(0, 1.4 - stage.camera.aspect) * 3.82)
@@ -226,8 +224,8 @@ async function main() {
       stage.camera.fov = 44 + Math.max(0, 1 - stage.camera.aspect) * 27
       stage.camera.updateProjectionMatrix()
     }
-    for (const [road, draw] of highways) draw(game, road === track)
-    const inValley = !!track?.rural && car.z < -526
+    for (const draw of districts) draw(game)
+    const inValley = !!track?.rural && localZ < -526
     const inAlps = !!track?.alpine && inValley
     stage.panoramic = inAlps
     if (stage.sunlight.valley !== inValley || stage.sunlight.alpine !== inAlps) {
@@ -254,7 +252,8 @@ async function main() {
       syncCar(v, driver, weather.beads)
     }
     crowd(game.crowd, ready)
-    world.update(game.time, inMall, inAlps)
+    mall.update(stage.camera.position)
+    world.update(game.time)
     marker.draw(game, photo.active)
     displayTour(game, photo.active)
     sprinkle(game)
@@ -303,7 +302,7 @@ async function main() {
     }
     if (photo.active) stage.light.tone.value.multiplyScalar(2 ** photo.exposure)
     sound.cabin = inside
-    sound.tunnel = cover * (inMall ? 0.56 : 1)
+    sound.tunnel = cover * (car.ride ? 1 : 0.56)
     sound.wipe = game.wipers.phase > 0 ? Math.sin(2 * Math.PI * game.wipers.phase) : 0
     sound.update(
       car,
@@ -322,6 +321,10 @@ async function main() {
     )
     displayPowers(game, stage.camera, photo.active)
     stage.render(!t)
+    if (live) {
+      submitted++
+      queue.onSubmittedWorkDone().then(completed, completed)
+    }
     if (photo.active) {
       photo.afterFrame(car)
       return

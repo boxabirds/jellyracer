@@ -3,6 +3,7 @@ import { stops } from '../game/tour.ts'
 import { lanesX, lanesZ } from '../game/map.ts'
 import type { Game } from '../game/game.ts'
 import { distance, TAU } from '../game/math.ts'
+import { highways } from '../game/skyway.ts'
 import { bankZ } from '../game/valley.ts'
 
 export function district(x: number, z: number) {
@@ -19,6 +20,27 @@ export class Minimap {
   g: CanvasRenderingContext2D
   roads = new Path2D()
   route = new Path2D()
+  decks = highways.map((track) => {
+    const path = new Path2D()
+    const bounds = new DOMRect()
+    let left = Infinity,
+      top = Infinity,
+      right = -Infinity,
+      bottom = -Infinity
+    for (const { s, pos } of track.points) {
+      if (s < track.entry || s > track.exit) continue
+      left = Math.min(left, pos.x)
+      top = Math.min(top, pos.z)
+      right = Math.max(right, pos.x)
+      bottom = Math.max(bottom, pos.z)
+      path.lineTo(pos.x, pos.z)
+    }
+    bounds.x = left - 280
+    bounds.y = top - 280
+    bounds.width = right - left + 560
+    bounds.height = bottom - top + 560
+    return { track, path, bounds }
+  })
   river = new Path2D()
   course = -1
   constructor(canvas: HTMLCanvasElement) {
@@ -65,21 +87,19 @@ export class Minimap {
     g.translate(-p.x, -p.z)
     g.lineCap = 'round'
     g.lineJoin = 'round'
-    if (game.circuit.track?.alpine) {
-      g.fillStyle = '#6f9cdc51'
+    for (const { track, bounds: b } of this.decks) {
+      if (!track.rural || p.x < b.left || p.x > b.right || p.z < b.top || p.z > b.bottom) continue
+      const { x, z, heading } = track.approach
+      g.save()
+      g.translate(x, z)
+      g.rotate(heading)
+      g.fillStyle = track.alpine ? '#6f9cdc51' : '#177d6863'
       g.fillRect(-1770, -2960, 3540, 2420)
       g.fillStyle = '#2d8cdb94'
       g.fill(this.river)
-    } else if (game.circuit.track?.country) {
-      g.fillStyle = '#177d6863'
-      g.fillRect(-950, -1940, 1900, 1400)
-      g.fillStyle = '#2d8cdb94'
-      g.fill(this.river)
-      g.lineWidth = 2
-      g.strokeStyle = '#49baceb3'
-      g.stroke(this.river)
+      g.restore()
     }
-    if (game.circuit.mall) {
+    {
       g.fillStyle = '#ac47bc57'
       g.fillRect(-17, -317, 274, 236)
       g.lineWidth = 2
@@ -117,7 +137,21 @@ export class Minimap {
       g.lineWidth = 3
       g.stroke()
     }
-    if (game.racing || p.ride) {
+    for (const { track, path, bounds: b } of this.decks) {
+      if (p.x < b.left || p.x > b.right || p.z < b.top || p.z > b.bottom) continue
+      const riding = p.ride?.track === track
+      g.lineWidth = riding ? 14 : 18
+      g.strokeStyle = '#29244e'
+      g.stroke(path)
+      g.lineWidth = riding ? 8 : 12
+      g.strokeStyle = riding
+        ? game.racing && game.circuit.track !== track
+          ? '#5cf7ff'
+          : '#fff662'
+        : '#847db7'
+      g.stroke(path)
+    }
+    if (game.racing || (game.mode === 'roam' && game.tour.course >= 0)) {
       g.lineWidth = 12
       g.strokeStyle = '#1e123b'
       g.stroke(this.route)
@@ -143,7 +177,7 @@ export class Minimap {
         g.setLineDash([])
         g.lineDashOffset = 0
       }
-      const gate = game.viewLap.goal
+      const gate = game.tour.destination && !game.racing ? game.tour.destination : game.viewLap.goal
       g.beginPath()
       g.arc(gate.x, gate.z, 12, 0, TAU)
       g.fillStyle = '#fcfeff'
@@ -152,7 +186,7 @@ export class Minimap {
       g.lineWidth = 6
       g.stroke()
     }
-    if (game.circuit.mall) {
+    if (p.x > -291 && p.x < 531 && p.z > -587 && p.z < 191) {
       g.fillStyle = '#ff7496'
       g.strokeStyle = '#341545'
       g.lineWidth = 2
@@ -166,11 +200,11 @@ export class Minimap {
     }
     if (game.mode === 'roam') {
       const { path, target, found } = game.tour
-      if (path.length > 1) {
+      if (path.length > 1 && !p.ride) {
         g.beginPath()
         g.moveTo(p.x, p.z)
         for (let i = 1; i < path.length; i++) g.lineTo(path[i].x, path[i].z)
-        g.strokeStyle = '#f6ff5b'
+        g.strokeStyle = game.tour.destination ? '#5cf7ff' : '#f6ff5b'
         g.lineWidth = 7
         g.stroke()
       }

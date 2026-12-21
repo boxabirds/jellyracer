@@ -4,7 +4,7 @@ import { Car, neutral, STEP } from '../src/game/physics.ts'
 import { cars } from '../src/game/cars.ts'
 import { Circuit, Pilot } from '../src/game/circuit.ts'
 import { attach, valleySpeed } from '../src/game/ride.ts'
-import { countryId, countryTrack as track, deckHalfWidth, dot3, onTrack } from '../src/game/skyway.ts'
+import { Skyway, countryId, countryTrack as track, deckHalfWidth, dot3, onTrack } from '../src/game/skyway.ts'
 import { fieldSamples, fieldSize, Hills, waterLine } from '../src/render/hills.ts'
 import { crosses } from '../worker/src/room.ts'
 import type { Pose } from '../src/net/protocol.ts'
@@ -23,15 +23,17 @@ test('Meadow Run crosses the river twice, climbs the pass and connects to both c
     [track.exit, 240],
   ]) {
     const p = track.at(station)
-    assert.ok(Math.abs(p.pos.x - x) < 0.001 && Math.abs(p.pos.y) < 0.001 && Math.abs(p.pos.z + 348) < 0.001)
-    assert.ok(Math.abs(p.forward.z) > 0.9999)
+    assert.ok(
+      Math.abs(p.pos.z - (180 - x)) < 0.001 && Math.abs(p.pos.y) < 0.001 && Math.abs(p.pos.x + 288) < 0.001,
+    )
+    assert.ok(Math.abs(p.forward.x) > 0.9999)
   }
   for (const [station, x] of [
     [track.entry + 155, 0],
     [track.exit - 155, 240],
   ]) {
     const p = track.at(station)
-    assert.ok(Math.abs(p.pos.x - x) < 0.001 && p.pos.y > 14)
+    assert.ok(Math.abs(p.pos.z - (180 - x)) < 0.001 && p.pos.y > 14)
   }
   const bends = track.sections.filter((s) => s.radius && s.start >= track.entry && s.end <= track.exit)
   assert.equal(bends.length, 8)
@@ -51,6 +53,7 @@ test('Meadow Run crosses the river twice, climbs the pass and connects to both c
 })
 
 test('The tessellated meadow stays below both banked road edges as well as the centre line', () => {
+  const track = new Skyway('country', true)
   const hills = new Hills(track)
   const step = fieldSize / fieldSamples
   // Mirror both triangles in each rendered grid cell, including its diagonal.

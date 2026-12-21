@@ -65,7 +65,7 @@ try {
     g.mode = 'race'
     g.countdown = -5
     g.time = 22
-    g.rival.place(4, -141, 0)
+    g.circuit.place(g.rival, 4, 153)
     Object.assign(game.weather, {
       water: 0.42,
       rain: 0,
@@ -75,8 +75,11 @@ try {
       azimuth: 0.57,
     })
     window.at = (x, z, v = 22) => {
-      car.place(x, z, 0)
-      car.vz = -v
+      const frame = g.circuit.track.approach
+      const p = frame.point(x, z)
+      car.place(p.x, p.z, frame.heading)
+      car.vx = v * frame.sin
+      car.vz = -v * frame.cos
       car.speed = v
       g.lap.s = 12 - z
       g.onEvent('reset', 0)
@@ -91,7 +94,7 @@ try {
   )
   assert.equal(await page.locator('#powers [data-status=empty][aria-disabled=true]').count(), 3)
   await page.evaluate(() => {
-    car.z = -84.6
+    window.at(-2.1, -84.6)
     game.tick({ turn: 0, gas: 1, brake: 0, drift: false })
   })
   assert.deepEqual(await page.evaluate(() => game.powers.kit.stock), [1, 0, 0])
@@ -102,7 +105,7 @@ try {
   await shot('glue')
   await page.evaluate(collectBottles, [1, 2])
   await key('2')
-  const oilZ = await page.evaluate(() => game.powers.slicks[0].z)
+  const oilZ = await page.evaluate(() => game.circuit.track.approach.toLocal(game.powers.slicks[0]).z)
   assert.ok(oilZ > -80 && oilZ < -77)
   await key('3')
   assert.equal(await page.evaluate(() => car.smoke), 5)
@@ -116,7 +119,7 @@ try {
     game.powers.clouds.length = 0
     game.powers.slicks.length = 0
     window.at(-2, -40)
-    game.rival.place(-2, -63, 0)
+    game.circuit.place(game.rival, -2, 75)
     game.powers.apply(game.rival, 1)
   })
   await shot('oil')
@@ -130,10 +133,10 @@ try {
     window.at(-2, -44)
     game.time += 3
     game.powers.slicks.length = 0
-    game.rival.place(-2, -88, 0)
+    game.circuit.place(game.rival, -2, 100)
     game.powers.apply(game.rival, 2)
     for (let i = 0; i < 120; i++) {
-      game.rival.z = -42 - (i * 46) / 119
+      Object.assign(game.rival, game.circuit.track.approach.point(-2, -42 - (i * 46) / 119))
       game.powers.tick(game.drivers, 1 / 120, car)
     }
   })
@@ -174,7 +177,7 @@ try {
     game.time = 36
     window.at(2.1, -297)
     game.lap.next = 1
-    game.rival.place(-4, -389, 0)
+    game.circuit.place(game.rival, -4, 338)
     game.weather.night = 1
   })
   await shot('night')

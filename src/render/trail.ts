@@ -44,7 +44,7 @@ export function makeTrail(stage: Stage) {
   return (game: Game, hide: boolean) => {
     const { tour, player } = game
     const line = tour.path
-    marks.visible = !hide && game.mode === 'roam' && tour.target >= 0 && line.length > 1
+    marks.visible = !hide && game.mode === 'roam' && !player.ride && line.length > 1
     marks.active = 0
     if (!marks.visible) return
     // Lay each segment backwards from its next junction. The marks stay

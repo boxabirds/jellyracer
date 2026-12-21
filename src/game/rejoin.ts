@@ -43,7 +43,7 @@ export class Rejoin {
       return
     this.updated = time
     this.ramp = lap.circuit.skyline && lap.next === 1
-    const goal = this.ramp ? { x: 0, z: -348, heading: 0 } : lap.goal
+    const goal = this.ramp ? lap.circuit.track!.approach.entry : lap.goal
     const sin = Math.sin(goal.heading),
       cos = Math.cos(goal.heading)
     const dx = car.x - goal.x,

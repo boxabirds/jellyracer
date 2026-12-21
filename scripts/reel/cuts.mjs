@@ -5,6 +5,7 @@ export const beat = 40
 export const music = 'music/in-game/Solaar Power.m4a'
 export const raceDirectory = process.env.RACE || 'replay'
 export const offset = (16 * beat) / fps
+const fallStart = 1.5
 export const shots = [
   { id: 'flight', beats: 2, car: 0, course: 3, s: 523.35, rate: 0.5, light: 1, pace: 0.93 },
   { id: 'neon', beats: 2, car: 2, course: 3, s: 1276, light: 1 },
@@ -13,16 +14,17 @@ export const shots = [
   { id: 'yuzu', beats: 2, car: 2, display: true, light: 0 },
   { id: 'drift', beats: 4, car: 0, light: 3, roam: true, from: 2.69, hud: 'drift' },
   { id: 'walkers', beats: 3, car: 1, light: 0, roam: true, rate: 0.5, from: 0.103 },
-  { id: 'downpour', beats: 2, car: 1, light: 1, rain: true, from: 3.27, hud: 'race' },
-  { id: 'wipers', beats: 6, car: 1, light: 1, rain: true, from: 4.6, inside: true },
+  // Run south so the permanent mall roof never interrupts the rain.
+  { id: 'downpour', beats: 2, car: 1, course: 3, light: 1, rain: true, from: 3.27, hud: 'race' },
+  { id: 'wipers', beats: 6, car: 1, course: 3, light: 1, rain: true, from: 4.6, inside: true },
   { id: 'versus', beats: 2, car: 1, course: 3, trace: true, light: 0, from: 0.26 },
   { id: 'duel', beats: 6, car: 1, course: 3, trace: true, split: true, light: 0, from: 4.84 },
   { id: 'squash', beats: 3, car: 0, roam: true, light: 1, rate: 0.5 },
   { id: 'hotel', beats: 3, car: 2, course: 3, light: 1, s: 1009 },
   { id: 'metro', beats: 3, car: 2, inside: true, course: 3, light: 3, s: 1931 },
   { id: 'barrel', beats: 4, car: 1, course: 3, light: 3, s: 3662 },
-  { id: 'drop', beats: 2, car: 0, course: 3, light: 1, fall: 2.97 },
-  { id: 'bounce', beats: 2, car: 0, course: 3, light: 1, fall: 2.97 + 80 / fps },
+  { id: 'drop', beats: 2, car: 0, course: 3, light: 1, fall: fallStart },
+  { id: 'bounce', beats: 2, car: 0, course: 3, light: 1, fall: fallStart + (2 * beat) / fps },
   { id: 'loop', beats: 8, car: 0, course: 3, light: 1, s: 706 },
   { id: 'rush', beats: 4, car: 2, light: 3, from: 2.92, hud: 'race' },
   { id: 'end', beats: 4, car: 0, display: true, light: 0 },

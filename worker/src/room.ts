@@ -10,7 +10,7 @@ import {
   type Loadout,
   type Pickup,
 } from '../../src/game/pickups.ts'
-import { deckHalfWidth, deckSpeedLimit } from '../../src/game/skyway.ts'
+import { deckHalfWidth, deckSpeedLimit, trackFor } from '../../src/game/skyway.ts'
 import { climates, lightingModes } from '../../src/game/weather.ts'
 import { validRounds } from '../../src/game/rounds.ts'
 import {
@@ -83,15 +83,16 @@ function openRoom(rules: Rules): Room {
   }
 }
 function validPose(p: unknown, circuit: Circuit, car: number, nitro = 0): p is Pose {
-  const skyway = circuit.track
-  const skyline = !!skyway
   if (!Array.isArray(p) || !p.every(Number.isFinite)) return false
+  const skyway = p.length === 25 ? trackFor(p[24]) : circuit.track
+  const skyline = !!skyway
+  if (p.length === 25 && (!skyway || skyway === circuit.track)) return false
   if (!Number.isFinite(nitro) || nitro < 0 || nitro > 1) return false
   // The deck can carry up to 91 m/s through each car's nitro drive
   // ratio on descents. Street driving stays below 190 m/s for all cars.
   const boosted = skyline ? deckSpeedLimit * cars[car].nitro.multiplier + 8 : 190
   const limit = 125 + (boosted - 125) * nitro
-  if (p.length === 24 && skyline) {
+  if ((p.length === 24 || p.length === 25) && skyway) {
     if (
       p[14] < skyway.entry - 2 ||
       p[14] > skyway.exit + 2 ||
@@ -107,9 +108,11 @@ function validPose(p: unknown, circuit: Circuit, car: number, nitro = 0): p is P
     )
       return false
   } else if (p.length !== 14) return false
+  const position = { x: p[0], z: p[1] }
+  const local = p.length !== 14 && skyway ? skyway.approach.toLocal(position) : position
   return (
-    Math.abs(p[0]) < (skyway?.alpine ? 1650 : skyline ? 755 : 600) &&
-    Math.abs(p[1]) < (skyway?.alpine ? 2800 : skyline ? 1750 : 650) &&
+    Math.abs(local.x) < (skyway?.alpine ? 1650 : skyline ? 755 : 600) &&
+    Math.abs(local.z) < (skyway?.alpine ? 2800 : skyline ? 1750 : 650) &&
     Math.abs(p[2]) < 100000 &&
     Math.hypot(p[3], p[4]) < limit &&
     Math.abs(p[5]) < 20 &&
@@ -126,7 +129,7 @@ function validPose(p: unknown, circuit: Circuit, car: number, nitro = 0): p is P
     (p[11] === 0 || p[11] === 1) &&
     Number.isInteger(p[12]) &&
     p[13] >= -20 &&
-    p[13] < (skyway?.alpine ? circuit.length + 10 : 5000)
+    p[13] < circuit.length + 10
   )
 }
 
@@ -134,7 +137,7 @@ function validPose(p: unknown, circuit: Circuit, car: number, nitro = 0): p is P
 // Only the room advances the shared score and decides the winner.
 export function crosses(route: Circuit, next: number, pose: Pose, elapsed: number, rounds = 1) {
   const count = route.gates.length
-  if (next < 0 || next >= count * rounds || pose[12] !== next + 1) return false
+  if (pose.length === 25 || next < 0 || next >= count * rounds || pose[12] !== next + 1) return false
   const gate = route.gates[next % count]
   if (!gate || elapsed * 105 < Math.floor(next / count) * route.length + gate.s) return false
   const dx = pose[0] - gate.x
@@ -391,11 +394,11 @@ export class RaceRoom {
     // Power events bypass the pose throttle. They never advance gates or
     // change the room order. Only spending a charge is visible to peers.
     if (data.type === 'power') {
-      if (now < room.start || pose[12] !== passed || (pose.length === 24 && pose[23] !== 0)) return
+      if (now < room.start || pose[12] !== passed || (pose.length !== 14 && pose[23] !== 0)) return
       const kit = this.kits[slot]
       const { use, take } = data.action ?? {}
       if (isPower(use) && take === undefined) {
-        if (!kit.stock[use] || (use === 1 && !oilHasRoad(pose[14], this.circuit.track))) return
+        if (!kit.stock[use] || (use === 1 && !oilHasRoad(pose[14], trackFor(pose[24] ?? room.course)))) return
         kit.stock[use]--
         for (const [peer, id] of this.sockets) {
           if (slot !== id)
@@ -403,7 +406,13 @@ export class RaceRoom {
         }
       } else if (Number.isInteger(take) && use === undefined) {
         const item = (this.pickups ??= layout(this.circuit, room.pace))[take]
-        if (!item || !touches(item, pose[0], pose[1], pose[14], pose[15], 0.01) || !collect(kit, item)) return
+        if (
+          pose.length === 25 ||
+          !item ||
+          !touches(item, pose[0], pose[1], pose[14], pose[15], 0.01) ||
+          !collect(kit, item)
+        )
+          return
       } else return
       socket.serializeAttachment({ ...socket.deserializeAttachment(), room, kit })
       return

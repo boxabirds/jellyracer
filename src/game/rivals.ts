@@ -1,5 +1,5 @@
 import { cars } from './cars.ts'
-import { grid, Pilot, Progress, type Circuit, type RacingLine } from './circuit.ts'
+import { Pilot, Progress, type Circuit, type RacingLine } from './circuit.ts'
 import { clamp, distance, smooth } from './math.ts'
 import { brakeToStop, Car, neutral } from './physics.ts'
 import { Nitro } from './nitro.ts'
@@ -88,7 +88,7 @@ export class Rival implements Driver, RacingLine {
     this.slot = index + 1
     this.profile = rivals[index]
     this.pilot = new Pilot(circuit)
-    this.car = new Car(modelFor(this.profile, player)).place(gridLanes[this.slot], grid.z, 0)
+    this.car = circuit.place(new Car(modelFor(this.profile, player)), gridLanes[this.slot])
     this.lap = new Progress(circuit, laps)
   }
 
@@ -108,7 +108,7 @@ export class Rival implements Driver, RacingLine {
         dz = other.z - car.z
       let ahead = dx * sin - dz * cos
       let side = dx * cos + dz * sin
-      if (car.ride && other.ride) {
+      if (car.ride && other.ride && car.ride.track === other.ride.track) {
         ahead = other.ride.s - car.ride.s
         side = other.ride.u - car.ride.u
       }

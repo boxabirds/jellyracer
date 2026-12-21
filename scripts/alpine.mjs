@@ -38,8 +38,9 @@ try {
     stage.motionBlur = false
     g.mode = 'race'
     g.countdown = -4
-    c.place(0, -347.97, 0)
-    c.vz = -60
+    g.circuit.place(c, 0, g.circuit.track.entry - 0.03)
+    c.vx = 60 * g.circuit.track.approach.sin
+    c.vz = -60 * g.circuit.track.approach.cos
     g.lap.next = 1
     g.tick({ turn: 0, gas: 0, brake: 0, drift: false })
     const Ride = c.ride.constructor
@@ -54,6 +55,7 @@ try {
       const at = c.ride.point
       if (at.section.radius && at.section.radius < 60) c.ride.yaw = 0.47 * at.section.turn
       c.ride.pose(c)
+      g.onEvent('reset', 1)
       Object.assign(g.weather, {
         enabled: true,
         water: 0.12,
@@ -79,6 +81,7 @@ try {
             c.ride.s += 0.54
             c.ride.point = track.at(c.ride.s)
             c.ride.pose(c)
+            g.onEvent('reset', 1)
             g.time += 1 / 60
             g.lap.s = c.ride.s
             renderer._nodes.nodeFrame.update()

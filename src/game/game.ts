@@ -1,3 +1,4 @@
+import { highways } from './skyway.ts'
 import { Tour } from './tour.ts'
 import { Rejoin } from './rejoin.ts'
 import { Companion } from './companion.ts'
@@ -44,7 +45,7 @@ export class Game {
   wipers = new Wipers()
   nitro = new Nitro()
   powers = new PowerField()
-  crowd = new Crowd()
+  crowd = new Crowd(true)
   tour = new Tour()
   rejoin = new Rejoin()
   companion = new Companion()
@@ -186,7 +187,6 @@ export class Game {
     this.aiLap = new Progress(this.circuit, rounds)
   }
   park() {
-    if (this.crowd.mall) this.crowd = new Crowd()
     this.nitro = new Nitro()
     this.powers = new PowerField()
     this.rejoin.reset()
@@ -209,6 +209,7 @@ export class Game {
   }
   private grid(race: boolean, online?: Duel) {
     this.remainder = 0
+    if (this.tour.course >= 0) this.tour.pick(-1)
     this.nitro = new Nitro()
     this.out = false
     this.online = online
@@ -228,9 +229,9 @@ export class Game {
     this.wipers.reset()
     this.paused = false
     this.route(this.course, online ? online.room.rounds : race ? this.rounds : 1)
-    this.powers = new PowerField(this.circuit, this.difficulty)
+    this.powers = new PowerField(this.circuit, this.difficulty, !race)
     this.weather.begin(online?.room.start)
-    if (online || this.circuit.mall || this.crowd.mall) this.crowd = new Crowd(this.circuit.mall)
+    this.crowd = new Crowd(true)
     this.companion = new Companion()
     this.timer = 0
     this.rivalStuck = 0
@@ -242,21 +243,24 @@ export class Game {
     this.soloRivals = []
     if (online) {
       const ids = occupied(online.room)
-      this.player.place(gridLanes[ids.indexOf(online.slot)], grid.z, 0)
+      this.circuit.place(this.player, gridLanes[ids.indexOf(online.slot)])
       this.opponents = ids
         .filter((id) => id !== online.slot)
         .map((slot) => ({
           slot,
-          car: new Car(cars[online.room.players[slot]!.car]).place(gridLanes[ids.indexOf(slot)], grid.z, 0),
+          car: this.circuit.place(
+            new Car(cars[online.room.players[slot]!.car]),
+            gridLanes[ids.indexOf(slot)],
+          ),
           lap: new Progress(this.circuit, this.lap.rounds),
         }))
     } else if (race) {
-      this.player.place(gridLanes[0], grid.z, 0)
+      this.circuit.place(this.player, gridLanes[0])
       this.soloRivals = rivals.map((_, i) => new Rival(i, this.circuit, this.lap.rounds, this.selected))
     } else {
-      this.player.place(gridLanes[0], grid.z, 0)
+      this.circuit.place(this.player, gridLanes[0])
       this.rival.spec = this.rivalSpec
-      this.rival.place(gridLanes[1], grid.z - 9, 0)
+      this.circuit.place(this.rival, gridLanes[1], 9)
     }
     this.syncGrid()
     this.onEvent('start', +race)
@@ -299,9 +303,10 @@ export class Game {
     this.rejoin.reset()
     if (this.player.ride) {
       if (this.player.ride.air) return
-      recoverSky(this.player, this.lap)
+      if (this.racing && !this.onCourse(this.player, this.lap)) this.lap.restore(this.player)
+      else recoverSky(this.player, this.racing ? this.lap : undefined)
     } else if (this.racing) this.lap.restore(this.player)
-    else this.player.place(gridLanes[0], grid.z, 0)
+    else this.circuit.place(this.player, gridLanes[0])
     this.nitro.interrupt(this.player)
     this.onEvent('reset', 1)
   }
@@ -324,15 +329,22 @@ export class Game {
     const lap = bot?.lap ?? (human ? this.lap : this.aiLap)
     if (!car.ride) {
       car.step(input, wet * (1 - this.roof(car)), dt)
-      if (
-        this.circuit.track &&
-        car.z <= -348 &&
-        car.z >= -352 &&
-        car.vz < -1 &&
-        Math.abs(car.x) < 8.62 &&
-        (lap.next === 1 || !this.racing)
-      ) {
-        attach(car, this.circuit.track.entry - 348 - car.z, car.x, -car.vz, this.circuit.track).du = car.vx
+      // Each entrance is a one-way joint. Carry forward and sideways
+      // momentum across it, even if the selected course goes elsewhere.
+      for (const track of highways) {
+        const { entry, sin, cos } = track.approach
+        const dx = car.x - entry.x,
+          dz = car.z - entry.z
+        if (Math.abs(dx) > 10 || Math.abs(dz) > 10) continue
+        const s = dx * sin - dz * cos,
+          u = dx * cos + dz * sin,
+          speed = car.vx * sin - car.vz * cos
+        if (s < 0 || s > 4 || Math.abs(u) >= 8.62 || speed <= 1) continue
+        const du = car.vx * cos + car.vz * sin
+        const ride = attach(car, track.entry + s, u, speed, track)
+        ride.du = du
+        ride.pose(car)
+        break
       }
       return
     }
@@ -348,14 +360,14 @@ export class Game {
       this.onEvent('impact', r.impact, car)
     }
     if (landed) {
-      const out = this.racing && this.difficulty === 2 && r.air?.cause === 'edge'
+      const out = this.racing && this.onCourse(car, lap) && this.difficulty === 2 && r.air?.cause === 'edge'
       bot?.nitro.interrupt(car)
       if (bot && out) {
         bot.retired = this.timer
         this.syncGrid()
         return
       }
-      recoverSky(car, lap)
+      recoverSky(car, this.racing && this.onCourse(car, lap) ? lap : undefined)
       if (human) {
         this.nitro.interrupt(car)
         this.onEvent('reset', 1)
@@ -369,22 +381,37 @@ export class Game {
     }
     if (r.s < r.track.entry && !r.air) {
       car.ride = undefined
-      car.z = -347.9
+      const p = r.track.approach.point(r.u, -347.9)
+      car.x = p.x
+      car.z = p.z
     }
+  }
+  onCourse(car: Car, lap: Progress) {
+    if (!car.ride) return true
+    return car.ride.track === lap.circuit.track && lap.next > 0 && lap.goal.s <= car.ride.track.exit
   }
   private score(lap: Progress, car: Car) {
     if (!car.ride) return lap.update(car, this.timer)
-    const pass = advanceScore(lap, car.ride, this.timer)
+    // A free detour must not credit gates on an unrelated road.
+    const active = this.onCourse(car, lap)
+    if (!active) {
+      lap.detour = 'off'
+      lap.offerRecovery = true
+    }
+    const pass = active && advanceScore(lap, car.ride, this.timer)
     if (car.ride.s >= car.ride.track.exit && !car.ride.air) car.ride = undefined
     return pass
   }
-  // A room keeps time even if one player's renderer drops frames. Catch
-  // up using fixed tyre steps, bounded so a suspended tab cannot run away.
+  // Keep short rendering stalls on the simulation clock. A local car
+  // catches up over several frames, with at most eight tyre steps per
+  // update. Online drivers must catch up to the shared clock immediately.
   frame(input: Controls, elapsed: number) {
     if (this.paused) return
     const room = this.racing ? this.online : undefined
-    this.remainder += clamp(elapsed, 0, room ? 0.25 : 0.066)
-    const steps = Math.floor((this.remainder + 1e-10) / STEP)
+    const local = !room && (this.mode === 'race' || this.mode === 'roam')
+    if (local) this.remainder = Math.min(0.25, this.remainder + Math.max(0, elapsed))
+    else this.remainder += clamp(elapsed, 0, room ? 0.25 : 0.066)
+    const steps = Math.min(local ? 8 : Infinity, Math.floor((this.remainder + 1e-10) / STEP))
     this.remainder = Math.max(0, this.remainder - steps * STEP)
     for (let remaining = steps - 1; remaining >= 0; remaining--) {
       room?.setStepLag(remaining * STEP)
@@ -422,7 +449,7 @@ export class Game {
     for (let i = 0; i < steps; i++) this.advance(input, dt / steps)
   }
   roof(car: Car) {
-    return car.ride?.tube ?? (this.circuit.mall && this.mode !== 'garage' ? mallRoof(car.x, car.z) : 0)
+    return car.ride?.tube ?? mallRoof(car.x, car.z)
   }
   private advance(input: Controls, dt: number) {
     this.time += dt
@@ -585,7 +612,7 @@ export class Game {
       if (rival.ride) return
       this.rivalStuck = guide ? 0 : clamp(this.rivalStuck + (Math.abs(rival.speed) < 1.2 ? dt : -dt), 0, 6)
       if (this.rivalStuck >= 6) {
-        rival.place(2.18, grid.z, 0)
+        this.circuit.place(rival, gridLanes[1])
         this.rivalStuck = 0
       }
     }

@@ -3,6 +3,7 @@ import { followSky } from './aerial.ts'
 import type { Car } from '../game/physics.ts'
 import { angle, clamp, damp, smooth } from '../game/math.ts'
 import { wallDistance } from '../game/collision.ts'
+import { lines } from '../game/rail.ts'
 
 // Clip the camera boom to the first facade it would enter. The camera moves
 // up as it closes in, keeping the bonnet and the exit from a corner visible.
@@ -34,16 +35,35 @@ export class Chase {
   constructor(camera: T.PerspectiveCamera) {
     this.cam = camera
   }
-  // Show the full three- or four-car grid, then follow the local driver
-  // out of it. Preserve the driver's chosen cockpit and look-back views.
-  grid(car: Car, countdown: number) {
-    if (countdown <= -1.5 || this.inside || this.rear) return
-    const t = smooth(1 + countdown / 1.5)
+  // Centre the occupied lanes, including an asymmetric three-car grid.
+  // Leave the driver's chosen cockpit and look-back views alone.
+  grid(start: { x: number; z: number; heading: number }, drivers: readonly Car[], countdown: number) {
+    if (countdown <= 0.12 || drivers.length < 2 || this.inside || this.rear) return
+    const t = smooth((countdown - 0.12) / 1.32)
     const camera = this.cam
     const view = this.startingView
-    const distance = clamp(2 + 9.6 / (Math.tan(((camera.fov + 6) * Math.PI) / 360) * camera.aspect), 11.8, 31)
-    view.position.set(0, 2.75 + 0.14 * distance, car.z + distance)
-    view.lookAt(0, 1, car.z - 0.25 * distance)
+    const s = Math.sin(start.heading),
+      c = Math.cos(start.heading)
+    let left = Infinity,
+      right = -Infinity
+    for (const car of drivers) {
+      const lane = (car.x - start.x) * c + (car.z - start.z) * s
+      left = Math.min(left, lane)
+      right = Math.max(right, lane)
+    }
+    const middle = (left + right) / 2,
+      span = (right - left) / 2
+    const x = start.x + c * middle,
+      z = start.z + s * middle
+    const halfWidth = Math.tan(((camera.fov + 6) * Math.PI) / 360) * camera.aspect
+    const distance = clamp(2 + (span + 3.06) / halfWidth, 7.1 + 0.72 * span, 31)
+    const dx = s * distance,
+      dz = -c * distance
+    // On tall displays the boom extends past the viaduct supports.
+    // Keep the lights on their underside clear of the countdown.
+    const underRail = Math.abs(c) < 0.01 && lines.some((line) => Math.abs(line.z - start.z) < 1.7)
+    view.position.set(x - dx, underRail ? 3.42 : 2.75 + 0.14 * distance, z - dz)
+    view.lookAt(x + 0.25 * dx, 1, z + 0.25 * dz)
     camera.position.lerp(view.position, t)
     camera.quaternion.slerp(view.quaternion, t)
     camera.fov += 6 * t

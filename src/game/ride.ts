@@ -124,7 +124,9 @@ export class Ride {
     const u = this.u + half * Math.cos(this.yaw) + length * Math.sin(this.yaw)
     if (this.track.alpine)
       return snowAt(this.track, this.s + length * Math.cos(this.yaw) - half * Math.sin(this.yaw), u)
-    return this.track.country ? smooth((-this.pos.z - 618) / 52) * smooth((Math.abs(u) - 6.46) / 0.52) : 0
+    return this.track.country
+      ? smooth((-this.track.approach.toLocal(this.pos).z - 618) / 52) * smooth((Math.abs(u) - 6.46) / 0.52)
+      : 0
   }
   private steering = 0
   private freeYaw = 0
@@ -168,8 +170,8 @@ export class Ride {
       this.up = frame.up
       if (this.jump) {
         const theta = Math.atan2(this.vertical, this.v)
-        this.forward = { x: 0, y: Math.sin(theta), z: -Math.cos(theta) }
-        this.up = { x: 0, y: Math.cos(theta), z: Math.sin(theta) }
+        this.forward = this.track.approach.axis({ x: 0, y: Math.sin(theta), z: -Math.cos(theta) })
+        this.up = this.track.approach.axis({ x: 0, y: Math.cos(theta), z: Math.sin(theta) })
       }
     }
     const f = this.forward
@@ -300,7 +302,7 @@ export class Ride {
     const landing = this.track.gap!
     this.vertical -= gravity * dt
     const y = this.pos.y + this.vertical * dt
-    this.s += (this.v * dt) / Math.max(0.7, -this.point.forward.z)
+    this.s += (this.v * dt) / Math.max(0.7, Math.hypot(this.point.forward.x, this.point.forward.z))
     this.u += this.du * dt
     this.point = this.track.at(this.s)
     this.lift = y - this.point.pos.y
@@ -470,7 +472,7 @@ export class Ride {
     if (landing && this.s >= landing.start && this.s < landing.end) {
       this.jump = true
       this.vertical = this.v * p.forward.y
-      this.v *= -p.forward.z
+      this.v *= Math.hypot(p.forward.x, p.forward.z)
     }
     return false
   }
@@ -488,7 +490,7 @@ export function skyPilot(car: Car, other: Car | null, pace: number, plan?: Racin
   const bend = r.point.sideBend
   let aim = r.track.alpine ? clamp(bend * 103, -1.1, 1.1) : -clamp(bend * 224, -2.6, 2.6)
   if (plan && Math.abs(bend) < 0.0001 && !r.jump && r.up.y > 0.92) aim = plan.line
-  if (other?.ride) {
+  if (other?.ride?.track === r.track) {
     // At 500 km/h a closing car may need to start changing lanes over
     // 100 metres out. Leave space before drawing alongside a slower car.
     const ahead = Math.abs(other.ride.s - r.s)
@@ -535,7 +537,7 @@ export function advanceScore(lap: Progress, r: Ride, time: number) {
   }
   return false
 }
-export function recoverSky(car: Car, lap: Progress) {
+export function recoverSky(car: Car, lap?: Progress) {
   const r = car.ride
   if (!r) return
   const part = r.point.section
@@ -548,6 +550,7 @@ export function recoverSky(car: Car, lap: Progress) {
   const point = skyway.at(safe)
   car.place(point.pos.x, point.pos.z, roadYaw(point))
   attach(car, safe, r.u < 0 ? -1.8 : 1.8, launch ? (skyway.dive ? 43 : 33) : 30, skyway)
+  if (!lap) return
   lap.s = lap.safe = safe
   lap.off = 0
   lap.clearDetour()
@@ -556,7 +559,7 @@ export function recoverSky(car: Car, lap: Progress) {
 export function skyContact(a: Car, b: Car) {
   const first = a.ride,
     second = b.ride
-  if (!first || !second || first.air || second.air) return 0
+  if (!first || !second || first.track !== second.track || first.air || second.air) return 0
   if ((first.shiftZ || second.shiftZ) && Math.hypot(a.x - b.x, a.z - b.z, first.height - second.height) > 4.7)
     return 0
   const ds = first.s - second.s,

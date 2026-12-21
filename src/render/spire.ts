@@ -71,6 +71,7 @@ function shaft(
   }
   const tunnel = new T.Mesh(lining.geometry(), road)
   tunnel.layers.set(ACTORS)
+  tunnel.userData.local = true
   root.add(tunnel)
   // Floodlit perimeter, aiming marks and striped landing apron.
   d.at(0, targetZ)
@@ -117,7 +118,9 @@ function shaft(
         for (const sign of [-1, 1]) d.box(dx, height + 1.23, 1 + sign * 10, 8.91, 0.08, 0.14, pearl, 1.64)
       }
     }
-  root.add(new T.Mesh(d.geometry(), city))
+  const shaftWall = new T.Mesh(d.geometry(), city)
+  shaftWall.userData.local = true
+  root.add(shaftWall)
 }
 
 function waterfront(root: T.Group, city: T.Material, track: Skyway, tiles: Record<string, Tile[]>) {

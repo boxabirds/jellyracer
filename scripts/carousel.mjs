@@ -144,8 +144,21 @@ try {
   await wait(2)
   await key('ArrowLeft')
   await wait(1)
+  await page.evaluate(() => {
+    // Enter can dispatch a native button click after keydown. Inspect
+    // the game event itself, before the next frame has a chance to run.
+    const emit = game.onEvent
+    game.onEvent = (event, ...args) => {
+      emit(event, ...args)
+      if (event === 'start') {
+        window.closedAtStart = ['garage', 'github'].every((id) => document.getElementById(id).hidden)
+        game.onEvent = emit
+      }
+    }
+  })
   await key('Enter')
   await page.waitForFunction(() => game.mode === 'countdown')
+  assert.equal(await page.evaluate(() => window.closedAtStart), true)
   assert.deepEqual(await page.evaluate(() => [game.racePace, game.course]), [2, 1])
   assert.equal(await page.isVisible('#github'), false)
   await key('Tab')

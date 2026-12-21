@@ -57,6 +57,9 @@ try {
     const renderer = stage.renderer
     window.frame = renderer.getAnimationLoop()
     await renderer.setAnimationLoop(null)
+    // advanceTo owns the simulation clock. The four draws used to settle
+    // the effects must not also advance the car beyond the requested shot.
+    game.frame = () => {}
     const drive = game.tick.bind(game)
     const pilot = new game.pilot.constructor(game.circuit)
     const idle = { gas: 0, brake: 0, turn: 0, drift: false }
@@ -84,6 +87,7 @@ try {
       const pending = () =>
         fall ? !lost || (!launched && lost.age < target) : game.mode === 'countdown' || game.lap.s < target
       while (game.mode !== 'results' && pending() && n++ < 24000) game.tick()
+      game.onEvent('reset', 1)
       const t = game.time * 1000 + 4400
       for (let j = 0; j < 4; j++) {
         window.frame(t + j * 16.667)

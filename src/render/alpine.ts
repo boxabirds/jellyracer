@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu'
 import { cameraPosition, positionWorld } from 'three/tsl'
-import { countryTrack, onTrack, type Axis, type Skyway } from '../game/skyway.ts'
+import { onTrack, type Axis, Skyway } from '../game/skyway.ts'
 import { roadYaw } from '../game/ride.ts'
 import { hairpin } from '../game/snow.ts'
 import { random, TAU } from '../game/math.ts'
@@ -48,29 +48,12 @@ function add(root: T.Group, d: District, mat: T.Material, name: string) {
   return mesh
 }
 
-// Use the actual road survey, hills, balloon positions and rotating
-// windmills from Meadow Run. At this distance the farm road only needs
-// two shoulders and a ribbon of tarmac.
+// Anchor the foothills to a local valley profile. The real Meadow Run
+// sits across the harbour, visible from the western switchbacks.
+const countryTrack = new Skyway('country', true)
 function lowlands(root: T.Group, city: T.Material, hills: Hills, models: ValleyModels, groves: Groves) {
-  const road = new District()
   const rng = random(1842)
   const balloons = floatingFestival(root, city, countryTrack, models, hills)
-  for (let s = 744; s < 2990; s += 4) {
-    const p = countryTrack.at(s),
-      q = countryTrack.at(s + 4)
-    for (const [side, w, color] of [
-      [0, 12, 0x443359],
-      [-6.2, 0.7, 0xffefaa],
-      [6.2, 0.7, 0xffefaa],
-    ]) {
-      const a = onTrack(p, side),
-        b = onTrack(q, side)
-      const mid = roadYaw(p)
-      road.at(a.x, a.z, -mid)
-      road.box(0, (a.y + b.y) * 0.5 - 0.04, -2, w, 0.32, 4.41, color)
-    }
-  }
-  add(root, road, city, 'Meadow Run')
   groves.type('Mill', models.windmill, farm, city)
   groves.type('Farm', models.cottage, farm, city, 1960)
   groves.type(
@@ -214,7 +197,7 @@ function courseEdges(root: T.Group, city: T.Material, tiles: Tiles, track: Skywa
   const spans = new District()
   crossing(spans, 0, false)
   crossing(spans, 240, true)
-  add(root, spans, city, 'Sundew and Rainbow river crossings')
+  add(root, spans, city, 'Glacier and Frost river crossings')
   const gantries = new District()
   const driftZones = track.sections.filter(hairpin).map((a) => [a.start - 80, 10])
   const summit = track.sections.find((a) => a.name === 'Alpine Summit')!
@@ -422,7 +405,7 @@ export function buildAlpine(
         'Rally markers',
         'Glacier slopes',
         'Ribbon roadway',
-        'Sundew and Rainbow river crossings',
+        'Glacier and Frost river crossings',
         'Sorbet gondola',
         'Sundew sky parade',
       ].includes(o.name)
@@ -433,14 +416,14 @@ export function buildAlpine(
     const reach: Record<string, number> = {
       'Rally markers': 282,
       'Ribbon roadway': 955,
-      'Sundew and Rainbow river crossings': 770,
+      'Glacier and Frost river crossings': 770,
       'Sorbet gondola': 664,
       'Sundew sky parade': 1910,
     }
     return [{ o, center, near: (radius + 190) ** 2, far: (radius + (reach[o.name] ?? 4200)) ** 2 }]
   })
-  return (game: Game) => {
-    const eye = stage.camera.position
+  return (game: Game, camera: T.PerspectiveCamera) => {
+    const eye = camera.position
     for (const { o, center, near, far } of runs) {
       const d = eye.distanceToSquared(
         o.name === 'Sorbet gondola' || o.name === 'Sundew sky parade' ? o.position : center,
@@ -449,7 +432,7 @@ export function buildAlpine(
       if (o.layers.isEnabled(ACTORS)) o.visible = d < far
       else o.layers.set(d > far ? SHADOW : d > near ? DETAILS : CITY)
     }
-    trees(stage.camera, stage.planar)
+    trees(camera, stage.planar)
     valley(game)
     cables(game.time)
   }

@@ -88,7 +88,7 @@ export class Companion {
     this.base = points[0]
     this.path = points.slice(1)
     if (this.destination === stops.length) {
-      this.path.push(grid)
+      this.path.push(circuit.sample(0))
       const near = circuit.nearest(car.x, car.z)
       for (const advance of [47, 32, 19]) {
         const point = circuit.sample(near.s + advance)
@@ -112,15 +112,13 @@ export class Companion {
     if (tour.target < 0 && !this.active) {
       // Wait on the city side when the driver stays in town. Once across
       // the water there is no junction to turn back to a newly pinned star.
-      if (
-        circuit.skyline &&
-        !leader.ride &&
-        Math.abs(car.x) < 9 &&
-        car.z < -192 &&
-        car.z > -348 &&
-        (leader.z > car.z + 48 || Math.abs(leader.x) > 38)
-      )
-        return stop(car)
+      if (circuit.track && !leader.ride) {
+        const local = circuit.track.approach.toLocal
+        const a = local(car),
+          b = local(leader)
+        if (Math.abs(a.x) < 9 && a.z < -192 && a.z > -348 && (b.z > a.z + 48 || Math.abs(b.x) > 38))
+          return stop(car)
+      }
       return
     }
     const home = tour.target < 0

@@ -38,7 +38,7 @@ type StreetPose = [
 ]
 // A street packet is unchanged. On the elevated circuit both clients use
 // the same track frame so we only have to send local angles and offsets.
-export type SkyPose = [
+type DeckPose = [
   ...StreetPose,
   station: number,
   offset: number,
@@ -51,6 +51,8 @@ export type SkyPose = [
   vertical: number,
   mode: number,
 ]
+// The last field is only sent while visiting another district during a race.
+export type SkyPose = DeckPose | [...DeckPose, detourCourse: number]
 export type Pose = StreetPose | SkyPose
 type PoseUpdate = { type: 'pose'; now: number; start: number; pose: Pose; slot?: number; nitro?: number }
 // Older browsers can still read the deployment pose during a rolling release.

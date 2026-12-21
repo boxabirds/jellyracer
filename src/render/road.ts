@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import { cameraPosition, positionWorld, sampler, screenUV, texture, uniform } from 'three/tsl'
+import { cameraPosition, positionWorld, sampler, screenUV, texture } from 'three/tsl'
 import type { Stage } from './stage.ts'
 import { GROUND, material, shader } from './gpu.ts'
 import { plazas } from '../game/places.ts'
@@ -10,7 +10,6 @@ import surfaceWater from './surface-water.wgsl?raw'
 
 export function ground(stage: Stage) {
   const { light } = stage
-  const mall = uniform(0)
   const grain = texture(stage.grain),
     reflection = texture(stage.reflection.texture)
   const pads = plazas
@@ -46,16 +45,10 @@ export function ground(stage: Stage) {
       sampler(grain),
       ...stage.sunlight.nodes,
       texture(stage.puddles),
-      mall,
     ),
   )
-  const street = new T.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2)
-  const ramp = spireBoulevard()
-  const mesh = new T.Mesh<T.BufferGeometry>(street, mat)
-  const setSpire = (open: boolean) => {
-    mesh.geometry = open ? ramp : street
-  }
+  const mesh = new T.Mesh(spireBoulevard(), mat)
   mesh.layers.set(GROUND)
   stage.scene.add(mesh)
-  return { mesh, mall, setSpire }
+  return mesh
 }

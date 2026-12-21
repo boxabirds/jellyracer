@@ -123,8 +123,8 @@ try {
     p.evaluate(() => [
       game.online.room.start,
       game.online.self.name,
-      car.x,
-      game.rival.x,
+      game.circuit.track?.approach.toLocal(car).x ?? car.x,
+      game.circuit.track?.approach.toLocal(game.rival).x ?? game.rival.x,
       car.spec.name,
       game.rival.spec.name,
     ]),
@@ -257,6 +257,7 @@ try {
               await p.evaluate(() => ({
                 room: game.online.room,
                 slot: game.online.slot,
+                coordinates: 'world',
                 frames: window.footage,
               })),
             ),
@@ -282,9 +283,9 @@ try {
   } else {
     await wait('race')
     await a.keyboard.down('w')
-    await b.waitForFunction(() => game.rival.z < -9)
+    await b.waitForFunction(() => game.aiLap.s > 21)
     await a.keyboard.up('w')
-    const positions = await both((p) => p.evaluate(() => [car.z, game.rival.z, game.timer]))
+    const positions = await both((p) => p.evaluate(() => [game.lap.s, game.aiLap.s, game.timer]))
     console.log('Shared live positions', positions)
     assert.ok(Math.abs(positions[0][0] - positions[1][1]) < 6)
     assert.ok(Math.abs(positions[0][2] - positions[1][2]) < 0.24)

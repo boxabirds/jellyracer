@@ -3,7 +3,7 @@ import { align } from './aerial.ts'
 import { attribute, positionGeometry, uniform } from 'three/tsl'
 import { FX, ACTORS, material, shader, artTexture, canvas2d } from './gpu.ts'
 import type { Game } from '../game/game.ts'
-import { braking, grid, type Circuit } from '../game/circuit.ts'
+import { braking, type Circuit } from '../game/circuit.ts'
 import { District } from './district.ts'
 import { DynamicMesh } from './mesh.ts'
 import { surface } from '../game/map.ts'
@@ -253,7 +253,14 @@ export class RaceLine {
       game.time,
       plan.brake ? -1 : plan.margin > 0 ? Math.min(182, plan.margin) : 182,
     )
-    this.stripe.position.z = lap.passed === 0 ? 8.5 : grid.z
+    const start = circuit.sample(0),
+      ahead = lap.passed === 0 ? 3.5 : 0
+    this.stripe.position.set(
+      start.x + Math.sin(start.heading) * ahead,
+      0.038,
+      start.z - Math.cos(start.heading) * ahead,
+    )
+    this.stripe.rotation.y = -start.heading
     const atLine = lap.next >= circuit.gates.length - 1
     this.gate.visible = !atLine || !lap.finalLap
     this.sign.visible = !atLine

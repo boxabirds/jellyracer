@@ -48,7 +48,7 @@ test('Skyline Rush has continuous track frames through both inversions and retur
     assert.equal(skyway.enclosure((a + b) * 0.5), 1)
     assert.equal(skyway.enclosure(b + 10), 0)
   }
-  assert.ok(Math.abs(skyway.at(skyway.length).pos.z - 12) < 0.001)
+  assert.ok(Math.abs(skyway.at(skyway.length).pos.z + 12) < 0.001)
   assert.ok(Math.abs(skyway.at(skyway.length).pos.x) < 0.001)
 })
 
@@ -171,13 +171,13 @@ test('the pilot slows on the last descent and keeps steering grip when the tyres
         assert.ok(Math.abs(car.speed - 44 * pace) < 2)
         car.ride = undefined
         const x = skyway.at(skyway.exit).pos.x
-        for (let n = 0; n < 1400 && car.z < -80; n++) {
+        for (let n = 0; n < 1400 && car.z > 80; n++) {
           const input = pilot.drive(car, null, wet, pace)
           assert.ok(input.brake < 0.5)
           car.step(input, wet)
           assert.ok(Math.abs(car.x - x) < 0.6)
         }
-        assert.ok(car.z >= -80)
+        assert.ok(car.z <= 80)
       }
     }
   }

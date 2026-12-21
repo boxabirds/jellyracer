@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
 import { District } from './district.ts'
 import type { Tile } from './signs.ts'
+import { CITY, DETAILS, SHADOW } from './gpu.ts'
 import type { Stage } from './stage.ts'
 import type { Obstacle } from '../game/collision.ts'
 import { TAU } from '../game/math.ts'
@@ -171,6 +172,34 @@ function gallery(
   }
 }
 
+// The west arcade backs onto Sakura Garden. Its outer wall is visible
+// from the park, the eastbound starting grid and the reflected street.
+function promenade(d: District, tiles: Record<string, Tile[]>) {
+  d.at(-16.14, -122.5, -quarters)
+  for (let i = 0; i < 8; i++) {
+    const x = (i - 3.5) * 9.85
+    const brand = [7, 10, 2, 13, 3, 1, 14, 6][i]
+    d.panel(x, 2.45, 0.04, 9.72, 4.72, tiles.shop[brand], 0, 1.27, true)
+    d.panel(x, 5.91, 0.13, 9.6, 2, tiles.banner[brand], 0, 1.62)
+    d.box(x, 0.27, 0.09, 9.8, 0.18, 0.22, flavours[i % 6], 1.62)
+    for (const dx of [-4.86, -1.61, 1.61]) d.box(x + dx, 2.51, 0.12, 0.071, 4.73, 0.09, pearl, 0.51)
+  }
+  d.slab(0, 7.29, 1.05, 80.2, 0.68, 3.86, 1.32, 0.24, grape, -2)
+  d.box(0, 7.26, 2.99, 78.3, 0.18, 0.09, mint, 2.45)
+  d.panel(0, 11.85, 0.14, 27, 6.75, tiles.arcade[0], 0, 1.6)
+  for (const dir of [-1, 1]) {
+    mascot(d, 19 * dir, 11.87, 0.6, 4.26, dir < 0 ? lemon : berry)
+    for (let i = 0; i < 3; i++) {
+      d.panel((26.51 + 5.1 * i) * dir, 11.95, 0.12, 4.95, 7.51, tiles.poster[i + (dir < 0 ? 0 : 4)], 0, 1.29)
+    }
+    for (let k = 0; k < 11; k++) {
+      const x = dir * (2 + 3.62 * k)
+      d.box(x, 7.03, 2.36, 2.64, 0.16, 0.33, milk, 2.38)
+    }
+  }
+  d.box(0, 16.3, 0.14, 80, 0.17, 0.21, berry, 2.41)
+}
+
 export function buildMall(stage: Stage, mat: T.Material, tiles: Record<string, Tile[]>) {
   const root = new T.Group()
   root.name = 'Mochi Mall'
@@ -185,6 +214,7 @@ export function buildMall(stage: Stage, mat: T.Material, tiles: Record<string, T
     for (const z of [-240, -122.5]) {
       const d = new District()
       gallery(d, tiles, walls, x, z, quarters, section++, z === -240 ? 88 : 83)
+      if (x === 0 && z === -122.5) promenade(d, tiles)
       add(d)
     }
     const entrance = new District()
@@ -221,5 +251,16 @@ export function buildMall(stage: Stage, mat: T.Material, tiles: Record<string, T
     }
   }
   stage.scene.add(root)
-  return { root, walls }
+  const galleries = root.children.map((m) => {
+    const geo = (m as T.Mesh).geometry
+    geo.computeBoundingBox()
+    return { m, box: geo.boundingBox! }
+  })
+  function update(eye: T.Vector3) {
+    for (const { m, box } of galleries) {
+      const distance = box.distanceToPoint(eye)
+      m.layers.set(distance < 116 ? CITY : distance < 325 ? DETAILS : SHADOW)
+    }
+  }
+  return { root, walls, update }
 }

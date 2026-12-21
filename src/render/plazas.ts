@@ -237,7 +237,8 @@ export async function buildPlazas(
       pose.updateMatrix()
       lanterns.setMatrixAt(lanterns.active++, pose.matrix)
     }
-    lanterns.instanceMatrix.needsUpdate = true
+    lanterns.visible = lanterns.active > 0
+    if (lanterns.visible) lanterns.instanceMatrix.needsUpdate = true
     floating.position.set(plazas[2].x, 12.372 + Math.sin(time) * 0.537, plazas[2].z)
     floating.scale.set(6.158, 6.225 + 0.133 * Math.sin(time * 2), 6.157)
     floating.rotation.set(0, time * 0.327, 0.077 * Math.cos(time * 1.71))

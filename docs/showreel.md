@@ -45,13 +45,15 @@ The full edit spans 64 beats and the short edit spans 22 beats of **Solaar Power
 
 Use Node.js 24 with a WebGPU-capable Chrome, FFmpeg with libx264, FFprobe, zip and unzip. Run these commands in the project root. The source package keeps both drivers' recorded motion in `replay/`. You can rebuild the films with an empty `captures/` directory.
 
+To keep the published MP4s intact, use a separate output folder for new edits. For example, run `export ROOT="$PWD/.work/next-reel"` before the commands below. This puts the shots, previews, masters and final files under that folder. Copy out the edits you want to keep before removing it. Without `ROOT`, a full render replaces the files in `captures/showreel/`.
+
 ```sh
 npm ci
 npm run reel
 npm run pack:reel
 ```
 
-`npm run reel` builds the game and starts its own preview. It records both compositions and then checks their frame clocks, full decodes, audio levels, poster dimensions and game telemetry. Use `RESUME=1 npm run reel` to keep completed shots after interruption. `BOARD=1 npm run reel` makes five small review frames per shot. To rerender a pair of shots after changing a camera, use `SHOT=drop,bounce npm run reel` with all other plates already present. `npm run test:reel` checks an existing edit without re-encoding it.
+`npm run reel` builds the game and starts its own preview. It records both compositions and then checks their frame clocks, full decodes, audio levels, poster dimensions and game telemetry. Use `RESUME=1 npm run reel` to keep completed shots after interruption. `BOARD=1 npm run reel` makes five small review frames per shot. To rerender a pair of shots after changing a camera, use `SHOT=drop,bounce npm run reel` with all other plates already present. `npm run test:reel` needs the shot telemetry and covers alongside both finished videos. Run it before clearing intermediates.
 
 `npm run pack:reel` checks the full videos, produces both short edits from the original shots and prepares the ZIP. It then runs `node scripts/reel/review.mjs` in Chrome with networking disabled. That test compares every extracted file with the original, plays both lengths, skips to the highlights and checks the controls at eight screen sizes. With Playwright WebKit installed, use `WEBKIT=1 node scripts/reel/review.mjs` to repeat those checks there. To rebuild only the short edits, use `npm run reel:short`.
 

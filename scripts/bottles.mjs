@@ -9,13 +9,13 @@ export function collectBottles(kinds = [0, 1, 2]) {
     if (!item) throw Error('No bottle of kind ' + kind)
     const probe = new car.constructor(car.spec).place(item.x, item.z, item.heading)
     if (item.deck) {
-      const previous = game.aiLap.next
-      game.aiLap.next = 1
-      probe.place(0, -348.4, 0)
-      probe.vz = -16
+      const c = new game.circuit.constructor(item.road)
+      const { track } = c
+      c.place(probe, 0, track.entry - 0.025)
+      probe.vx = 16 * track.approach.sin
+      probe.vz = -16 * track.approach.cos
       game.drive(probe, input, 0, 1 / 120)
-      game.aiLap.next = previous
-      probe.ride = new probe.ride.constructor(item.s, item.u, 16, game.circuit.track)
+      probe.ride = new probe.ride.constructor(item.s, item.u, 16, track)
       probe.ride.pose(probe)
     }
     if (game.powers.pickup(probe, game.mode === 'roam') !== item) throw Error('Missed power ' + kind)

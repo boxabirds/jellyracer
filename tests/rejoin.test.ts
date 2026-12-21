@@ -60,13 +60,13 @@ test('An off-ramp car is routed to the entrance, never restored beneath the ramp
   g.lap.next = 1
   g.lap.safe = skyway.entry - 3
   g.lap.splits = [6.28]
-  place(2, -357, 0, 10)
-  place(2, -366, 0, 12)
+  place(-2, 357, Math.PI, 10)
+  place(-2, 366, Math.PI, 12)
   assert.equal(g.rejoin.cause, 'ramp')
-  assert.equal(g.rejoin.path.at(-1)?.z, -348)
+  assert.equal(g.rejoin.path.at(-1)?.z, 348)
   assert.ok(g.lap.safe < skyway.entry)
   g.recover()
-  assert.ok(g.player.z >= -289)
+  assert.ok(g.player.z <= 289)
   assert.deepEqual(g.lap.splits, [6.28])
   assert.equal(g.lap.next, 1)
 })
@@ -80,7 +80,7 @@ test('Connections from every junction to every street gate clear the city blocks
       g.lap.next = id
       const track = g.circuit.track
       if (track && id > 1 && g.lap.goal.s <= track.exit) continue
-      const goal = track && id === 1 ? { x: 0, z: -348 } : g.lap.goal
+      const goal = track && id === 1 ? track.approach.entry : g.lap.goal
       for (const x of lanesX)
         for (const z of lanesZ) {
           g.player.place(x, z, 0)

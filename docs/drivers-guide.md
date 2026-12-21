@@ -88,6 +88,14 @@ Free roam keeps Mochi as your companion. Friend rooms only include the people wh
 
 ## Race or explore
 
+Open the [**City & surrounds** map](https://jellyracer.away.software/?view=city) with **G** in the garage or choose **City map** above the course previews. All eight courses use the same streets. The flag marks the start, arrows show the direction of travel and broken lines show tunnels.
+
+[![The eight courses on one map of the city and surrounds](city-and-surrounds.jpg)](https://jellyracer.away.software/?view=city)
+
+Tap a numbered marker or a course name to highlight a route. **City** zooms in on the downtown streets. **Fit course** frames your selection. Drag to pan and use the mouse wheel or pinch to zoom. On a keyboard, press **1–8** to select a course, **C** for the city, **Z** to fit your route and **0** to see every course again. Difficulty and lap count carry across to the previews.
+
+Four grids face the outer districts. Drive north through Mochi Mall to Pearl Spire, south into Nova City for Skyline Rush, west over Sundew Bridge for Meadow Run or east over Glacier Bridge for Alpine Escape. The other four courses start together in Sakura Central. The chase camera shows every occupied lane at the start of the countdown. Look for the yellow **You** label. The camera settles behind your car before the lights change. If you chose the cockpit view, you start behind the wheel.
+
 ![Meadow Run in the circuit picker with three laps selected](circuits.jpg)
 
 Choose **Laps** beside Difficulty to set a race of one to ten laps. The circuit card shows the total distance. Your browser remembers your choice for quick races.
@@ -143,7 +151,7 @@ Listen for a rumble on the side that leaves the road. Each tyre in the grass slo
 
 ### Alpine Escape
 
-[Take the Ramune RS up the mountain at sunrise](https://jellyracer.away.software/?map=alpine&car=ramune&time=morning). Cross Sundew Bridge and turn left along the river. The chevrons lead up to ten hairpins, five on the climb and five on the descent.
+[Take the Ramune RS up the mountain at sunrise](https://jellyracer.away.software/?map=alpine&car=ramune&time=morning). Cross Glacier Bridge and turn left along the river. The chevrons lead up to ten hairpins, five on the climb and five on the descent.
 
 1. Accelerate along the straights. Brake on the dark asphalt before each **Drift Zone** arch. Snow reaches into the road from either shoulder and reduces steering and braking grip.
 2. Aim for about 105 km/h at the first hairpin. When the road starts to turn, steer right and hold either **Shift** key or the on-screen **Drift** button. Balance the throttle to keep the slide going.
@@ -170,7 +178,7 @@ Choose **Play against a friend** or press **J** in the garage.
 3. **Join** by opening the link or by entering the code under **Play against a friend**. The dash is automatic. You can paste the link there too.
 4. Choose a name and car, then press **Ready**. Everyone can pick the same car. Names must be distinct and pass a basic profanity check. The countdown starts once the group reaches the requested size and every connected driver is ready.
 
-![Four drivers on the starting grid](grid.jpg)
+![Four online drivers lining up for Meadow Run, facing west toward Sundew Bridge](grid.jpg)
 
 Stay on the throttle across the line between laps. After the finish, choose **Rematch** for a fresh race on the same link. You can change your selection while waiting.
 
@@ -188,7 +196,9 @@ Five seconds into a live Skyline Rush race, Sora edges ahead on the way to the h
 
 ### Explore the city
 
-**Free roam** starts with **F**. Open the [city map](map.jpg) with **G**, select a numbered destination and follow the gold chevrons. Mochi plans a separate route and waits beside the star if they arrive first. Only you can collect it. For a quick first stop, select [Central Line](central-line.jpg) and drive straight ahead under the train.
+**Free roam** starts with **F**. You can drive through the mall, take any of the four district roads and come back to the city without leaving the session. Tap the minimap or press **G**, then open **City map**. Choose a course and select **Drive there** for directions to the ramp, the mall entrance or the first turn of a street race. Select it again and press **Clear route** to remove the directions.
+
+To hunt for stars, press **G**, select a numbered destination on the [star map](map.jpg) and follow the gold chevrons. Mochi plans a separate route and waits beside the star if they arrive first. Only you can collect it. For a quick first stop, choose [Neon Loop](https://jellyracer.away.software/?map=neon), press **F**, pin [Central Line](central-line.jpg) and drive straight ahead under the train.
 
 Collect all eight jelly stars in any order. Tap a selected stop again to clear your route. The stars, records and preferences are stored locally in this browser. Choosing **Collect again** resets only the stars.
 

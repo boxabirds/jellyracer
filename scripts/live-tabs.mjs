@@ -4,12 +4,11 @@ import assert from 'node:assert/strict'
 const origin = new URL(process.env.URL || 'http://127.0.0.1:8787').origin
 let peer, pulse
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
+import { workDir } from './work.mjs'
 import { setTimeout as wait } from 'node:timers/promises'
 import { once } from 'node:events'
-const profile = mkdtempSync(join(tmpdir(), 'jelly-tabs-'))
+const profile = workDir('jelly-tabs-')
 const b = spawn(
   process.env.CHROME_PATH ||
     (process.platform === 'darwin'

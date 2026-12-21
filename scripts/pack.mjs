@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { copyFileSync, cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { workDir } from './work.mjs'
 import { basename, join, resolve } from 'node:path'
 import pkg from '../package.json' with { type: 'json' }
 
-const stage = mkdtempSync(join(tmpdir(), 'jellyracer-export-'))
+const stage = workDir('jellyracer-export-')
 const title = join(stage, 'Jellyracer')
 const file = resolve('captures/Jellyracer.zip')
 try {
@@ -33,7 +33,9 @@ Enter       Start the selected race or accept the focused action
 Space       Quick race in the garage
 J           Play against a friend online (requires internet)
 F           Explore
-G           City map and jelly stars
+G           City & surrounds in the garage, route and stars while driving
+1 to 8      Pick a course on the city map
+C / Z / 0   On the map, show the city, fit the route or see all courses
 W A S D     Drive, steer, brake and reverse
 Space       Nitro while driving
 L/R Shift   Handbrake drift while steering
@@ -76,7 +78,12 @@ Check the rear-view mirror in the cockpit for oil and smoke. An oil slick
 lasts 12 seconds and overrides glue. On a gamepad, hold LB and use
 D-pad left for glue, down for oil or right for smoke.
 
-For a first run try the Ramune RS. Pin Central Line in free roam
+All eight courses run through one city. In free roam, press G, open
+City map, choose a course and select Drive there for directions.
+Head north through the mall for Pearl Spire, south for Nova City,
+west for Meadow Run or east for Alpine Escape.
+
+For a first run try the Ramune RS on Neon Loop. Pin Central Line in free roam
 and drive straight ahead. Mochi will meet you beside the star.
 For a slide, tap either Shift key while steering, then feed in the gas.
 Choose Skyline Rush to race through the towers. Stay on the throttle

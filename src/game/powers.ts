@@ -1,6 +1,6 @@
 import type { Car } from './physics.ts'
-import type { Circuit } from './circuit.ts'
-import type { Axis } from './skyway.ts'
+import { Circuit } from './circuit.ts'
+import { highways, trackFor, trackId, type Axis } from './skyway.ts'
 import { clamp } from './math.ts'
 import {
   behind,
@@ -31,7 +31,7 @@ function onSlick(car: Car, slick: Slick) {
   if (car === slick.owner || !!car.ride !== (slick.s !== undefined)) return false
   let along, side
   if (car.ride) {
-    if (car.ride.air || car.ride.jump) return false
+    if (car.ride.air || car.ride.jump || slick.road !== trackId(car.ride.track)) return false
     along = car.ride.s - slick.s!
     side = car.ride.u - slick.u!
   } else {
@@ -88,8 +88,16 @@ export class PowerField {
     const kit = car ? this.rival(car).kit : this.kit
     kit.collected.length = 0
   }
-  constructor(circuit?: Circuit, pace = 1) {
+  constructor(circuit?: Circuit, pace = 1, roam = false) {
     this.items = circuit ? layout(circuit, pace) : []
+    if (roam) {
+      for (const track of highways) {
+        if (track === circuit?.track) continue
+        for (const item of layout(new Circuit(trackId(track)), pace)) {
+          if (item.deck) this.items.push({ ...item, id: this.items.length })
+        }
+      }
+    }
   }
   available(id: number) {
     return !spent(this.kit, id)
@@ -97,7 +105,9 @@ export class PowerField {
   pickup(car: Car, roam: boolean, kit = this.kit) {
     const r = car.ride
     if (r?.jump || r?.air) return
+    const road = r ? trackId(r.track) : undefined
     for (const item of this.items) {
+      if (item.road !== road) continue
       if (kit.stock[item.kind] >= maxCharges || !touches(item, car.x, car.z, r?.s, r?.u)) continue
       if (!collect(kit, item)) continue
       if (roam) this.returns.set(item.id, this.clock + 30)
@@ -121,7 +131,10 @@ export class PowerField {
     else if (kind === 2) car.smoke = decay(smokeDuration, age)
     else if (age < slickDuration) {
       const at = source ?? { x: car.x, z: car.z, heading: car.heading, s: car.ride?.s, u: car.ride?.u }
-      const centre = behind(at, circuit?.track ?? car.ride?.track)
+      const centre = behind(
+        at,
+        source?.road !== undefined ? trackFor(source.road) : (circuit?.track ?? car.ride?.track),
+      )
       this.slicks.push({ ...centre, owner: car, left: slickDuration - age })
     }
   }

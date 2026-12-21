@@ -3,7 +3,7 @@ import type { Progress } from '../game/circuit.ts'
 import type { Action } from '../game/pickups.ts'
 import { angle, clamp } from '../game/math.ts'
 import { Ride, chamfer } from '../game/ride.ts'
-import { trackFor } from '../game/skyway.ts'
+import { trackFor, trackId } from '../game/skyway.ts'
 import { mallRoof } from '../game/mall.ts'
 import { MAX_DRIVERS, type Pose, type SkyPose, type Room } from './protocol.ts'
 import { brakeToStop, neutral } from '../game/physics.ts'
@@ -79,20 +79,21 @@ export class Duel {
     const r = car.ride
     const nitro = compact(car.nitro) || undefined
     if (!r) return this.transmit(pose, immediate, nitro, action)
+    const deck: SkyPose = [
+      ...pose,
+      compact(r.s),
+      compact(r.u),
+      compact(r.v),
+      compact(r.du),
+      compact(r.height),
+      compact(r.yaw),
+      compact(r.roll),
+      compact(r.pitch),
+      compact(r.air?.velocity.y ?? r.vertical),
+      r.air ? 2 : +r.jump,
+    ]
     this.transmit(
-      [
-        ...pose,
-        compact(r.s),
-        compact(r.u),
-        compact(r.v),
-        compact(r.du),
-        compact(r.height),
-        compact(r.yaw),
-        compact(r.roll),
-        compact(r.pitch),
-        compact(r.air?.velocity.y ?? r.vertical),
-        r.air ? 2 : +r.jump,
-      ],
+      r.track === lap.circuit.track ? deck : [...deck, trackId(r.track)],
       immediate,
       nitro,
       action,
@@ -105,10 +106,12 @@ export class Duel {
     const jump = p[23] === 1
     const s = p[14] + (air ? 0 : p[16] * lag)
     const u = p[15] + (air ? 0 : p[17] * lag)
-    let r = car.ride
+    const track = trackFor(p[24] ?? this.room.course)
+    if (!track) return
+    let r = car.ride?.track === track ? car.ride : undefined
     if (r) r.drive(car, input, wet, this.room.pace, dt)
     const snap = !r || Math.abs(r.s - s) > 6 || !!r.air !== air || r.jump !== jump
-    if (!r || snap) r = car.ride = new Ride(s, u, p[16], trackFor(this.room.course))
+    if (!r || snap) r = car.ride = new Ride(s, u, p[16], track)
     const t = snap ? 1 : 1 - Math.exp(-24 * dt)
     r.s += (s - r.s) * t
     r.u += (u - r.u) * t
@@ -150,7 +153,7 @@ export class Duel {
     if (!grid && p && age >= 0.4) {
       brakeToStop(car, input)
       if (car.ride) car.ride.drive(car, input, wet, this.room.pace, dt)
-      else car.step(input, lap.circuit.mall ? wet * (1 - mallRoof(car.x, car.z)) : wet, dt)
+      else car.step(input, wet * (1 - mallRoof(car.x, car.z)), dt)
       return
     }
     input.gas = p && age < 0.4 ? p[8] : 0
@@ -158,17 +161,17 @@ export class Duel {
     input.turn = p && age < 0.4 ? p[10] : 0
     input.drift = !!p && age < 0.4 && !!p[11]
     if (grid) car.engine.step(car.spec, 0, input.gas, false, 0, dt, true)
-    else if (p?.length === 24) this.sky(car, p, wet, dt, Math.min(age, 0.15), input)
+    else if (p && p.length !== 14) this.sky(car, p, wet, dt, Math.min(age, 0.15), input)
     else {
       car.ride = undefined
-      car.step(input, lap.circuit.mall ? wet * (1 - mallRoof(car.x, car.z)) : wet, dt)
+      car.step(input, wet * (1 - mallRoof(car.x, car.z)), dt)
     }
     if (!p) return
     car.engine.rpm += (p[6] - car.engine.rpm) * (1 - Math.exp(-17 * dt))
     car.engine.gear = p[7]
     if (grid) return
     lap.follow(p[12], p[13])
-    if (p.length === 24) return
+    if (p.length !== 14) return
     const lag = Math.min(age, 0.15)
     const x = p[0] + p[3] * lag,
       z = p[1] + p[4] * lag

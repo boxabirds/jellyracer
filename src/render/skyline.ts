@@ -17,12 +17,12 @@ import { buildAlpine } from './alpine.ts'
 import { snowSheet, snowWidth } from '../game/snow.ts'
 import countryCode from './country.wgsl?raw'
 import {
-  skyway,
-  type Skyway,
+  Skyway,
   spire,
   targetZ,
   exitGateZ,
   quay,
+  rampBase,
   advance,
   onTrack,
   type Axis,
@@ -32,7 +32,7 @@ import { chamfer } from '../game/ride.ts'
 import type { Game } from '../game/game.ts'
 import { clamp, random } from '../game/math.ts'
 import type { Stage } from './stage.ts'
-import { ACTORS, material, shader } from './gpu.ts'
+import { ACTORS, CITY, DETAILS, material, shader } from './gpu.ts'
 import { Batch } from './mesh.ts'
 import { District } from './district.ts'
 import type { makeSigns } from './signs.ts'
@@ -95,14 +95,23 @@ const profile: Edge[] = [
   [-8.35, -0.94, -0.41, -0.91, 1],
   [-8.65, -0.78, -0.93, -0.32, 1],
 ]
-function deck(frame: TrackPoint, b: Batch, seal: number) {
+const distantProfile = profile.filter(
+  ([u, y], i) =>
+    i === 0 ||
+    i === profile.length - 1 ||
+    Math.abs(u) === 8.67 ||
+    Math.abs(u) === 6.8 ||
+    Math.abs(u) === 8.87 ||
+    (!u && y < 0),
+)
+function deck(frame: TrackPoint, b: Batch, seal: number, edges = profile) {
   const start = b.pos.length / 3
-  for (const [x, y, rx, ry, mode] of profile) {
+  for (const [x, y, rx, ry, mode] of edges) {
     const p = onTrack(frame, x, y + 0.038)
     const n = advance(advance({ x: 0, y: 0, z: 0 }, frame.right, rx), frame.up, ry)
     emit(b, p, n, x, frame.s, mode, mode ? 1 : seal, 0.078, 0.162)
   }
-  if (start) stitch(b, start, profile.length)
+  if (start) stitch(b, start, edges.length)
 }
 function stitch(g: Batch, at: number, n: number) {
   for (let i = 0; i < n - 1; i++) {
@@ -123,7 +132,53 @@ function tube(frame: TrackPoint, b: Batch) {
   }
   if (start) stitch(b, start, span + 1)
 }
+// The low part of each flyover is a solid island. Cars and pedestrians
+// can use the cross street just beyond it, under the elevated deck.
+function footings(group: T.Group, city: T.Material, track: Skyway) {
+  const d = new District()
+  const { start, end, half } = rampBase
+  for (const returning of [false, true]) {
+    if (returning && track.dive) continue // The underground return has its own cutting.
+    d.at(returning ? quay.x : 0, quay.endZ)
+    const height = (s: number) => track.at(returning ? track.exit - s : track.entry + s).pos.y
+    const colour = returning ? cerise : mint
+    // The road underside extends 1.24 m below the centreline.
+    for (let i = 0; i < 12; i++) {
+      const a = start + ((end - start) * i) / 12,
+        b = start + ((end - start) * (i + 1)) / 12
+      const h = height(a) - 0.56
+      if (h > 0.03) d.box(0, h / 2 - 0.1, -(a + b) / 2, 16.98, h + 0.2, b - a + 0.03, ink, -2)
+    }
+    for (const dir of [-1, 1]) {
+      const x = dir * (half - 0.28)
+      d.slab(x, 0.22, -(start + end) / 2, 0.6, 0.59, end - start, 0.26, 0.19, ink, -2)
+      d.box(x + dir * 0.29, 0.26, -(start + end) / 2, 0.08, 0.115, end - start - 0.72, colour, 2.1)
+      for (let i = 0; i < 6; i++) {
+        const a = start + ((end - start) * i) / 6,
+          b = start + ((end - start) * (i + 1)) / 6
+        d.rod([x, height(a) + 0.49, -a], [x, height(b) + 0.49, -b], 0.093, colour, 1.61)
+      }
+      if (returning) {
+        // No-entry discs face approaching street traffic. The return
+        // lane stays clear for players and opponents coming downhill.
+        d.post(x, 1.57, -start, 0.118, 3.13, ink)
+        d.ball(x, 2.81, -start, 0.83, 0.83, 0.169, cerise, 1.64)
+        d.box(x, 2.81, 0.17 - start, 1.17, 0.28, 0.037, 0xfff8e4, 2.31)
+      }
+    }
+    // A striped bumper faces drivers approaching from the waterfront.
+    d.slab(0, 0.42, -end + 0.39, 17.6, 0.88, 0.85, 0.35, 0.18, ink, -2)
+    for (let k = -5; k <= 5; k++)
+      d.box(1.53 * k, 0.528, -end - 0.05, 1.14, 0.22, 0.095, k % 2 ? sunset : 0xfffada, 1.64)
+  }
+  const bases = new T.Mesh(d.geometry(), city)
+  bases.name = 'Ramp islands'
+  bases.userData.approach = true
+  group.add(bases)
+}
+
 function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Material, skyway: Skyway) {
+  footings(group, city, skyway)
   const jump = skyway.gap
   const rim = new District()
   const batch = (a: number, b: number, pipe: boolean) => {
@@ -148,7 +203,24 @@ function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Materi
       const part = new T.Mesh(geo.geometry(), deckMaterial)
       part.layers.set(ACTORS)
       part.name = pipe ? 'Bore lining' : 'Ribbon roadway'
+      const approach = begin < skyway.entry + 285 || end > skyway.exit - 285
+      part.userData.approach = approach && !pipe
+      part.userData.local = !part.userData.approach
       group.add(part)
+      if (!skyway.rural && !pipe && !approach && !(skyway.dive && begin >= jump!.end)) {
+        // Preserve the exact loop and spiral silhouettes on the skyline.
+        // Under the city the road is hidden by the ground and the quay.
+        const far = new Batch()
+        const n = Math.ceil((end - begin) / 5)
+        for (let i = 0; i <= n; i++) {
+          const s = begin + ((end - begin) * i) / n
+          deck(skyway.at(s), far, skyway.enclosure(s), distantProfile)
+        }
+        const silhouette = new T.Mesh(far.geometry(), deckMaterial)
+        silhouette.layers.set(ACTORS)
+        silhouette.userData.far = true
+        group.add(silhouette)
+      }
     }
   }
   if (jump) {
@@ -213,7 +285,7 @@ function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Materi
   group.add(new T.Mesh(rim.geometry(), city))
 }
 
-function cushions(group: T.Group, stage: Stage, city: T.Material) {
+function cushions(group: T.Group, stage: Stage, city: T.Material, skyway: Skyway) {
   const env = cubeTexture(stage.probe.texture)
   const contact = uniform(new T.Vector4(0, 0, -1, 0))
   const pad = material(
@@ -284,7 +356,9 @@ function cushions(group: T.Group, stage: Stage, city: T.Material) {
   }
   group.add(new T.Mesh(rim.geometry(), city))
   return (game: Game) => {
-    const r = game.drivers.find((car) => car.ride?.air && car.ride.air.floor > 45)?.ride
+    const r = game.drivers.find(
+      (car) => car.ride?.track.variant === 'skyline' && car.ride.air && car.ride.air.floor > 45,
+    )?.ride
     if (r?.air) contact.value.set(r.pos.x, r.pos.z, r.air.bounces ? r.air.settled : -1, r.pos.y)
     else contact.value.set(0, 0, -1, -1)
   }
@@ -350,28 +424,34 @@ function roadFurniture(group: T.Group, city: T.Material, tiles: Tiles, skyway: S
     d.panel(0, head.y, 0.504, 14, 2.859, tiles.sky[7], 0, 1.67)
     d.at(0, 0)
   }
+  if (!skyway.dive) group.add(new T.Mesh(d.geometry(), city))
+  const rails = new District()
   // Recessed walkway lights and service rails give the tube scale.
+  const beam = (a: Axis, b: Axis, r: number, color: number, power = 0) =>
+    rails.rod([a.x, a.y, a.z], [b.x, b.y, b.z], r, color, power)
   for (const [a, b] of skyway.covers) {
     for (let s = skyway.dive ? skyway.gap!.end + 137 : a + 1; s < b - 0.4; s += 11.2) {
       const p = skyway.at(s),
         q = skyway.at(Math.min(b, s + 11.2))
       for (const side of [-1, 1]) {
         const lamp = onTrack(p, side * 9.26, 0.788)
-        bar(lamp, onTrack(q, side * 9.26, 0.788), 0.163, ink, -2)
-        bar(onTrack(p, side * 9.26, 0.747), onTrack(p, side * 9.26, -0.736), 0.126, ink)
-        bar(
+        beam(lamp, onTrack(q, side * 9.26, 0.788), 0.163, ink, -2)
+        beam(onTrack(p, side * 9.26, 0.747), onTrack(p, side * 9.26, -0.736), 0.126, ink)
+        beam(
           onTrack(p, side * 9.13, 0.87),
           onTrack(q, side * 9.13, 0.87),
           0.057,
           side < 0 ? mint : cerise,
           1.76,
         )
-        bar(onTrack(p, side * 10.87, 1.19), onTrack(p, side * 10.72, 3.81), 0.181, ink)
-        bar(onTrack(p, side * 10.68, 1.98), onTrack(p, side * 10.54, 3.67), 0.081, 0xfed379, 2.36)
+        beam(onTrack(p, side * 10.87, 1.19), onTrack(p, side * 10.72, 3.81), 0.181, ink)
+        beam(onTrack(p, side * 10.68, 1.98), onTrack(p, side * 10.54, 3.67), 0.081, 0xfed379, 2.36)
       }
     }
   }
-  group.add(new T.Mesh(d.geometry(), city))
+  const service = new T.Mesh(rails.geometry(), city)
+  service.userData.local = true
+  group.add(service)
 }
 
 function hotel(group: T.Group, city: T.Material, tiles: Tiles) {
@@ -414,7 +494,7 @@ function highRises(group: T.Group, city: T.Material, tiles: Tiles, skyway: Skywa
   const rows = skyway.points.filter(
     (p, i) => !(i % 6) && p.s > skyway.entry && p.s < skyway.exit && p.pos.y > -9,
   )
-  const batches = new Map<number, District>()
+  const batches = new Map<number, { streets: District; horizon: District }>()
   for (let i = -11; i <= 10; i++)
     for (let j = 0; j < 20; j++) {
       const x = i * 62 + 9 + 14 * rnd()
@@ -422,6 +502,9 @@ function highRises(group: T.Group, city: T.Material, tiles: Tiles, skyway: Skywa
       const w = 28 + 25 * rnd()
       const h = 43 + rnd() ** 1.55 * 211 + (j % 5 === 3 ? 24 : 0)
       const radius = w * (0.137 + 0.311 * rnd())
+      // Leave room on the east and west banks for the mountain road and orchards.
+      const bankX = skyway.approach.point(x, z).x
+      if (bankX - w * 0.62 < -455 || bankX + w * 0.62 > (skyway.dive ? 468 : 590)) continue
       if (skyway.dive) {
         if (Math.hypot(x - spire.x, z - spire.z) < 102 + w * 0.61) continue
         if (Math.abs(x) < 62 + w * 0.66 && z > targetZ - 257 && z < spire.launchZ + 12) continue
@@ -435,8 +518,9 @@ function highRises(group: T.Group, city: T.Material, tiles: Tiles, skyway: Skywa
       // and illuminated roof gardens below it instead of vacant lots.
       if (nearby.length && nearby.some((p) => p.pos.y < 35)) continue
       const key = Math.floor((i + 11) / 5) + Math.floor(j / 5) * 10
-      const d = batches.get(key) ?? new District()
-      batches.set(key, d)
+      const pair = batches.get(key) ?? { streets: new District(), horizon: new District() }
+      const { streets: d, horizon } = pair
+      batches.set(key, pair)
       if (nearby.length) {
         const deck = 4 + district() * 9,
           paint = towers[Math.floor(district() * towers.length)]
@@ -466,6 +550,11 @@ function highRises(group: T.Group, city: T.Material, tiles: Tiles, skyway: Skywa
       const paint = towers[Math.floor(8 * rnd())]
       const neon = marquees[Math.floor(8 * rnd())]
       const style = Math.floor(5 * rnd())
+      const exterior = style === 0 ? -1 : style % 2 ? -3 : -4
+      horizon.at(x, z, d.rot)
+      horizon.box(0, h * 0.5 - 1, 0, w * 0.96, h + 3, w * 0.96, paint, exterior)
+      horizon.box(0, h - 4, 0, w, 1.6, w, neon, 1.62)
+      if (style === 1 || style === 3) horizon.box(0, h + 7, 0, w * 0.68, 18, w * 0.68, paint, -2)
       d.slab(
         0,
         h * 0.5 - 1,
@@ -530,9 +619,21 @@ function highRises(group: T.Group, city: T.Material, tiles: Tiles, skyway: Skywa
         }
       }
     }
-  for (const d of batches.values()) {
-    const mesh = new T.Mesh(d.geometry(), city)
-    group.add(mesh)
+  // Both versions share the survey and colour choices. Keep the thin
+  // neon rooflines recognizable through the mist and in the wet road.
+  const clusters = [...batches.values()].map(({ streets, horizon }) => {
+    const near = new T.Mesh(streets.geometry(), city)
+    const far = new T.Mesh(horizon.geometry(), city)
+    far.layers.set(DETAILS)
+    group.add(near, far)
+    near.geometry.computeBoundingBox()
+    return { near, far, box: near.geometry.boundingBox! }
+  })
+  return (eye: T.Vector3) => {
+    for (const { near, far, box } of clusters) {
+      near.visible = box.distanceToPoint(eye) < 325
+      far.visible = !near.visible
+    }
   }
 }
 function skyTaxis(group: T.Group, city: T.Material) {
@@ -545,7 +646,9 @@ function skyTaxis(group: T.Group, city: T.Material) {
   }
   const cars = new T.InstancedMesh(d.geometry(), city, 52)
   cars.instanceMatrix.setUsage(T.DynamicDrawUsage)
-  cars.frustumCulled = false
+  // The taxis stay in eight lanes over Nova. Bound the whole flight path
+  // so distant city and reflection cameras can skip their instanced draw.
+  cars.boundingSphere = new T.Sphere(new T.Vector3(0, 186, -1099), 729)
   group.add(cars)
   const tmp = new T.Object3D()
   return (time: number) => {
@@ -575,13 +678,14 @@ function streets(group: T.Group, stage: Stage, skyway: Skyway) {
     shader(
       `fn nightGrid(p:vec3f,eye:vec3f,wx:vec4f)->vec4f{
         let block=vec2f(62.,61.);
-        let cell=fract((p.xz-vec2f(14.,-581.))/block)-.5;
+        let district=p.xz*${skyway.dive ? '1.' : '-1.'};
+        let cell=fract((district-vec2f(14.,-581.))/block)-.5;
         let q=abs(cell)*block;
         let line=min(q.x,q.y);
         let along=max(q.x,q.y);
         let dir=select(cell.y,cell.x,q.x<q.y);
-        let road=select(p.x,p.z,q.x<q.y);
-        let speed=select(-1.,1.,dir>0.)*(15.+3.*sin(floor(p.x/62.)*.94));
+        let road=select(district.x,district.y,q.x<q.y);
+        let speed=select(-1.,1.,dir>0.)*(15.+3.*sin(floor(district.x/62.)*.94));
         let tail=abs(fract((road-speed*wx.x)*.047)-.5)*21.;
         let pair=exp(-abs(abs(line-2.84)-.667)*4.44);
         let runningLights=pair*exp(-tail*.89)*smoothstep(5.,12.,along);
@@ -623,11 +727,20 @@ export function buildSkyline(
   stage: Stage,
   city: T.Material,
   tiles: Tiles,
-  skyway: Skyway,
+  track: Skyway,
   valley: ValleyModels,
 ) {
   const { light } = stage
+  // The district scenery is authored facing north. Move the entire neighbourhood
+  // with its road, and transform the camera back for local vegetation culling.
+  const skyway = track.dive ? track : new Skyway(track.variant, true)
+  const frame = track.approach
   const group = new T.Group()
+  group.name = track.variant
+  group.position.set(frame.x, 0, frame.z)
+  group.rotation.y = -frame.heading
+  const local = new T.PerspectiveCamera()
+  const rotation = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), frame.heading)
   const environment = cubeTexture(stage.probe.texture)
   const asphalt = texture(stage.grain)
   const drivers = uniform(new T.Vector4(-100, 0, -100, 0))
@@ -661,39 +774,74 @@ export function buildSkyline(
   mat.side = T.DoubleSide
   infrastructure(group, mat, city, skyway)
   const nova = skyway.variant === 'skyline'
-  const splash = nova ? cushions(group, stage, city) : undefined
+  const splash = nova ? cushions(group, stage, city, skyway) : undefined
   const landscape = skyway.alpine
     ? buildAlpine(group, stage, city, tiles, skyway, valley)
     : skyway.country
       ? buildValley(group, stage, city, tiles, skyway, valley)
       : undefined
-  if (!skyway.rural) {
-    roadFurniture(group, city, tiles, skyway)
-    highRises(group, city, tiles, skyway)
-  }
+  if (!skyway.rural) roadFurniture(group, city, tiles, skyway)
+  const buildings = !skyway.rural ? highRises(group, city, tiles, skyway) : undefined
   const spireUpdate = skyway.dive ? buildSpire(group, city, mat, tiles, skyway) : undefined
   if (nova) hotel(group, city, tiles)
   const traffic = nova ? skyTaxis(group, city) : undefined
   const plane = skyway.rural ? undefined : streets(group, stage, skyway)
+  // Near the city, draw the bridges, distant terrain and skyline. Trees,
+  // mountain switchbacks and fence posts share a group culled as a unit.
+  const interior = new T.Group(),
+    horizon = new T.Group()
+  const keep = new Set([
+    'Ramp islands',
+    'Sundew and Rainbow river crossings',
+    'Glacier and Frost river crossings',
+    'Alpine rally arches',
+    'Bridge signs',
+    'Marshmallow Alps',
+  ])
+  for (const part of [...group.children]) {
+    if (part.name === 'Far hills' || part.userData.far) horizon.add(part)
+    else if (part.userData.local || (landscape && !part.userData.approach && !keep.has(part.name)))
+      interior.add(part)
+  }
+  group.add(horizon)
+  const fixtures = group.children.filter((part) => keep.has(part.name))
+  // The distant landscape does not need hundreds of instance matrices
+  // updated in each of the car, reflection, mirror and shadow passes.
+  group.updateMatrix()
+  group.matrixAutoUpdate = false
   stage.scene.add(group)
-  return (game: Game, visible: boolean) => {
-    group.visible = visible
-    if (!visible) return
+  return (game: Game) => {
     traffic?.(game.time)
-    landscape?.(game)
+    const eye = stage.camera
+    const pos = frame.toLocal(eye.position)
+    local.position.set(pos.x, eye.position.y, pos.z)
+    buildings?.(local.position)
+    const near = (pos.z < -228 && Math.abs(pos.x) < 760) || game.viewCar.ride?.track === track
+    if (near !== !!interior.parent) {
+      if (near) group.add(interior)
+      else group.remove(interior)
+      horizon.visible = !near
+    }
+    for (const part of fixtures) part.layers.set(near ? CITY : DETAILS)
+    if (landscape && near) {
+      local.quaternion.copy(eye.quaternion).premultiply(rotation)
+      local.coordinateSystem = eye.coordinateSystem
+      local.projectionMatrix.copy(eye.projectionMatrix)
+      landscape(game, local)
+    }
     spireUpdate?.(game.time, !game.viewCar.ride && stage.camera.position.z > exitGateZ)
     splash?.(game)
     const me = game.viewCar.ride
-    if (plane) plane.visible = !me || me.tube < 0.64
+    if (plane) plane.visible = me?.track !== track || me.tube < 0.64
     for (let i = 0; i < 4; i += 2) {
       const a = game.drivers[i]?.ride,
         b = game.drivers[i + 1]?.ride
       const pair = i === 0 ? drivers : others
       const grounded = (s: number) => !skyway.dive || s < skyway.gap!.start || s > skyway.gap!.end + 114
       pair.value.set(
-        a && !a.air && grounded(a.s) ? a.s : -100,
+        a?.track === track && !a.air && grounded(a.s) ? a.s : -100,
         a?.u ?? 0,
-        b && !b.air && grounded(b.s) ? b.s : -100,
+        b?.track === track && !b.air && grounded(b.s) ? b.s : -100,
         b?.u ?? 0,
       )
     }

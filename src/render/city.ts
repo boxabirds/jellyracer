@@ -1,5 +1,5 @@
 import { mallRoof } from '../game/mall.ts'
-import { quayIsland } from '../game/skyway.ts'
+import { rampIslands } from '../game/skyway.ts'
 import * as T from 'three/webgpu'
 import {
   attribute,
@@ -370,22 +370,24 @@ export async function metropolis(stage: Stage) {
   distant.layers.set(DETAILS)
   distant.visible = false
   scene.add(distant)
-  function update(time: number, mall = false, panorama = false) {
+  function update(time: number) {
     const dt = time - previous
     previous = time
     animate(time)
     festival(time)
     const eye = stage.camera.position
-    const high = panorama && eye.z < -995
+    // Keep one distant outline of Sakura on approaches from any district.
+    // Street signs and individual rail segments are sub-pixel at this range.
+    const high = Math.abs(eye.x) > 840 || Math.abs(eye.z) > 895
     distant.visible = high
     for (const b of blocksInTown) b.visible = !high
     for (const { b, mesh } of details)
       mesh.visible =
         Math.hypot(b.x - eye.x, b.z - eye.z) < 236 &&
-        !(mall && b.x >= -60 && b.x <= 300 && b.z >= -360 && b.z <= -120)
+        !(b.x >= -60 && b.x <= 300 && b.z >= -360 && b.z <= -120)
     for (const group of instances) group.mesh.active = 0
     for (const prop of props) {
-      if (mall && mallRoof(prop.x, prop.z) > 0) continue
+      if (mallRoof(prop.x, prop.z) > 0) continue
       prop.flex.step(dt)
       const dx = prop.x - eye.x,
         dz = prop.z - eye.z
@@ -401,12 +403,17 @@ export async function metropolis(stage: Stage) {
         flavor.setXYZW(i, dye.r, dye.g, dye.b, smooth((dist - 1.65) / 1.48) * smooth((range - dist) / 26))
       }
     }
-    for (const { mesh, bend, flavor } of instances)
-      mesh.instanceMatrix.needsUpdate = bend.needsUpdate = flavor.needsUpdate = true
+    for (const { mesh, bend, flavor } of instances) {
+      mesh.visible = mesh.active > 0
+      if (mesh.visible) mesh.instanceMatrix.needsUpdate = bend.needsUpdate = flavor.needsUpdate = true
+    }
   }
   function arcade(walls: Obstacle[]) {
-    return new ObstacleField([...collisions.filter((b) => !b.flex || !mallRoof(b.x, b.z)), ...walls])
+    return new ObstacleField([
+      ...collisions.filter((b) => !b.flex || !mallRoof(b.x, b.z)),
+      ...walls,
+      ...rampIslands,
+    ])
   }
-  const underpass = () => new ObstacleField([...collisions, quayIsland])
-  return { update, arcade, underpass, collisions: new ObstacleField(collisions), mat, tiles }
+  return { update, arcade, mat, tiles }
 }

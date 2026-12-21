@@ -22,19 +22,21 @@ import { brakeToStop } from '../game/physics.ts'
 import { Pad, navigatePanel, type PadButton } from './pad.ts'
 import { icon, type Icon } from './icons.ts'
 import { district, Minimap } from './map.ts'
-import { guide } from './guide.ts'
+import { guide, paintGuide } from './guide.ts'
 import { nitroStats, view } from './view.ts'
 import { Friends, invitedRoom } from './friends.ts'
 import { faces } from './rivals.ts'
 import { inviteURL, newCode, occupied } from '../net/protocol.ts'
 import { preferences, preferencesKey } from './preferences.ts'
+import { CourseBrowser } from './atlas.ts'
 import { CircuitPicker } from './circuits.ts'
 import './style.css'
 import './friends.css'
 import './circuits.css'
 import './rivals.css'
+import './atlas.css'
 
-type Pane = 'guide' | 'settings' | 'help' | 'tracks' | 'results' | 'friends' | 'recent'
+type Pane = 'atlas' | 'guide' | 'settings' | 'help' | 'tracks' | 'results' | 'friends' | 'recent'
 const renderScales = [1, 0.713, 1, 1.304]
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const show = (id: string, on: boolean) => {
@@ -70,6 +72,7 @@ export class Interface {
   readonly photo: Photo
   private records = new Records()
   private picker: CircuitPicker
+  private atlas: CourseBrowser
   private fromPause = false
   private map: Minimap
   private updatePowers: () => void
@@ -80,6 +83,7 @@ export class Interface {
   private friends: Friends
   private rivalPos = new T.Vector3()
   private pane?: Pane
+  private guideAt = 0
   private lastIcon = ''
   private noteUntil = 0
   private updateAt = 0
@@ -129,9 +133,7 @@ export class Interface {
     this.friends = new Friends(
       game,
       (match) => {
-        this.close(false)
-        this.noteUntil = 0
-        this.lastMode = ''
+        this.prepareStart()
         game.start(true, match)
         this.selector()
       },
@@ -261,6 +263,31 @@ export class Interface {
       () => this.selector(),
       () => this.savePreferences(),
     )
+    this.atlas = new CourseBrowser(
+      game,
+      this.records,
+      clock,
+      () => this.selector(),
+      () => this.savePreferences(),
+    )
+    click('browseCity', () => this.open('atlas'))
+    click('openAtlas', () => this.open('atlas'))
+    click('previews', () => this.open(game.mode === 'garage' ? 'tracks' : 'guide'))
+    click('atlasRace', () => this.start(true))
+    click('atlasRoam', () => this.start(false))
+    click('atlasResume', () => this.close())
+    click('atlasPin', () => {
+      if (game.mode !== 'roam') return
+      const id = this.atlas.selected
+      if (game.tour.course === id) game.tour.pick(-1)
+      else {
+        game.route(id)
+        game.tour.driveTo(id, game.circuit)
+        this.selector()
+      }
+      this.close()
+      this.note(game.tour.destination?.name ?? 'Route cleared')
+    })
     click('startRace', () => this.start(true))
     click('inviteCircuit', () => {
       this.close()
@@ -372,6 +399,7 @@ export class Interface {
     } else if (invite) {
       this.invite(params.has('host') ? undefined : invite)
     }
+    if (!invite && params.get('view') === 'city') this.open('atlas')
   }
   private rooms(recent = false, missing = '') {
     if (document.documentElement.hasAttribute('data-portable')) return this.invite()
@@ -535,6 +563,11 @@ export class Interface {
   }
   poll(dt: number) {
     const { pad, photo, game } = this
+    if (this.pane === 'atlas') this.atlas.live(performance.now())
+    if (game.online && this.pane === 'guide' && performance.now() >= this.guideAt) {
+      this.guideAt = performance.now() + 200
+      paintGuide(game)
+    }
     pad.read(!!this.pane || (!photo.active && game.mode === 'garage'))
     if (game.online && this.pane && game.racing) return brakeToStop(game.player)
     if (photo.active && (pad.steer || pad.lift || pad.throttle || pad.brake)) {
@@ -562,7 +595,10 @@ export class Interface {
       return
     }
     if (this.pane) {
-      if (
+      if (this.pane === 'atlas' && (button === 'LB' || button === 'RB'))
+        this.atlas.command(button === 'LB' ? 'ArrowLeft' : 'ArrowRight')
+      else if (this.pane === 'atlas' && button === 'View') this.close()
+      else if (
         this.pane === 'tracks' &&
         (button === 'LB' ||
           button === 'RB' ||
@@ -632,10 +668,12 @@ export class Interface {
         code === 'Escape' ||
         (code === 'KeyP' && this.pane === 'settings' && !game.online) ||
         (code === 'KeyQ' && this.pane === 'tracks') ||
-        (code === 'KeyG' && this.pane === 'guide')
+        (code === 'KeyG' && (this.pane === 'guide' || this.pane === 'atlas'))
       )
         this.close()
+      else if (this.pane === 'atlas') this.atlas.command(code)
       else if (this.pane === 'tracks') {
+        if (code === 'KeyG') return this.open('atlas')
         if (['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD'].includes(code)) {
           this.picker.step(code === 'ArrowRight' || code === 'KeyD' ? 1 : -1)
           byId('startRace').focus({ preventScroll: true })
@@ -658,6 +696,7 @@ export class Interface {
       this.note(lightingModes[game.weather.lighting] + ' lighting')
       this.savePreferences()
     } else if (game.mode === 'garage') {
+      if (code === 'KeyG') return this.open('atlas')
       if (code === 'KeyJ') return this.rooms()
       if (code === 'KeyQ') {
         this.open('tracks')
@@ -690,6 +729,9 @@ export class Interface {
   }
   private prepareStart() {
     if (this.pane) this.close(false)
+    // Close home controls immediately, even between display refreshes.
+    show('garage', false)
+    show('github', false)
     this.noteUntil = 0
     this.lastMode = ''
   }
@@ -708,18 +750,27 @@ export class Interface {
     const { game } = this
     this.input.clear()
     this.previousFocus = document.activeElement as HTMLElement
+    if (this.pane === 'atlas') this.atlas.close()
     this.pane = pane
     this.updateCursor()
     game.paused = pane !== 'results' && !game.online
     byId('shade').classList.toggle('podium', pane === 'results')
-    if (pane === 'guide') byId('guidePane').innerHTML = guide(game)
+    if (pane === 'guide') {
+      byId('guidePane').innerHTML = guide(game)
+      paintGuide(game)
+    }
     if (pane === 'tracks') this.picker.open(this.records, clock)
-    for (const name of ['guide', 'settings', 'help', 'tracks', 'results', 'friends', 'recent'])
+    for (const name of ['atlas', 'guide', 'settings', 'help', 'tracks', 'results', 'friends', 'recent'])
       show(name + 'Pane', name === pane)
+    show('openAtlas', pane === 'tracks' || pane === 'guide')
+    show('previews', pane === 'atlas')
+    byId('previews').querySelector('span')!.textContent =
+      game.mode === 'garage' ? 'Previews' : game.racing ? 'My route' : 'Jelly stars'
     const title = {
+      atlas: 'City & surrounds',
       friends: 'Race friends',
       recent: 'Race friends',
-      guide: 'City map',
+      guide: game.racing ? 'My route' : 'Explore',
       settings: game.mode === 'garage' || game.online ? 'Settings' : 'Paused',
       tracks: 'Choose circuit',
       help: 'Controls',
@@ -740,6 +791,7 @@ export class Interface {
     show('pauseBtns', game.mode !== 'garage')
     show('shade', true)
     settingsIcon.focus({ preventScroll: true })
+    if (pane === 'atlas') this.atlas.open()
     if (pane === 'tracks') byId('startRace').focus({ preventScroll: true })
     byId<HTMLSelectElement>('climate').selectedIndex = game.weather.preset
     byId<HTMLSelectElement>('lighting').selectedIndex = game.weather.lighting
@@ -861,6 +913,7 @@ export class Interface {
       this.game.park()
       this.selector()
     }
+    if (this.pane === 'atlas') this.atlas.close()
     this.pane = undefined
     this.game.paused = false
     show('shade', false)
@@ -923,8 +976,8 @@ export class Interface {
     const { tour, player } = this.game
     const path = tour.path
     const selected = tour.target
-    if (selected < 0 || path.length < 2) return
-    const target = stops[selected]
+    const target = tour.destination ?? stops[selected]
+    if (!target || path.length < 2) return
     let node = path[1]
     let turn = angle(Math.atan2(node.x - player.x, player.z - node.z) - player.heading)
     let meters = distance(player, node)
@@ -947,14 +1000,16 @@ export class Interface {
         : Math.abs(turn) > 0.423
           ? 'turn'
           : node === target
-            ? 'star'
+            ? tour.destination
+              ? 'flag'
+              : 'star'
             : 'straight'
     this.direction(sign, turn < 0, target.name, meters, false)
   }
   private skylineRoute() {
     const { player, lap } = this.game
     const r = player.ride
-    const skyway = lap.circuit.track!
+    const skyway = r?.track ?? lap.circuit.track!
     const s = r?.s ?? lap.s
     let goal = skyway.sections.find((p) => p.end > s && p.start < skyway.exit && p.kind !== 'road')
     if (r?.air) {
@@ -986,7 +1041,7 @@ export class Interface {
       return
     }
     if (skyway.rural && s < skyway.entry + 106) {
-      this.direction('straight', false, 'SUNDEW BRIDGE', skyway.entry + 106 - s, false)
+      this.direction('straight', false, skyway.bridgeName.toUpperCase(), skyway.entry + 106 - s, false)
       return
     }
     if (!goal) {
@@ -1096,6 +1151,16 @@ export class Interface {
       this.direction(sign, left, label, text, false)
       return
     }
+    if (player.ride && lap.detour) {
+      this.direction(
+        'straight',
+        false,
+        'OFF COURSE',
+        game.online ? 'Follow road to city' : 'R · Back to track',
+        false,
+      )
+      return
+    }
     if (lap.detour && this.lastUI) return
     if (circuit.mall && !lap.next && lap.off < 12 && Math.cos(player.heading) > 0.6) {
       if (player.z > -81) {
@@ -1110,7 +1175,10 @@ export class Interface {
     if (
       circuit.skyline &&
       (player.ride ||
-        (lap.s < circuit.track!.entry && !lap.missed && lap.off < 14 && Math.cos(player.heading) > 0.37))
+        (lap.s < circuit.track!.entry &&
+          !lap.missed &&
+          lap.off < 14 &&
+          Math.cos(player.heading - circuit.track!.approach.heading) > 0.37))
     ) {
       this.skylineRoute()
       return
@@ -1343,7 +1411,7 @@ export class Interface {
         )
       } else this.route()
     } else {
-      show('navigation', !!player.ride || (game.tour.target >= 0 && game.tour.path.length > 1))
+      show('navigation', !!player.ride || game.tour.path.length > 1)
       if (player.ride) this.skylineRoute()
       else this.tourRoute()
       text('trip', (game.roamingDistance / 1000).toFixed(2) + ' km')
@@ -1379,7 +1447,7 @@ export class Interface {
       const local = i === 3
       const tag = byId(local ? 'ownTag' : i ? 'rival' + (i + 1) : 'rival')
       const peer =
-        local && game.drivers.length > 2 && game.countdown > -0.65 && !this.chase.inside
+        local && game.drivers.length > 1 && game.countdown > 0.7 && !this.chase.inside && !this.chase.rear
           ? { car: player, slot: game.online?.slot ?? 0 }
           : (game.soloRivals[i] ?? game.opponents[i])
       if (!peer || game.soloRivals[i]?.retired || (!local && peer.car === game.viewCar)) {
@@ -1405,7 +1473,7 @@ export class Interface {
         distance(rival, view) < 112 &&
         !game.powers.obscured(view, rival) &&
         (view.ride && rival.ride
-          ? Math.abs(view.ride.s - rival.ride.s) < 78
+          ? view.ride.track === rival.ride.track && Math.abs(view.ride.s - rival.ride.s) < 78
           : wallDistance(
               stage.camera.position.x,
               stage.camera.position.z,

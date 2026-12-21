@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import { lines, trainPosition, carriagePitch, railHeight } from '../game/rail.ts'
+import { lines, trainPosition, carriagePitch, railHeight, railRise } from '../game/rail.ts'
 import { LIMIT_X, LIMIT_Z } from '../game/map.ts'
 import { random, TAU, mod } from '../game/math.ts'
 import type { Obstacle } from '../game/collision.ts'
@@ -38,8 +38,7 @@ function structure(stage: Stage, d: District, mat: T.Material, animated = false)
   return mesh
 }
 
-// A second city on the far side of the inlet. Buildings grow taller with
-// distance from the quays. Gaps between clusters keep the sunset visible.
+// Waterfront clusters flank the four permanent road crossings.
 function skyline(stage: Stage, mat: T.Material, far: District, near: T.Mesh[]) {
   const rnd = random(574)
   const pastels = [0x8f43b3, 0x5b589f, 0x5481cb, 0x425492, 0x9e62ce, 0x37388b, 0xad417e]
@@ -47,16 +46,15 @@ function skyline(stage: Stage, mat: T.Material, far: District, near: T.Mesh[]) {
     const d = new District().at(0, 0, Math.PI * 0.5 * side)
     const length = side % 2 ? LIMIT_Z : LIMIT_X,
       edge = side % 2 ? LIMIT_X : LIMIT_Z
-    d.slab(0, 0.844, edge + 178, 2 * length + 405, 2.6, 103, 4, 1, midnight)
     far.at(0, 0, Math.PI * 0.5 * side)
-    if (side !== 2) {
-      far.box(0, 0, edge + 178, 2 * length + 405, 4, 106, midnight)
-      for (const offset of [-300, -60, 180, 300]) {
-        far.box(offset, 2.8, edge + 67, 13, 3, 135, ink)
-        far.box(offset, 4.51, edge + 67, 2, 0.6, 135, aqua, 1.35)
-      }
+    const cut = side % 2 ? 258 : 318
+    const w = length + 202 - cut
+    for (const sign of [-1, 1]) {
+      const x = sign * (cut + w / 2)
+      d.slab(x, 0.844, edge + 178, w, 2.6, 103, 4, 1, midnight)
+      far.box(x, 0, edge + 178, w, 4, 106, midnight)
+      d.box(x, 2.09, edge + 126.8, w, 0.35, 0.8, aqua, 1.64)
     }
-    d.box(0, 2.09, edge + 126.8, 2 * length + 398, 0.35, 0.8, aqua, 1.64)
     for (let row = 0; row < 3; row++) {
       let x = -length - 108
       while (x < length + 158) {
@@ -67,11 +65,9 @@ function skyline(stage: Stage, mat: T.Material, far: District, near: T.Mesh[]) {
         const color = pastels[Math.floor(rnd() * pastels.length)]
         const rim = enamel[Math.floor(rnd() * enamel.length)]
         const rad = Math.min(width, depth) * (0.21 + 0.25 * rnd())
-        if (side !== 2) {
+        if (Math.abs(x) > cut + width / 2) {
           far.slab(x, h / 2, z, width, h, depth, rad, 0, color, -3, 1)
           far.box(x, h - 1, z, width * 0.86, 1.34, depth * 0.86, rim, 1.86)
-        }
-        if (side !== 2 || Math.abs(x) > 34) {
           d.slab(x, h * 0.5, z, width, h, depth, rad, 1.6, color, rnd() < 0.5 ? -3 : -4, 2)
           d.slab(x, h - 2, z, width + 0.433, 0.52, depth + 0.373, rad, 0, rim, 2.54, 2)
           if (rnd() < 0.37) {
@@ -84,28 +80,6 @@ function skyline(stage: Stage, mat: T.Material, far: District, near: T.Mesh[]) {
         }
         x += width + 1.8 + rnd() * 12
       }
-    }
-    if (side === 2) {
-      const z = edge + 161
-      d.slab(0, 19, z, 58, 38, 48, 13, 3, midnight, -3)
-      d.post(0, 53, z, 14, 101, 0x4d3cb4, -2)
-      for (let i = 0; i < 8; i++) {
-        const a = (i * TAU) / 8
-        d.rod(
-          [28 * Math.cos(a), 3, z + 28 * Math.sin(a)],
-          [6 * Math.cos(a), 138, z + 6 * Math.sin(a)],
-          1.63,
-          pearl,
-          1,
-        )
-      }
-      d.ball(0, 102, z, 29, 17, 29, coral)
-      d.post(0, 103, z, 30, 4, pearl, 3)
-      d.post(0, 125, z, 6, 60, lilac, -2)
-      d.ball(0, 151, z, 14, 12, 14, aqua)
-      d.post(0, 151, z, 14.3, 2, butter, 3.51)
-      d.post(0, 169, z, 0.993, 33, pearl)
-      d.ball(0, 184, z, 3, 4, 3, coral, 5)
     }
     // Reflective jelly safety rail at the physical limit of the road.
     const span = length + 13.71
@@ -146,8 +120,7 @@ function skyline(stage: Stage, mat: T.Material, far: District, near: T.Mesh[]) {
     d.box(0, 0.01, edge + 12.28, 2 * span, 0.061, 2.87, midnight)
     d.box(0, 0.04, edge + 10.87, 2 * span, 0.13, 0.094, coral, 2.4)
     const mesh = structure(stage, d, mat)
-    if (side === 2) mesh.name = 'North waterfront'
-    else near.push(mesh)
+    near.push(mesh)
   }
 }
 
@@ -155,18 +128,21 @@ function viaducts(stage: Stage, mat: T.Material, collisions: Obstacle[]) {
   const rails = lines.map((line) => line.z)
   for (const z of rails) {
     const d = new District().at(0, z)
-    for (const s of [-1, 1]) {
-      const k = z === -60 ? coral : aqua
-      d.box(0, 9.162, s * 1.452, 1150, 0.752, 0.367, midnight)
-      d.box(0, 9.176, s * 1.669, 1150, 0.136, 0.081, k, 2.67)
-      d.box(0, 9.46, s * 0.663, 1150, 0.278, 0.155, chrome)
+    const step = z === -60 ? 10 : 1150
+    for (let x = -575 + step / 2; x < 575; x += step) {
+      for (const s of [-1, 1]) {
+        const k = z === -60 ? coral : aqua
+        d.box(x, 9.162, s * 1.452, step, 0.752, 0.367, midnight)
+        d.box(x, 9.176, s * 1.669, step, 0.136, 0.081, k, 2.67)
+        d.box(x, 9.46, s * 0.663, step, 0.278, 0.155, chrome)
+      }
+      d.box(x, 8.969, 0, step, 0.712, 2.69, chrome)
+      d.box(x, 8.581, 0, step, 0.238, 1.896, ink)
     }
-    d.box(0, 8.969, 0, 1150, 0.712, 2.69, chrome)
-    d.box(0, 8.581, 0, 1150, 0.238, 1.896, ink)
     for (let x = -510; x <= 510; x += 60) {
       for (const s of [-1, 1]) {
         const road = Math.abs(x) < LIMIT_X
-        const reach = road ? 12.754 : 2.8
+        const reach = road || z === -60 ? 12.754 : 2.8
         d.slab(x, 3.768, s * reach, 1.38, 7.546, 0.98, 0.47, 0.256, 0x7378a2)
         d.slab(x, 0.796, s * reach, 1.83, 1.597, 1.428, 0.67, 0.231, ink)
         d.slab(x, 1.42, s * reach, 1.846, 0.156, 1.44, 0.677, 0.071, aqua, 2.571)
@@ -174,7 +150,7 @@ function viaducts(stage: Stage, mat: T.Material, collisions: Obstacle[]) {
         d.rod([x, 5.838, s * reach], [x, 8.13, s * (reach * 0.55)], 0.442, midnight)
         d.rod([x, 6.25, s * reach], [x, 8.313, s * (reach * 0.55)], 0.217, chrome)
       }
-      const w = Math.abs(x) < LIMIT_X ? 26.76 : 6.91
+      const w = Math.abs(x) < LIMIT_X || z === -60 ? 26.76 : 6.91
       d.slab(x, 7.814, 0, 1.402, 1.056, w, 0.549, 0.28, 0x8488bb)
       d.box(x, 7.516, 0, 1.426, 0.121, w - 0.83, pearl, 1.34)
       d.box(x, 7.267, 0, 1.177, 0.162, 5.79, pearl, 2.96)
@@ -190,6 +166,10 @@ function viaducts(stage: Stage, mat: T.Material, collisions: Obstacle[]) {
           }
         }
       }
+    }
+    for (let j = 0; j < d.pos.length; j += 3) {
+      const y = d.pos[j + 1]
+      if (y > 2) d.pos[j + 1] += railRise(d.pos[j], z)
     }
     structure(stage, d, mat)
   }
@@ -281,10 +261,23 @@ export async function landmarks(
       dir = i < 4 ? 1 : -1
     return { mesh, side, dir }
   })
+  const wagon = new T.Matrix4()
   return (time: number) => {
     rotate(time)
     trains.forEach((train, i) => {
-      train.position.x = trainPosition(i, time)
+      const z = lines[i]
+      const x = (train.position.x = trainPosition(i, time))
+      if (z !== -60) return
+      const h = (train.position.y = railHeight + railRise(x, z))
+      for (let k = 0; k < 5; k++) {
+        const u = (k - 2) * carriagePitch
+        const angle = Math.atan((railRise(x + u + 6, z) - railRise(x + u - 6, z)) / 12)
+        train.setMatrixAt(
+          k,
+          wagon.makeRotationZ(angle).setPosition(u, railHeight + railRise(x + u, z) - h, 0),
+        )
+      }
+      train.instanceMatrix.needsUpdate = true
     })
     for (const { mesh, side, dir } of boats) {
       const along = dir * (mod(time * 6.25 + 111 + side * 238 + dir * 51, 988) - 494)

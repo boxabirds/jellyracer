@@ -38,7 +38,15 @@ for (const vertical of versions) {
     for (const area of ['hotel', 'metro']) assert.ok(states[area].some((f) => f.audio.tunnel > 0.95))
     assert.ok(states.metro.some((f) => f.y < -10 && f.audio.cabin))
     assert.ok(states.barrel.some((f) => f.up < -0.99))
-    assert.ok(states.bounce.some((f) => f.bounces))
+    const fall = [...states.drop, ...states.bounce]
+    assert.equal(fall[0].bounces, 0, 'See the fall before the first impact')
+    assert.ok(fall.at(-1).bounces >= 1, 'Finish on the rebound')
+    for (let i = 1; i < fall.length; i++) {
+      const a = fall[i - 1],
+        b = fall[i]
+      assert.ok(Math.abs(b.t - a.t - 1 / fps) < 0.00001, 'Continuous drop and rebound')
+      assert.ok(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) < 1, 'End before the car resets')
+    }
   }
   assert.ok(states.wipers.every((f) => f.audio.cabin && f.audio.rain > 0.9))
   const wipes = states.wipers.filter((s, i, a) => i > 0 && s.wiper < a[i - 1].wiper).length

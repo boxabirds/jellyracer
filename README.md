@@ -1,6 +1,6 @@
 # Jellyracer
 
-**[Play Jellyracer](https://jellyracer.away.software/)** · [Driver’s guide](docs/drivers-guide.md) · [Run locally](#run-locally) · [How it works](docs/engineering.md) · [Credits](#credits)
+**[Play Jellyracer](https://jellyracer.away.software/)** · [City & surrounds](https://jellyracer.away.software/?view=city) · [Driver’s guide](docs/drivers-guide.md) · [Run locally](#run-locally) · [How it works](docs/engineering.md) · [Credits](#credits)
 
 Race a translucent jelly car through neon streets, up a skyscraper and out into the hills. Clip a lamp post and it springs back. Hit a puddle and the tyres lose grip. Miss the landing on Spire Dive and your car bounces back to the roof for another try.
 
@@ -17,6 +17,12 @@ Choose one of four cars and race [**Mochi, Tora and Sumi**](docs/drivers-guide.m
 - The garage uses the GitHub mark from **[Octicons](https://github.com/primer/octicons)**.
 
 ## Pick a circuit
+
+All eight courses share one city. Open [**City & surrounds**](https://jellyracer.away.software/?view=city) or press **G** in the garage to see where they overlap. Choose a numbered route, zoom into **City** or select **Fit course**. The chequered flag marks the grid and broken lines trace tunnels.
+
+[![The eight courses around Sakura City, with Pearl Spire to the north, Nova City to the south, Meadow Run to the west and Alpine Escape to the east](docs/city-and-surrounds.jpg)](https://jellyracer.away.software/?view=city)
+
+Try a road trip in **Free roam**. Drive north through Mochi Mall to Pearl Spire. After the tunnel, turn east towards Glacier Bridge for Alpine Escape. Come back down, keep going west to Meadow Run, then head south for the loops in Nova City. Press **G**, select **City map**, choose a course and press **Drive there** for directions from your current position.
 
 Click a circuit to open it in the garage. Press **Space** to race or **F** to explore. Use a browser with WebGPU and hardware acceleration enabled.
 
@@ -68,6 +74,8 @@ npm run dev -- --host 127.0.0.1
 ```
 
 Open the address Vite prints. The first click, tap or keypress enables audio. The local game and the hosted game keep separate saves.
+
+Packaging, showreel checks and background-tab tests stage temporary files in the Git-ignored `.work/` directory. These scripts clean up their own folders when they finish. Completed exports go in `captures/`.
 
 For multiplayer, run the following commands from the project directory. Open [localhost on port 8787](http://127.0.0.1:8787/) in two browser windows. Cloudflare’s local Worker runs the room logic with Durable Objects and WebSockets.
 

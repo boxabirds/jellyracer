@@ -30,7 +30,7 @@ test('Random is sampled on the grid, stays stable, and all drivers use the same 
   }
 })
 
-test('Mall is covered, tyre contact dries under the roof and clears on returning to the garage', () => {
+test('Mall dries the road and stays populated across courses and in the garage', () => {
   const g = new Game()
   g.route(mallId)
   g.start(false)
@@ -49,7 +49,10 @@ test('Mall is covered, tyre contact dries under the roof and clears on returning
   assert.equal(g.wipers.active, false)
   assert.ok(g.player.film.every((v) => v < 0.0001))
   g.park()
-  assert.ok(!g.crowd.all.some((p) => p.tower))
+  assert.equal(g.crowd.all.filter((p) => p.tower).length, 35)
+  g.route(0)
+  g.start(false)
+  assert.equal(g.crowd.all.filter((p) => p.tower).length, 35)
   assert.equal(g.roof(g.player), 0)
 })
 

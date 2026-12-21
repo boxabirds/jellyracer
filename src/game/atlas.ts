@@ -1,0 +1,135 @@
+import { Circuit, courses } from './circuit.ts'
+import { clamp, type XZ } from './math.ts'
+import { LIMIT_X, LIMIT_Z, roundLane, roundRow } from './map.ts'
+import { trackFor } from './skyway.ts'
+
+// Chart data is built once, on first use, from the same stations as the gates.
+// This keeps every bridge and the two ends of every tunnel tied to the race.
+export type Bounds = { left: number; top: number; right: number; bottom: number }
+export const cityBounds: Bounds = { left: -422, top: -491, right: 422, bottom: 491 }
+export const key = (n: number) => String(n + 1).padStart(2, '0')
+export const colours = [
+  '#ffee58',
+  '#4ae9ff',
+  '#ff7058',
+  '#be96ff',
+  '#ff77c9',
+  '#ffb143',
+  '#66ff99',
+  '#83b5ff',
+]
+
+export function extent(points: readonly XZ[], pad = 0): Bounds {
+  let left = Infinity,
+    top = Infinity,
+    right = -Infinity,
+    bottom = -Infinity
+  for (const p of points) {
+    left = Math.min(left, p.x)
+    top = Math.min(top, p.z)
+    right = Math.max(right, p.x)
+    bottom = Math.max(bottom, p.z)
+  }
+  return { left: left - pad, top: top - pad, right: right + pad, bottom: bottom + pad }
+}
+export function frame(bounds: Bounds, w: number, h: number, pad: number) {
+  const { left, right, top, bottom } = bounds
+  return {
+    x: (left + right) / 2,
+    z: (top + bottom) / 2,
+    scale: Math.min(Math.max(1, w - 2 * pad) / (right - left), Math.max(1, h - 2 * pad) / (bottom - top)),
+  }
+}
+
+// Group coincident straights in a canonical orientation (including traffic
+// going the other way). Ease the offset to zero on each approach to a turn.
+function segment(p: XZ, heading: number) {
+  if (Math.abs(p.x) > LIMIT_X + 1 || Math.abs(p.z) > LIMIT_Z + 1) return
+  const east = Math.abs(Math.sin(heading)) > 0.999
+  if (east && Math.abs(p.z - roundRow(p.z)) < 0.001) return 'h' + roundRow(p.z) + '/' + Math.floor(p.x / 120)
+  if (!east && Math.abs(p.x - roundLane(p.x)) < 0.001)
+    return 'v' + roundLane(p.x) + '/' + Math.floor((p.z + 60) / 120)
+}
+function survey() {
+  const shared = new Map<string, number[]>()
+  const routes = courses.map((course, id) => {
+    const circuit = new Circuit(id),
+      track = trackFor(id)
+    let previous = -Infinity
+    const points: (XZ & {
+      heading: number
+      s: number
+      street?: string
+      bore: boolean
+      dx: number
+      dz: number
+    })[] = []
+    const samples = circuit.points
+    for (let i = 0; i < samples.length; i++) {
+      const p = samples[i]
+      const deck = track && p.s >= track.entry && p.s <= track.exit
+      const bore = !!(deck && track.covers.some(([a, b]) => p.s >= a && p.s <= b))
+      if (i !== samples.length - 1 && p.s - previous < (deck ? 6 : 3.7) && points.at(-1)?.bore === bore)
+        continue
+      previous = p.s
+      const street = deck ? undefined : segment(p, p.heading)
+      if (street) {
+        let ids = shared.get(street)
+        if (!ids) shared.set(street, (ids = []))
+        if (!ids.includes(id)) ids.push(id)
+      }
+      points.push({ x: p.x, z: p.z, heading: p.heading, s: p.s, street, bore, dx: 0, dz: 0 })
+    }
+    const bounds = extent(samples)
+    const district = track?.approach.direction ?? 'City'
+    return {
+      id,
+      name: course.name,
+      colour: colours[id],
+      feature: course.feature,
+      district,
+      points,
+      bounds,
+      grid: points[0],
+      gates: circuit.gates,
+      length: circuit.length,
+    }
+  })
+  for (const { id, points } of routes) {
+    const offsets = points.map(({ street }) => {
+      if (!street) return { dx: 0, dz: 0 }
+      const ids = shared.get(street)!
+      const lane = ids.indexOf(id) - (ids.length - 1) / 2
+      return street.startsWith('h') ? { dx: 0, dz: lane } : { dx: lane, dz: 0 }
+    })
+    const n = points.length - 1
+    for (let i = 0; i <= n; i++) {
+      if (Math.abs(points[i].x) > 390 || Math.abs(points[i].z) > 445) continue
+      for (let j = -5; j <= 5; j++) {
+        const { dx, dz } = offsets[(i + j + n) % n]
+        points[i].dx += dx / 11
+        points[i].dz += dz / 11
+      }
+    }
+  }
+  const bounds = extent(
+    routes.flatMap((r) => r.points),
+    90,
+  )
+  return { routes, bounds }
+}
+let cached: ReturnType<typeof survey> | undefined
+export const atlas = () => (cached ??= survey())
+export type Chart = ReturnType<typeof survey>['routes'][number]
+export type MapView = XZ & { scale: number }
+export function centerAt(view: MapView, x: number, y: number, scale: number) {
+  const factor = 1 / view.scale - 1 / scale
+  view.x += x * factor
+  view.z += y * factor
+  view.scale = scale
+}
+export function contain(view: MapView) {
+  const { left, top, right, bottom } = atlas().bounds
+  view.x = clamp(view.x, left, right)
+  view.z = clamp(view.z, top, bottom)
+}

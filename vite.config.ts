@@ -42,7 +42,26 @@ export default defineConfig({
       },
     },
   ],
-  server: { proxy: { '/api/rooms/': { target: 'http://127.0.0.1:8787', ws: true } } },
+  server: {
+    watch: { ignored: ['**/.work/**'] },
+    // Vite compiles this list before configResolved. Keep its default
+    // exclusions alongside local staging directories and Wrangler state.
+    fs: {
+      deny: [
+        '.env',
+        '.env.*',
+        '*.{crt,pem,key,p12,pfx,cer,der}',
+        '.npmrc',
+        '.yarnrc.yml',
+        '**/.git/**',
+        '**/.work/**',
+        '**/.wrangler/**',
+        '.dev.vars',
+        '.dev.vars.*',
+      ],
+    },
+    proxy: { '/api/rooms/': { target: 'http://127.0.0.1:8787', ws: true } },
+  },
   // Add-ons and the application must share the WebGPU build.
   resolve: { alias: [{ find: /^three$/, replacement: 'three/webgpu' }] },
   build: {

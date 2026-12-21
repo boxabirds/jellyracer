@@ -6,7 +6,7 @@ Jellyracer uses the Three.js `WebGPURenderer` with its own scene and shaders. Th
 
 ## Model sources
 
-The modelling language is [Sculta](https://github.com/wrong-nebula/sculta). The project pins the Rust WebAssembly kernel through `sculta-3d`. The scripts in `models/` construct Sculta programs with reusable functions in `kit.mjs`. The vehicle bodies use lofts, rounded solids and wheel openings. The model generator and renderer read the same axle, track, tail and exhaust positions from `src/game/cars.ts`. The 36 models include four chassis, a common wheel, cockpit parts, six original residents, trees, street furniture, transit and festival scenery.
+The modelling language is [Sculta](https://github.com/wrong-nebula/sculta). The project pins the Rust WebAssembly kernel through `sculta-3d`. The scripts in `models/` construct Sculta programs with reusable functions in `kit.mjs`. The vehicle bodies use lofts, rounded solids and wheel openings. The model generator and renderer read the same axle, track, tail and exhaust positions from `src/game/cars.ts`. The 37 models include four chassis, a common wheel, cockpit parts, six original residents, trees, street furniture, power-up bottles, transit and festival scenery.
 
 - `npm run models` runs the kernel in strict mode and rejects failed evaluations and approximate boolean operations. It writes `public/models/*.glb`, with editable generated programs and four-view previews in `captures/sculta/`.
 - `npm run models -- sakura ramune yuzu boba wheel` rebuilds just that selection.
@@ -17,7 +17,7 @@ The modelling language is [Sculta](https://github.com/wrong-nebula/sculta). The 
 
 ## The simulation
 
-`src/game/game.ts` advances gameplay at 120 Hz. Rendering has its own clock. Solo pause and photo mode freeze the simulation. Solo play caps a long frame at 66 ms. Normal online frames can catch up by 250 ms. When rendering stops, the game releases the inputs and brakes on the room clock. WebSocket packets and a timer drive hidden tabs. After a full suspension the game catches up on return, limiting the work to 30 seconds of tyre simulation. This covers even the longest nitro cycle. The race clock still advances by the entire absence.
+`src/game/game.ts` advances gameplay at 120 Hz. Rendering has its own clock. Solo pause and photo mode freeze the simulation. In a solo race or free roam the simulation keeps up to 250 ms of elapsed time and catches up by up to eight fixed steps per draw. This keeps individual collisions on the same 120 Hz clock after a short rendering stall. Online frames can catch up by 250 ms in a single update. When rendering stops, the game releases the inputs and brakes on the room clock. WebSocket packets and a timer drive hidden tabs. After a full suspension the game catches up on return, limiting the work to 30 seconds of tyre simulation. This covers even the longest nitro cycle. The race clock still advances by the entire absence.
 
 - **Driving.** A two-axle tyre model resolves slip angles and combined longitudinal and lateral demand. The four damped springs sample road height separately. Their loads affect tyre grip. Each wheel samples the same depressions and standing water as the asphalt shader. Tyre grip drops with local water depth and speed. The resistance to expelling water acts at each contact patch. A puddle under just one side creates a small yaw moment. Brake balance follows load transfer, with a limited stabilising moment under trail braking. Pulling the handbrake reduces rear grip and releases the assist.
 - **City corners.** Both axles get additional lateral grip with steering input and speed. The extra force tapers off in water and releases for a handbrake slide. Straight-line acceleration and stopping distance depend on the selected car and surface conditions. Hold either Shift key while steering to break the rear loose.
@@ -25,12 +25,29 @@ The modelling language is [Sculta](https://github.com/wrong-nebula/sculta). The 
 - **Engine.** The powertrain integrates flywheel speed, turbo response, clutch slip, gear ratios, ignition cuts and engine braking. On downshifts the throttle opens with the clutch disengaged to match the input shaft speed. The four cars differ in mass, axle placement, steering, torque split, tyre grip, spring rates, power and rev range.
 - **Wheelspin.** A backward Euler step models the longitudinal slip speed of each axle. A bounded iteration solves for wheel speed and clutch torque together. Each tyre pair has an equivalent rotational mass and limits for braking and traction control. The resulting slip drives the tachometer through the gearbox, wheel rotation, tyre noise, spray and rubber marks.
 - **Contact.** A spatial index narrows the city to nearby obstacles. Rounded footprints and three overlapping circles on each car supply contact points. A spring and damper act on the compressed region over time. The force falls to zero as the cars separate. Car-to-car impulses include rotational leverage and conserve total linear momentum. A coupled 3 × 5 lattice transports the local displacement across each shell. The wheel hubs follow the arch displacement.
-- **Residents.** The 780 residents follow pavement and crossing routes. Nearby walkers steer around one another, parked cars and scenery. Bumps drive an impulse, squash, spin, damped bounces and a return to walking. The city uses six character meshes with varied colours, scale and gestures.
+- **Residents.** The shared city has 780 street residents and 98 shoppers in the mall. Nearby walkers steer around one another, parked cars and scenery. Bumps drive an impulse, squash, spin, damped bounces and a return to walking. The city uses six character meshes with varied colours, scale and gestures.
 - **Solo races.** [Three drivers](../src/game/rivals.ts) each have a car, steering controller, gate history, nitro tank and independent power-up inventory. They use the player’s tyre, engine and collision models. Difficulty sets launch delay, throttle, braking and target speeds on straights and bends. Each driver measures traffic ahead and behind independently, taking the road level into account. A stranded rival can only recover to previously verified progress.
 - **Driving styles.** Every rival looks for glue, steers toward bottles and uses the same nitro tank as the player. Tora also seeks smoke and Sumi chases all three types. They look ahead for a bend, jump or inversion and check braking distance before committing a tank. On Sport and Pro, they avoid visible slicks and can deploy smoke. Sumi checks for a closing driver before dropping oil on Pro.
 - **Shared destinations.** In free roam, selecting a star dispatches Mochi from their current position. The driver chooses wide approaches, checks turning clearance on departure and replans after braking for a U-turn. If the destination appears inside the stopping distance, the driver can reverse through a clear gap. Mochi leaves room for you to collect the star, then merges back onto the circuit. The rival cannot take a star from the player.
 - **Race and tour.** Gates only count in order in the intended direction. A recovery cannot award a missed gate. The free-roam guide computes shortest paths over junctions and plaza entrances, checks line segments against the actual street geometry and updates the connection as you drive. In a race, `src/game/rejoin.ts` uses the same graph to approach the next gate from the correct side. If the next gate is over the harbour, it routes to the ramp entrance. One path drives the HUD instructions, road arrows and both maps.
 - **Circuit picker.** Play opens a swipeable carousel with a route drawn from the same centreline and gates that the scorer uses. The game stores best splits and the highest trophy separately. The next-circuit button looks for the next unclaimed trophy and wraps around the list. Run `npm run covers` to render the circuit posters from fixed game cameras. Rebuild to include the updated JPEGs in the production bundle.
+
+## One city, eight courses
+
+The mall, Pearl Spire, Nova City, the western countryside and the eastern mountains are present in the same scene. The outer roads share a local survey convention. Each district in [world.ts](../src/game/world.ts) has a quarter-turn and a translation that place its roads, cars, rail crossings and scenery on the central grid. The start camera uses the first point and tangent of the selected circuit. The two outside cars determine the centre and width of the shot. It frames the occupied lanes from the first draw and eases into the driver's chase view by 120 ms before the signal.
+
+| District road | Grid facing | Entry in metres (x, z) | Return (x, z) |
+| --- | --- | --- | --- |
+| Spire Dive | North | 0, −348 | 240, −348 |
+| Skyline Rush | South | 0, 348 | −240, 348 |
+| Meadow Run | West | −288, 180 | −288, −60 |
+| Alpine Escape | East | 288, −60 | 288, 180 |
+
+When a car reaches a ramp, the simulation projects its velocity onto the deck tangent and lateral axis. The car's current road determines the suspension, lighting, spray, tunnel acoustics and contact with other cars. Only the selected course awards gates. The low part of each bridge has a solid base in the street collision field. Routing uses that same field to find a clear approach.
+
+[The course map](../src/game/atlas.ts) samples the driving centrelines, tunnel sections and gates. It separates overlapping route colours on shared straights and eases the offsets back towards the turns. **Drive there** plans a path from the current street to the approach side of a ramp, the arcade or the first turn of the three street courses. Each destination is distinct even where starting lines coincide. Switching routes preserves the car, crowd, power-ups and elapsed time.
+
+The browser checks in [grid-camera.mjs](../scripts/grid-camera.mjs), [atlas.mjs](../scripts/atlas.mjs) and [shared-city.mjs](../scripts/shared-city.mjs) run as part of `npm run test:browser`. They project the cars through the actual camera, exercise touch and keyboard controls, and drive a continuous 26 km trip through all four districts. The road trip uses steering, throttle and braking to get back to Sakura Central and checks for resets and position jumps.
 
 ## Skyline Rush
 
@@ -42,9 +59,9 @@ On the last descent each rival checks the return bends and works backwards from 
 
 ## Mall Chase and Spire Dive
 
-Mall Chase replaces the retail strip on its own circuit. The dynamically added shop fronts and the vehicle and walking collision field use the same aisle coordinates. All 35 moving towers are built from the existing Sculta residents. A strike conserves a separate position, spin and bounce for every tier. The roof attenuates road water, wipers, weather and sound independently of the planar reflection pass. The dry tile shader still reflects vehicles and signs.
+Mochi Mall stays open during every race and free roam session. Its shop fronts and the vehicle and pedestrian collision field use the same aisle coordinates. All 35 moving towers are built from the existing Sculta residents. A strike conserves a separate position, spin and bounce for every tier. The roof attenuates road water, wipers, weather and sound independently of the planar reflection pass. The dry tile shader still reflects vehicles and signs.
 
-Each elevated course owns its path, stations, checkpoints and covers. The server uses the room's course to compare the reported station with the gate elevation. This matters where the two spirals share the same horizontal position. During Spire Dive the car follows gravity, aerodynamic drag, braking and lateral controls. A nominal parabola supplies progress along the map. The actual world-space intercept decides whether the car enters the elliptical opening. All players retain the same 24-value track packet.
+Each elevated course owns its path, stations, checkpoints and covers. The server uses the room's course to compare the reported station with the gate elevation. This matters where the two spirals share the same horizontal position. During Spire Dive the car follows gravity, aerodynamic drag, braking and lateral controls. A nominal parabola supplies progress along the map. The actual world-space intercept decides whether the car enters the elliptical opening. A street update carries 14 numbers. A car on the selected deck sends 24. A car on a different deck appends its course number so the other clients can draw the detour. The room checks the district bounds and rejects gate or bottle claims from a different road.
 
 Random lighting chooses one of the four fixed sun positions at race start. The server timestamp determines the shared choice for a room. The manual cycle is independent. Radiance at the projected disc controls how much flare survives behind the skyline.
 
@@ -52,7 +69,7 @@ The Spire return tunnel passes under the street at the waterfront. The asphalt m
 
 ## Meadow Run
 
-The 4,129 metre route starts on the city grid and finishes with the same two turns as Spire Dive. Two bridges connect the riverfront to eight banked rural bends. The centreline follows the hills before the game measures distance, so steering, suspension, progress, camera, online gate checks and the minimap agree on the slope. At the highest point the road is 68 metres above the city.
+The 4,129 metre route starts facing west on the city grid and returns across Rainbow Bridge. Two bridges connect the riverfront to eight banked rural bends. The centreline follows the hills before the game measures distance, so steering, suspension, progress, camera, online gate checks and the minimap agree on the slope. At the highest point the road is 68 metres above the city.
 
 The terrain sampler cuts a banked bed 23 cm below the road and blends into the fields. Tests check the actual triangle interpolation at the road edges and across both lanes. The traction model adds rolling resistance on the verge. The outside rails deflect a car back onto the road. The stunt circuit still allows falls from its exposed edges.
 
@@ -66,7 +83,7 @@ The ascent and descent meet at 448 m. Each side has five 180° hairpins. The dif
 
 `src/game/snow.ts` builds a single-channel snow map indexed by station and lateral offset. The shader and four tyre contacts sample the same values. Snow reduces both tyre force and the available cornering force. On Meadow Run each tyre on grass contributes rolling drag and the rear wheels throw clods of dirt.
 
-The terrain follows the road survey and blends back into Meadow Run. Distant tiles use fewer triangles while sharing every edge vertex. The view at Skyline Vista includes the original valley road, windmills, balloons and a simplified version of the city built from the same tower footprints and heights.
+The eastern mountains face across Sakura City towards Meadow Run. Distant tiles use fewer triangles while sharing every edge vertex. Skyline Vista overlooks the actual city and the western hills. The distant city uses the same tower footprints and heights as the street view.
 
 ## Power-ups
 
@@ -256,6 +273,35 @@ The rally recording starts on the grid with Jelly FM and switches to the dashboa
 The 22.6-second detour recording follows a Ramune RS from the garage through circuit selection and the first gate of Neon Loop. It uses the Pro setting, plays **Lounge** by Julian Harris, changes the weather to Rain and switches to the cockpit before operating the wipers. The driver deliberately misses the turn. The recording checks that the cyan recovery prompt appears, resets through the R key and crosses the correct gate. The output is `captures/detour/detour.mp4` at 1920 × 1080 and 60 fps.
 
 ## Measurements
+
+### Shared city in 1.16.0
+
+The WebGPU renderer tracks pending frames using `GPUQueue.onSubmittedWorkDone()`. When three draws are outstanding, it can skip a refresh to keep the displayed pose close to the current steering input. It still draws when the scene changes, the viewport changes or 66 ms elapse. Offline captures run on their own clock.
+
+One run of `npm run test:performance` on Apple M2 in headless Chrome produced the following 25-second samples. The Ramune RS raced in heavy rain at night with sound enabled. The display-synchronised samples used 1881 × 1222 pixels. The uncapped run used adaptive resolution. The harness drains the GPU queue at the start and end. The last column is the absolute difference between game time and wall time over the sample.
+
+| Course and view | Mean FPS | 95th percentile frame | Clock difference |
+| --- | ---: | ---: | ---: |
+| Neon Loop, chase | 59.94 | 17.7 ms | 7.8 ms |
+| Skyline Rush, chase | 60.00 | 17.7 ms | 1.7 ms |
+| Skyline Rush, cockpit | 60.00 | 18.0 ms | 2.1 ms |
+| Skyline Rush, chase, uncapped | 73.68 | 20.6 ms | 17.3 ms |
+
+Frame rates depend on the GPU, resolution and other workloads. The 26 km Free roam integration test runs independently of the rendering benchmark. It drives the four outer roads in a single session, checks the junctions and returns to the city without resetting the car.
+
+### Rivals on the shared roads in 1.16.0
+
+For each car choice, `scripts/rivals.mjs` ran all eight courses on Cruise, Sport and Pro in Rain and After rain. The test parked the player clear of the start and timed the three rivals against one another. All 576 rival entries finished the 192 races. Every driver improved at both difficulty steps for the same car choice, weather and course. Median lap times fell by 11.1% from Cruise to Sport and by 25.4% from Sport to Pro, measured across matched runs.
+
+The field picked up 4,702 bottles and used 1,763 nitro tanks. All drivers collected at least one bottle in each run. One Sport entry on Skyline Rush completed the lap without using nitro. One Pro entry on Mall Chase needed a checkpoint recovery. The highest speed was 596 km/h.
+
+```sh
+for car in 1 2 3 4; do
+  for weather in 2 1; do
+    CAR=$car WEATHER=$weather node scripts/rivals.mjs
+  done
+done
+```
 
 ### Solo pace in 1.15.1
 

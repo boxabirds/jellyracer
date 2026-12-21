@@ -355,6 +355,58 @@ function session(room: Room) {
   }
 }
 
+test('A remote detour shows the right mountain and cannot earn gates or bottles on a different course', () => {
+  const group = session({ ...lobby(2), course: towerId })
+  group.ready(0)
+  group.ready(1)
+  const start = group.advance(65)
+  const g = new Game()
+  let outgoing: Pose | undefined
+  const noop = () => {}
+  const owner = new Duel(
+    0,
+    group.room,
+    Date.now,
+    (pose) => {
+      outgoing = pose
+    },
+    noop,
+  )
+  g.start(true, owner)
+  attach(g.player, 6907, -2, 45, alpineTrack)
+  owner.publish(g.player, g.lap, neutral(), true)
+  assert.ok(outgoing)
+  const pose: Pose = outgoing
+  assert.equal(pose.length, 25)
+  assert.equal(pose[24], alpineId)
+  const peer = group.sockets[1]
+  const send = (p: Pose) => group.tell(0, { type: 'pose', start, pose: p })
+  const previous = peer.latest
+  send(pose.with(24, 99) as Pose)
+  send(pose.with(24, towerId) as Pose)
+  assert.equal(peer.latest, previous)
+  send(pose)
+  const update = peer.latest
+  assert.ok(update?.type === 'pose')
+  assert.deepEqual(update.pose, pose)
+  const viewer = new Duel(1, group.room, () => update.now, noop, noop)
+  viewer.receive(update.pose, update.now)
+  const remote = g.opponents[0]
+  viewer.predict(remote.car, remote.lap, 0, 1 / 120, false)
+  assert.equal(remote.car.ride?.track, alpineTrack)
+  assert.ok(Math.hypot(remote.car.x - g.player.x, remote.car.z - g.player.z) < 0.01)
+  const first = g.circuit.gates[0]
+  send(pose.with(0, first.x).with(1, first.z).with(4, -35).with(12, 1) as Pose)
+  assert.equal(group.room.gates[0], 0)
+  const item = layout(g.circuit, group.room.pace).find((p) => p.deck)!
+  const lookalike = pose.with(14, item.s).with(15, item.u) as Pose
+  for (const action of [{ take: item.id }, { use: item.kind }]) {
+    group.tell(0, { type: 'power', start, pose: lookalike, action })
+    group.wake()
+  }
+  assert.equal(peer.latest, update)
+})
+
 test('A frozen browser cannot cancel the race, block a finish or keep the other drivers from a rematch', () => {
   for (const count of [2, 3]) {
     const group = session({ ...lobby(count), rounds: 2 })

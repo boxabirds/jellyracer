@@ -58,6 +58,7 @@ try {
   await tap(a, 'friends')
   await tap(a, 'createRoom')
   await a.locator('#ready').filter({ hasText: 'Ready' }).waitFor()
+  await a.selectOption('#roomRounds', '3')
   await tap(a, 'share')
   const link = await a.evaluate(() => window.invite)
   assert.match(new URL(link).pathname, /^\/\d{6}$/)
@@ -99,7 +100,9 @@ try {
     await p.locator('#changeView').waitFor()
     assert.equal(await p.isVisible('#reset'), false)
     assert.equal(await p.isVisible('#regain'), false)
+    await p.waitForFunction(() => document.querySelectorAll('.driverTag:not([hidden])').length === 2)
   })
+  await both((p, i) => shot(p, 'grid-' + i))
   const order = async (leader) => {
     await both((p, i) =>
       p.waitForFunction(
@@ -119,7 +122,7 @@ try {
   await tap(b, 'wipe')
   const controls = await both((p) => control(p))
   await Promise.all(controls.map((c) => c.down()))
-  await both((p) => p.waitForFunction(() => game.mode === 'race' && car.speed > 6 && game.rival.z < 3))
+  await both((p) => p.waitForFunction(() => game.mode === 'race' && car.speed > 6 && game.aiLap.s > 9))
   await both((p, i) => shot(p, 'gas-' + i))
   await both((p) => p.waitForFunction(() => car.speed > 22))
   const running = await both((p) =>
@@ -128,7 +131,7 @@ try {
   console.log('Speeds, clocks, positions and wipers', running)
   assert.ok(running[1][4])
   assert.ok(Math.abs(running[0][1] - running[1][1]) < 0.3)
-  assert.ok(running.every((d) => d[2] < 0 && d[3] < 0))
+  assert.ok(running.every((d) => d[2] > 0 && d[3] > 0))
   // Make the second car pass, then have the host retake first place.
   await controls[0].up()
   const brake = await control(a, 'KeyS')
@@ -159,7 +162,16 @@ try {
   assert.equal(await b.locator('#mapRecover').count(), 0)
   assert.match(await b.innerText('#guidePane'), /cyan line/i)
   await shot(b, 'online-detour')
-  await tap(b, 'close')
+  const before = await b.evaluate(() => game.timer)
+  await tap(b, 'openAtlas')
+  await b.locator('[data-course="7"]').tap()
+  assert.match(await b.textContent('#atlasLength'), /3 laps/)
+  await b.waitForFunction((t) => game.timer > t + 0.33, before)
+  assert.deepEqual(await b.evaluate(() => [game.paused, game.course]), [false, 3])
+  for (const id of ['atlasRules', 'atlasRace', 'atlasPin', 'atlasRoam'])
+    assert.equal(await b.isVisible('#' + id), false)
+  await shot(b, 'online-city')
+  await tap(b, 'atlasResume')
   await b.keyboard.press('/')
   await b.locator('#helpPane').waitFor()
   assert.doesNotMatch(await b.innerText('#helpPane'), /recover car|back to track|d-pad up|pause/i)

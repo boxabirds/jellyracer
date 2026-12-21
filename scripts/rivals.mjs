@@ -25,7 +25,12 @@ for (const [course, { name }] of courses.entries()) {
     g.difficulty = level
     g.weather.preset = preset
     g.start(true)
-    g.player.place(-2.18, 36, 0)
+    const start = g.circuit.sample(0)
+    g.player.place(
+      start.x - 24 * Math.sin(start.heading) - 2.18 * Math.cos(start.heading),
+      start.z + 24 * Math.cos(start.heading) - 2.18 * Math.sin(start.heading),
+      start.heading,
+    )
     const stats = g.soloRivals.map((bot) => {
       const stat = {
         save: 0,

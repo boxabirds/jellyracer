@@ -2,13 +2,13 @@
 import { chromium, webkit } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, rmSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readdirSync, rmSync, readFileSync } from 'node:fs'
+import { workDir } from '../work.mjs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const root = process.env.ROOT || 'captures/showreel'
-const path = mkdtempSync(join(tmpdir(), 'Jellyracer preview '))
+const path = workDir('Jellyracer preview ')
 const expected = [
   'Jellyracer-landscape-cover.jpg',
   'Jellyracer-landscape-short.mp4',

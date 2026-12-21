@@ -1,3 +1,4 @@
+import { approaches } from '../game/world.ts'
 import * as T from 'three/webgpu'
 import { positionWorld, texture, uniform } from 'three/tsl'
 import { CITY, DETAILS, SHADOW, material, shader } from './gpu.ts'
@@ -49,8 +50,12 @@ export class Sunlight {
     camera.layers.set(CITY)
     camera.layers.enable(DETAILS)
     camera.layers.enable(SHADOW)
-    const focus = this.valley ? new T.Vector3(46, 54, -1060) : new T.Vector3(0, 64, 0)
-    if (this.alpine) focus.set(120, 228, -1390)
+    const center = this.alpine
+      ? approaches.alpine.point(120, -1390)
+      : this.valley
+        ? approaches.country.point(46, -1060)
+        : { x: 0, z: 0 }
+    const focus = new T.Vector3(center.x, this.alpine ? 228 : this.valley ? 54 : 64, center.z)
     camera.position.copy(focus).addScaledVector(sun, this.alpine ? 2300 : 1100)
     camera.lookAt(focus)
     camera.coordinateSystem = T.WebGPUCoordinateSystem
