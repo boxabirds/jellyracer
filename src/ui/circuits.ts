@@ -3,6 +3,7 @@ import { difficulties, type Game } from '../game/game.ts'
 import { mod } from '../game/math.ts'
 import type { Records } from '../game/records.ts'
 import { icon } from './icons.ts'
+import { roundPicker } from './view.ts'
 
 const count = courses.length
 const number = (i: number) => String(i + 1).padStart(2, '0')
@@ -54,7 +55,8 @@ export class CircuitPicker {
   private game: Game
   private onSelect: () => void
   private pace: HTMLSelectElement
-  constructor(game: Game, onSelect: () => void, onPace: () => void) {
+  private rounds: HTMLSelectElement
+  constructor(game: Game, onSelect: () => void, onRules: () => void) {
     this.game = game
     this.onSelect = onSelect
     const root = el('tracksPane')
@@ -70,6 +72,7 @@ export class CircuitPicker {
       <div id="seriesInfo" aria-live="polite"></div>
       <div class="courseActions">
         <div class="pacePicker"><label for="coursePace">Difficulty</label><select id="coursePace" aria-label="Difficulty">${difficulties.map((n) => '<option>' + n + '</option>').join('')}</select></div>
+        ${roundPicker('courseRounds')}
         <button id="inviteCircuit" class="action" title="Play against a friend" aria-label="Play against a friend">${icon('friends')}<span>Race a friend</span></button>
         <button id="startRace" class="action primary">${icon('flag')}<span>Start race</span></button>
       </div>`
@@ -77,7 +80,13 @@ export class CircuitPicker {
     this.pace = el('coursePace') as HTMLSelectElement
     this.pace.onchange = () => {
       game.difficulty = this.pace.selectedIndex
-      onPace()
+      onRules()
+    }
+    this.rounds = el('courseRounds') as HTMLSelectElement
+    this.rounds.onchange = () => {
+      game.rounds = +this.rounds.value
+      onRules()
+      onSelect()
     }
     this.gallery = el('courseWindow')
     this.cards = Array.from(root.querySelectorAll('.coursePoster'))
@@ -147,6 +156,7 @@ export class CircuitPicker {
       icon('trophy') +
       `<strong>${won} / ${count}</strong> <span>${won === count ? 'All circuits won' : 'Beat Mochi on each circuit'}</span>`
     this.pace.selectedIndex = this.game.difficulty
+    this.rounds.value = String(this.game.rounds)
     this.select(this.game.course, true)
   }
   name(i: number) {

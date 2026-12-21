@@ -1,9 +1,12 @@
+import type { Series } from '../game/rounds.ts'
+
 export type Driver = { name: string; car: number; ready: boolean }
 export const MAX_DRIVERS = 4
 export const gridLanes = [-2.18, 2.18, -6.54, 6.54]
 export const driverColors = ['#ff5897', '#42e4ff', '#ffc941', '#ac91ff']
-export type Rules = { course: number; weather: number; lighting: number; pace: number }
+export type Rules = { course: number; weather: number; lighting: number; pace: number; rounds?: number }
 export type Room = Rules & {
+  series?: Series
   players: (Driver | null)[]
   minimum?: number
   host?: number

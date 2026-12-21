@@ -1,5 +1,5 @@
 import { random, TAU } from '../game/math.ts'
-import { skyway } from '../game/skyway.ts'
+import { countryName, skyway } from '../game/skyway.ts'
 import { artTexture, canvas2d } from './gpu.ts'
 type Paint = CanvasRenderingContext2D
 type Hues = [string, string, string]
@@ -462,7 +462,7 @@ export function makeSigns() {
       'SPIRE DIVE',
       'AIM FOR ◎',
       'CITY RETURN',
-      'SUNDEW',
+      countryName.toUpperCase(),
       'RIVER PASS',
       'ORCHARD',
       'MEADOWS',

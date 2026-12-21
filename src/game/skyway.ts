@@ -4,6 +4,7 @@ import { passHeight } from './valley.ts'
 export const skylineId = 3
 export const towerId = 5
 export const countryId = 6
+export const countryName = 'Meadow Run'
 export const spire = {
   x: 86,
   z: -636,

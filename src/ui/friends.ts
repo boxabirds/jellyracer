@@ -1,6 +1,7 @@
 import type { Game } from '../game/game.ts'
 import { cars } from '../game/cars.ts'
 import { courses } from '../game/circuit.ts'
+import { hasNextRound } from '../game/rounds.ts'
 import { Duel } from '../net/duel.ts'
 import {
   cleanName,
@@ -55,6 +56,7 @@ export class Friends {
   private field = get<HTMLInputElement>('friendURL')
   private share = get<HTMLButtonElement>('share')
   private submit = get<HTMLButtonElement>('ready')
+  private rounds = get<HTMLSelectElement>('roomRounds')
   private choices = cars.map((car, index) => {
     const button = document.createElement('button')
     button.style.setProperty('--paint', car.paint)
@@ -83,6 +85,11 @@ export class Friends {
     click('copyLink', () => void this.copyLink())
     click('ready', () => this.ready())
     click('createRoom', () => visit())
+    this.rounds.onchange = () => {
+      if (this.socket?.readyState === 1) {
+        this.socket.send(JSON.stringify({ type: 'rounds', count: +this.rounds.value }))
+      }
+    }
     for (const b of document.querySelectorAll<HTMLButtonElement>('#waitFor button')) {
       b.onclick = () => {
         if (this.socket?.readyState === 1)
@@ -140,8 +147,8 @@ export class Friends {
     window.addEventListener('pagehide', () => this.socket?.close())
   }
   private rules(): Rules {
-    const { course, weather, difficulty } = this.game
-    return { course, weather: weather.preset, lighting: weather.lighting, pace: difficulty }
+    const { course, weather, difficulty, rounds } = this.game
+    return { course, weather: weather.preset, lighting: weather.lighting, pace: difficulty, rounds }
   }
   private historyLabel() {
     const empty = !this.recent.list().length
@@ -310,6 +317,7 @@ export class Friends {
       }
       this.slot = data.slot
       const wasReady = this.room?.players[this.slot]?.ready
+      const roundsChanged = !first && (this.room?.rounds ?? 1) !== (data.room.rounds ?? 1)
       const room = (this.room = data.room)
       const race = this.game.online
       const me = room.players[this.slot]
@@ -362,12 +370,12 @@ export class Friends {
         this.game.finish()
         return
       }
-      if (!room.start && race && this.game.racing) {
+      if (!room.start && race && (this.game.racing || hasNextRound(race.room.series))) {
         this.interrupted()
         this.draw('The other drivers left. Share this link to race again.')
         return
       }
-      this.draw()
+      this.draw(roundsChanged && wasReady ? 'Round count changed. Ready up again to confirm.' : '')
     }
     socket.onclose = (e) => {
       if (socket !== this.socket) return
@@ -384,12 +392,12 @@ export class Friends {
         this.missing(code)
         return
       }
-      if (this.game.online && this.game.racing) this.interrupted()
+      if (this.game.online && (this.game.racing || hasNextRound(this.game.series))) this.interrupted()
       this.draw(
         e.code === 4004
           ? 'All four places are taken. Try again after the race.'
           : e.code === 4005
-            ? 'Race in progress. Reconnect for the next round.'
+            ? 'Game in progress. Reconnect after the final round.'
             : 'Connection lost. Reconnect to try again.',
       )
     }
@@ -401,6 +409,14 @@ export class Friends {
     const minimum = room?.minimum ?? 2
     const host = room && this.slot === (room.host ?? drivers[0])
     const ready = !!me?.ready
+    this.rounds.disabled = !host || ready
+    this.rounds.value = String(room ? (room.rounds ?? 1) : this.game.rounds)
+    if (room && this.game.mode === 'results' && hasNextRound(this.game.series) && get('roundReady')) {
+      const count = drivers.filter((i) => room.players[i]!.ready).length
+      text('roundReady', message || count + ' / ' + drivers.length + ' ready')
+      get('again').querySelector('span')!.textContent = ready ? 'Cancel' : 'Next round'
+      get('again').classList.toggle('primary', !ready)
+    }
     this.name.disabled = ready
     this.share.disabled = !room
     get<HTMLButtonElement>('copyLink').disabled = !room
@@ -449,6 +465,9 @@ export class Friends {
     if (this.room && !this.room.players[this.slot]?.ready) this.ready()
     else if (!this.socket) this.connect()
   }
+  nextRound() {
+    if (this.room && this.room.winner >= 0 && hasNextRound(this.room.series)) this.ready()
+  }
   private ready() {
     if (!this.socket) {
       this.connect()
@@ -467,6 +486,8 @@ export class Friends {
       this.name.value = name
       this.name.blur()
     }
-    this.socket.send(JSON.stringify({ type: 'ready', ready, name, car: this.car }))
+    this.socket.send(
+      JSON.stringify({ type: 'ready', ready, name, car: this.car, rounds: Number(this.rounds.value) }),
+    )
   }
 }

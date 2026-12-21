@@ -2,6 +2,7 @@ import { Circuit, courses } from '../../src/game/circuit.ts'
 import { cars } from '../../src/game/cars.ts'
 import { deckHalfWidth, deckSpeedLimit } from '../../src/game/skyway.ts'
 import { climates, lightingModes } from '../../src/game/weather.ts'
+import { hasNextRound, newSeries, scoreRound, validRounds } from '../../src/game/rounds.ts'
 import {
   cleanName,
   nameError,
@@ -16,7 +17,7 @@ import {
 import { RaceOrder } from './order.ts'
 
 // Live names, progress and results only exist with the socket attachments.
-// Persist just the four course settings so old links reopen the same race.
+// Persist just the game settings so old links reopen the same race.
 type Attachment = { slot: number; room: Room }
 interface Socket extends WebSocket {
   accept(): void
@@ -48,16 +49,19 @@ function rulesFrom(url: URL): Rules {
     const n = Number(url.searchParams.get(name))
     return Number.isInteger(n) && n >= 0 && n < size ? n : 0
   }
+  const rounds = Number(url.searchParams.get('rounds'))
   return {
     course: choice('course', courses.length),
     lighting: choice('lighting', lightingModes.length),
     weather: choice('weather', climates.length),
     pace: choice('pace', 3),
+    rounds: validRounds(rounds) ? rounds : 1,
   }
 }
 function openRoom(rules: Rules): Room {
   return {
     ...rules,
+    rounds: validRounds(rules.rounds) ? rules.rounds : 1,
     minimum: 2,
     players: Array(MAX_DRIVERS).fill(null),
     start: 0,
@@ -179,7 +183,9 @@ export class RaceRoom {
     if (create && exists) return reject(4006, 'Code already used.')
     if (!create && !exists && /\/\d{6}$/.test(url.pathname)) return reject(4007, 'Unknown code.')
     if (full) return reject(4004, 'All four places are taken.')
-    if (this.sockets.size && this.room.start && this.room.winner < 0) return reject(4005, 'Race in progress.')
+    // A vacant seat must not let a newcomer inherit points between rounds.
+    if (this.sockets.size && this.room.start && (this.room.winner < 0 || hasNextRound(this.room.series)))
+      return reject(4005, 'Race in progress.')
     if (!this.sockets.size) {
       if (!this.rules) {
         this.rules = rulesFrom(url)
@@ -214,13 +220,20 @@ export class RaceRoom {
     this.room.leader = winner
     this.room.order = [winner, ...(this.room.order ?? occupied(this.room)).filter((i) => i !== winner)]
     this.room.time = (now - this.room.start) / 1000
+    if (this.room.series) {
+      const completed = this.room.gates[winner] === this.circuit.gates.length
+      scoreRound(this.room.series, this.room.order, completed ? this.room.time : 0, this.room.retired)
+    }
     for (const driver of this.room.players) if (driver) driver.ready = false
     this.broadcast()
   }
   private readyGrid(now: number) {
     const room = this.room
     const slots = occupied(room)
-    if (slots.length >= (room.minimum ?? 2) && slots.every((i) => room.players[i]!.ready)) {
+    const between = room.winner >= 0 && hasNextRound(room.series)
+    if (slots.length >= (between ? 2 : (room.minimum ?? 2)) && slots.every((i) => room.players[i]!.ready)) {
+      if (between) room.series!.round++
+      else room.series = newSeries(room.rounds, room.players.length)
       room.start = now + 3500
       room.time = 0
       room.winner = -1
@@ -250,7 +263,20 @@ export class RaceRoom {
       return
     }
     const waiting = !room.start || room.winner >= 0
-    if (data?.type === 'minimum' && waiting && slot === (room.host ?? 0)) {
+    const between = room.winner >= 0 && hasNextRound(room.series)
+    const mayConfigure = waiting && !between && slot === (room.host ?? 0)
+    if (data?.type === 'rounds' && mayConfigure && !room.players[slot]!.ready) {
+      if (!validRounds(data.count) || data.count === (room.rounds ?? 1)) return
+      room.rounds = data.count
+      const { course, lighting, pace, weather, rounds } = room
+      this.rules = { course, lighting, pace, weather, rounds }
+      void this.ctx.storage?.put('rules', this.rules)
+      // Changing the length of the game needs a new ready signal from everyone.
+      for (const driver of room.players) if (driver) driver.ready = false
+      this.broadcast()
+      return
+    }
+    if (data?.type === 'minimum' && mayConfigure) {
       if (!Number.isInteger(data.count) || data.count < 2 || data.count > MAX_DRIVERS) return
       room.minimum = data.count
       this.readyGrid(now)
@@ -263,7 +289,11 @@ export class RaceRoom {
         return
       }
       if (typeof data.name !== 'string' || !Number.isInteger(data.car) || !cars[data.car]) return
+      if (data.rounds !== undefined && data.rounds !== (room.rounds ?? 1))
+        return error(socket, 'The host changed the round count. Check it and ready up again.')
       const name = cleanName(data.name)
+      if (between && name !== room.players[slot]!.name)
+        return error(socket, 'Keep the same driver name until the final round.')
       const reason = nameError(name)
       if (reason) return error(socket, reason)
       if (room.players.some((p, i) => i !== slot && p?.name.toLowerCase() === name.toLowerCase()))
@@ -329,13 +359,15 @@ export class RaceRoom {
       else this.broadcast()
       return
     }
-    if (!room.start || room.winner >= 0) {
+    const abandoned = room.winner >= 0 && hasNextRound(room.series) && occupied(room).length < 2
+    if (!room.start || (room.winner >= 0 && !abandoned)) {
       // A driver leaving the lobby must not clear the others' choices.
       this.readyGrid(Date.now())
       return
     }
     room.start = 0
     room.winner = -1
+    delete room.series
     delete room.leader
     delete room.offTrack
     delete room.order

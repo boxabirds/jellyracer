@@ -12,6 +12,7 @@ import { Weather } from './weather.ts'
 import { mallRoof } from './mall.ts'
 import { Wipers } from './wipers.ts'
 import { Nitro } from './nitro.ts'
+import { hasNextRound, newSeries, scoreRound, type Series } from './rounds.ts'
 import type { Duel } from '../net/duel.ts'
 import { gridLanes, occupied, racingSlots } from '../net/protocol.ts'
 
@@ -33,6 +34,8 @@ export class Game {
   companion = new Companion()
   selected = 0
   course = 0
+  rounds = 1
+  private soloSeries?: Series
   mode: Mode = 'garage'
   paused = false
   difficulty = 1
@@ -60,6 +63,15 @@ export class Game {
   onEvent: (notice: Notice, strength: number, car?: Car, second?: Car) => void = () => {}
   get racing() {
     return this.mode === 'race' || this.mode === 'countdown'
+  }
+  get series() {
+    return this.online ? this.online.room.series : this.soloSeries
+  }
+  get wonGame() {
+    const series = this.series
+    return this.mode === 'results' && series && series.round === series.total && series.order.length
+      ? series.order[0] === (this.online?.slot ?? 0)
+      : this.leading
   }
   get place() {
     const race = this.online
@@ -130,6 +142,7 @@ export class Game {
     this.nitro = new Nitro()
     this.rejoin.reset()
     this.online = undefined
+    this.soloSeries = undefined
     this.syncGrid()
     this.out = false
     this.rival.spec = this.rivalSpec
@@ -139,6 +152,19 @@ export class Game {
     this.rival.place(3.51, -7, -0.096)
   }
   start(race: boolean, online?: Duel) {
+    this.soloSeries = race && !online ? newSeries(this.rounds, 2) : undefined
+    this.grid(race, online)
+  }
+  nextRound() {
+    if (this.online || this.mode !== 'results' || !this.soloSeries || !hasNextRound(this.soloSeries)) return
+    this.soloSeries.round++
+    this.grid(true)
+  }
+  restart() {
+    if (this.online || !(this.racing || this.mode === 'roam')) return
+    this.grid(this.racing)
+  }
+  private grid(race: boolean, online?: Duel) {
     this.remainder = 0
     this.nitro = new Nitro()
     this.out = false
@@ -214,7 +240,16 @@ export class Game {
     if (this.mode === 'results') return
     this.mode = 'results'
     this.nitro.interrupt(this.player)
-    this.onEvent('finish', +this.leading)
+    if (this.soloSeries) {
+      const win = this.leading
+      scoreRound(
+        this.soloSeries,
+        win ? [0, 1] : [1, 0],
+        win ? this.lap.finish : this.aiLap.finish,
+        this.out ? [0] : [],
+      )
+    }
+    this.onEvent('finish', +this.wonGame)
     for (const car of this.drivers) {
       car.nitro = 0
       car.vx = car.vz = car.speed = car.lateral = car.yaw = car.slip = car.brake = 0

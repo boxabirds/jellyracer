@@ -62,7 +62,7 @@ try {
         const problems = []
         const selector =
           mode === 'settings' || mode === 'friends' || mode === 'join' || mode === 'tracks'
-            ? '#panel button,#panel input,#panel select,#panel label,#panel a'
+            ? '#panel button,#panel input,#panel select,#panel label,#panel a,#panel #title,#roomCourse,#waitFor span'
             : mode === 'garage'
               ? '#buttons button,#github,#garage button,#credit,#model,.identity h1,.specInfo'
               : '#rank,#navigation,#buttons button,#touch button,#radioToast,#mapWrap,#gauge,#nitro,#count:not(:empty),#note,#drift:not(:empty),#regain'
@@ -104,6 +104,7 @@ try {
   }
   await scan('garage')
   await tap('#race')
+  await p.selectOption('#courseRounds', '10')
   await scan('tracks')
   await tap('#course3')
   await tap('#close')
@@ -135,6 +136,8 @@ try {
   assert.equal(await p.inputValue('#inviteCode'), '007-123')
   await tap('#createRoom')
   await p.locator('#ready').filter({ hasText: 'Ready' }).waitFor()
+  assert.equal(await p.inputValue('#roomRounds'), '10')
+  await p.selectOption('#roomRounds', '3')
   assert.equal(await p.locator('#roomCar3').getAttribute('aria-pressed'), 'true')
   assert.match(await p.locator('#roomNitro').textContent(), /3×.*7\.5s.*15s/)
   await scan('friends')
@@ -145,6 +148,8 @@ try {
   await tap('#roomCar3')
   await tap('#ready')
   await p.locator('#ready').filter({ hasText: 'Change selection' }).waitFor()
+  assert.equal(await p.inputValue('#roomRounds'), '3')
+  assert.ok(await p.isDisabled('#roomRounds'))
   assert.ok(await p.locator('#driverName').isDisabled())
   assert.equal(await p.locator('#roomCar3').getAttribute('aria-pressed'), 'true')
   assert.ok(

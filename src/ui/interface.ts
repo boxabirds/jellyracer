@@ -10,6 +10,7 @@ import { targetZ } from '../game/skyway.ts'
 import { stops } from '../game/tour.ts'
 import { climates, lightingModes } from '../game/weather.ts'
 import { Records } from '../game/records.ts'
+import { hasNextRound, roundPoints, validRounds, type Series } from '../game/rounds.ts'
 import type { Chase } from '../render/camera.ts'
 import { Photo } from '../render/photo.ts'
 import type { Stage } from '../render/stage.ts'
@@ -228,7 +229,10 @@ export class Interface {
       if (!event.detail) game.boost()
     })
     click('again', () => this.rematch())
-    click('restart', () => this.start(game.mode !== 'roam'))
+    click('restart', () => {
+      this.prepareStart()
+      game.restart()
+    })
     byId('shade').addEventListener('click', (e) => {
       if (e.target === byId('shade') && this.pane !== 'results') this.close()
     })
@@ -310,6 +314,7 @@ export class Interface {
       const prefs = preferences()
       this.volumeIcon()
       if (Number.isInteger(prefs.pace) && difficulties[prefs.pace]) game.difficulty = prefs.pace
+      if (validRounds(prefs.rounds)) game.rounds = prefs.rounds
       if (typeof prefs.weather === 'boolean') game.weather.enabled = prefs.weather
       if (Number.isInteger(prefs.climate) && climates[prefs.climate]) game.weather.preset = prefs.climate
       if (Number.isInteger(prefs.quality) && renderScales[prefs.quality]) {
@@ -341,7 +346,12 @@ export class Interface {
       show('recentGames', false)
       byId('friends').title = 'Open the online game to race a friend'
       byId('friends').querySelector('span')!.textContent = 'Race online ↗'
-    } else if (invite) this.invite(new URL(location.href).searchParams.has('host') ? undefined : invite)
+    } else if (invite) {
+      const params = new URL(location.href).searchParams
+      const rounds = Number(params.get('rounds'))
+      if (params.has('host') && validRounds(rounds)) game.rounds = rounds
+      this.invite(params.has('host') ? undefined : invite)
+    }
   }
   private rooms(recent = false, missing = '') {
     if (document.documentElement.hasAttribute('data-portable')) return this.invite()
@@ -361,6 +371,7 @@ export class Interface {
       url.searchParams.set('host', '1')
       url.searchParams.set('course', String(this.game.course))
       url.searchParams.set('car', String(this.game.selected))
+      url.searchParams.set('rounds', String(this.game.rounds))
       window.open(url.href, '_blank', 'noopener,noreferrer')
       return
     }
@@ -375,7 +386,13 @@ export class Interface {
     this.friends.draw()
   }
   private rematch() {
-    if (this.game.online) {
+    if (hasNextRound(this.game.series)) {
+      if (this.game.online) this.friends.nextRound()
+      else {
+        this.prepareStart()
+        this.game.nextRound()
+      }
+    } else if (this.game.online) {
       this.lobby()
       this.friends.rematch()
     } else this.start(true)
@@ -389,6 +406,7 @@ export class Interface {
       view: this.chase.view,
       wide: this.chase.inside ? this.exterior === 1 : this.chase.far,
       pace: this.game.difficulty,
+      rounds: this.game.rounds,
       quality: this.quality,
       motion: this.stage.motionBlur,
       monitor: byId<HTMLInputElement>('monitor').checked,
@@ -493,7 +511,10 @@ export class Interface {
     text('garageNitro', nitroStats(car))
     byId('nitro').title = nitroStats(car) + ' (Space)'
     text('courseName', circuit.name)
-    text('length', (circuit.length / 1000).toFixed(2) + ' km')
+    text(
+      'length',
+      this.game.rounds > 1 ? this.game.rounds + ' rounds' : (circuit.length / 1000).toFixed(2) + ' km',
+    )
     document
       .querySelectorAll<HTMLButtonElement>('.dot')
       .forEach((el, i) => el.setAttribute('aria-pressed', String(i === selected)))
@@ -528,7 +549,8 @@ export class Interface {
         this.pane === 'tracks' &&
         (button === 'LB' ||
           button === 'RB' ||
-          (document.activeElement !== byId('coursePace') && (button === 'Left' || button === 'Right')))
+          (!(document.activeElement instanceof HTMLSelectElement) &&
+            (button === 'Left' || button === 'Right')))
       ) {
         this.picker.step(button === 'Right' || button === 'RB' ? 1 : -1)
         byId('startRace').focus({ preventScroll: true })
@@ -645,10 +667,13 @@ export class Interface {
       this.note(game.wipers.active ? 'Wipers on' : 'Wipers off')
     } else if (code === 'Enter' && game.mode === 'roam') this.start(true)
   }
-  private start(race: boolean) {
+  private prepareStart() {
     if (this.pane) this.close(false)
     this.noteUntil = 0
     this.lastMode = ''
+  }
+  private start(race: boolean) {
+    this.prepareStart()
     this.game.start(race)
   }
   private garage() {
@@ -702,8 +727,13 @@ export class Interface {
     byId<HTMLInputElement>('volume').value = String(this.sound.volume * 100)
     if (pane === 'results') {
       show('nextCircuit', false)
+      byId('again').querySelector('span')!.textContent = hasNextRound(game.series) ? 'Next round' : 'Rematch'
       byId('again').classList.add('primary')
       byId('again').focus({ preventScroll: true })
+      if (game.series) {
+        this.seriesResults(game.series)
+        return
+      }
       if (game.online) {
         const { room } = game.online
         const winner = room.players[room.winner]!
@@ -749,16 +779,7 @@ export class Interface {
       const time = game.lap.finish
       const improved = this.records.finish(game.course, game.lap.splits, game.leading ? game.racePace : -1)
       const record = this.records.list[game.course].time
-      if (game.leading) {
-        const next = this.records.next(game.course)
-        show('nextCircuit', true)
-        byId('again').classList.remove('primary')
-        const button = byId('nextCircuit')
-        button.innerHTML = icon(next < 0 ? 'trophy' : 'arrow') + '<span></span>'
-        button.querySelector('span')!.textContent =
-          next < 0 ? 'View trophies' : 'Next · ' + this.picker.name(next)
-        button.focus({ preventScroll: true })
-      }
+      if (game.leading) this.offerCircuit()
       text('resultTime', clock(time))
       const medal = game.leading ? icon('trophy') : icon('flag')
       const gap = game.aiLap.finish
@@ -773,6 +794,85 @@ export class Interface {
         <div class="resultRow">${icon('tire')}Longest drift<strong>${Math.round(game.driftBest)} m</strong></div>
         <div class="resultRow">${icon('star')}Jelly bumps<strong>${game.playerBumps}</strong></div>`
     }
+  }
+  private offerCircuit() {
+    const next = this.records.next(this.game.course)
+    show('nextCircuit', true)
+    byId('again').classList.remove('primary')
+    const button = byId('nextCircuit')
+    button.innerHTML = icon(next < 0 ? 'trophy' : 'arrow') + '<span></span>'
+    button.querySelector('span')!.textContent =
+      next < 0 ? 'View trophies' : 'Next · ' + this.picker.name(next)
+    button.focus({ preventScroll: true })
+  }
+  private seriesResults(series: Series) {
+    const { game } = this
+    const { total, round, order, points, best } = series
+    const final = round === total
+    const room = game.online?.room
+    const me = game.online?.slot ?? 0
+    const finish = room?.order ?? (game.leading ? [0, 1] : [1, 0])
+    const retired = room?.retired ?? (game.out ? [0] : [])
+    const name = (slot: number) => room?.players[slot]?.name ?? (slot === 0 ? 'You' : 'Mochi')
+    const champion = order[0]
+    const winner = finish[0]
+    const title = byId('title')
+    title.innerHTML = icon(final ? 'trophy' : 'flag') + '<span></span>'
+    title.querySelector('span')!.textContent = final
+      ? champion === me
+        ? 'You win!'
+        : name(champion) + ' wins'
+      : 'Round ' + round + ' / ' + total
+    const time = room
+      ? room.gates[winner] === game.circuit.gates.length
+        ? room.time
+        : 0
+      : game.leading
+        ? game.lap.finish
+        : game.aiLap.finish
+    const score = (n: number) => n + (n === 1 ? ' pt' : ' pts')
+    text(
+      'resultTime',
+      final
+        ? score(points[champion])
+        : time
+          ? clock(time)
+          : '+' + score(roundPoints(finish, winner, retired)),
+    )
+    byId('resultMeta').innerHTML = `
+      <div class="resultCourse">${game.circuit.name} · ${final ? 'Final standings' : 'Standings'}</div>
+      <div class="record" id="roundResult"></div>
+      <div id="standings" class="seriesTable"></div>
+      <div class="seriesNote"><span id="scoreNote"></span><span id="roundReady" role="status"></span></div>`
+    const who = winner === me ? 'You' : name(winner)
+    text('roundResult', who + ' won round ' + round + (final && time ? ' · ' + clock(time) : ''))
+    for (const [i, slot] of order.entries()) {
+      const row = document.createElement('div')
+      row.classList.toggle('you', slot === me)
+      const driver = document.createElement('span')
+      driver.textContent = i + 1 + '  ' + name(slot)
+      const gain = document.createElement('small')
+      gain.textContent = retired.includes(slot) ? 'DNF' : '+' + roundPoints(finish, slot, retired)
+      const total = document.createElement('strong')
+      total.textContent = score(points[slot])
+      row.append(driver, gain, total)
+      byId('standings').append(row)
+    }
+    let note = '1 point per rival beaten'
+    if (!room && !game.out) {
+      const improved = this.records.finish(game.course, game.lap.splits, game.leading ? game.racePace : -1)
+      if (improved) note = 'New personal best · ' + clock(game.lap.finish)
+      else if (!game.leading) note = 'Your time · ' + clock(game.lap.finish)
+    }
+    if (final && points[champion] === points[order[1]]) {
+      note =
+        best[champion] !== best[order[1]]
+          ? 'Fastest win breaks the tie · ' + clock(best[champion] / 1000)
+          : 'Final round breaks the tie'
+    }
+    text('scoreNote', note)
+    if (room && !final) this.friends.draw()
+    if (!room && final && game.wonGame) this.offerCircuit()
   }
   private close(home = true) {
     if ((this.pane === 'results' || this.pane === 'friends') && home) {
@@ -1095,6 +1195,9 @@ export class Interface {
       show('hud', driving)
       show('buttons', mode !== 'results')
       show('raceInfo', game.racing)
+      const series = game.series
+      show('roundInfo', !!series)
+      if (series) text('roundInfo', 'Round ' + series.round + ' / ' + series.total)
       show('roamInfo', !game.racing)
       show('reset', game.canRecover)
       show('navigation', game.racing)

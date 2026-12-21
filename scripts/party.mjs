@@ -81,6 +81,7 @@ try {
   await a.click('#createRoom')
   await a.click('[data-count="4"]')
   await a.locator('[data-count="4"][aria-pressed=true]').waitFor()
+  if (!full) await a.selectOption('#roomRounds', '3')
   await a.click('#share')
   const url = await a.evaluate(() => window.invite)
   assert.match(new URL(url).pathname, /^\/\d{6}$/)
@@ -91,6 +92,9 @@ try {
   assert.equal(await rejected(a, '?create=1'), 4006)
   await ready(a, 0)
   const b = await open(url, 1)
+  await b.locator('#otherDriver').filter({ hasText: names[0] }).waitFor()
+  assert.ok(await b.isDisabled('#roomRounds'))
+  assert.equal(await b.inputValue('#roomRounds'), full ? '1' : '3')
   await ready(b, 1)
   await b.locator('#ready').filter({ hasText: 'Change selection' }).waitFor()
   assert.equal(await a.evaluate(() => game.mode), 'garage')
@@ -260,11 +264,47 @@ try {
     assert.ok(winners.every(([slot, , time]) => slot === 3 && time === winners[0][2]))
     assert.deepEqual(winners[0][1], [3, 2, 1, 0])
     console.log('Results', winners[0])
+    await each((p) => p.locator('#again').filter({ hasText: 'Next round' }).waitFor())
+    await a.click('#again')
+    await c.locator('#roundReady').filter({ hasText: '1 / 4 ready' }).waitFor()
+    await shot(c, 'next-round')
+    await a.click('#again')
+    await c.locator('#roundReady').filter({ hasText: '0 / 4 ready' }).waitFor()
+    for (const round of [2, 3]) {
+      await each((p) => p.click('#again'))
+      await mode('countdown')
+      const starts = await each((p) => p.evaluate(() => game.online.room.start))
+      assert.equal(new Set(starts).size, 1)
+      await each((p) =>
+        p
+          .locator('#roundInfo')
+          .filter({ hasText: 'Round ' + round + ' / 3' })
+          .waitFor(),
+      )
+      await mode('race')
+      const winner = round === 2 ? d : a
+      for (const p of racers.filter((p) => p !== winner)) {
+        await p.evaluate(() => {
+          game.out = true
+          game.online.offTrack()
+        })
+      }
+      await mode('results')
+      const scores = await each((p) => p.evaluate(() => game.series))
+      for (const result of scores) assert.deepEqual(result, scores[0])
+      assert.deepEqual(scores[0].points, round === 2 ? [0, 0, 0, 6] : [3, 0, 0, 6])
+      console.log('Round', round, scores[0])
+    }
+    await a.locator('#title').filter({ hasText: 'Kai wins' }).waitFor()
+    assert.equal(await d.innerText('#again'), 'Rematch')
+    assert.deepEqual(await each((p) => p.evaluate(() => game.wonGame)), [false, false, false, true])
   }
   await shot(d, 'winner')
   await shot(c, 'result-mobile')
   await each((p) => p.click('#again'))
   await mode('countdown')
+  if (!full)
+    assert.deepEqual(await a.evaluate(() => [game.series.round, game.series.points]), [1, [0, 0, 0, 0]])
   assert.ok(racers.every((p) => p.url() === url))
   await each((p) => p.locator('#nitro').waitFor())
   await mode('race')
@@ -285,6 +325,7 @@ try {
   assert.equal(await item.locator('strong').innerText(), label)
   const e = await open(url, 1)
   await e.click('[data-count="3"]')
+  assert.equal(await e.inputValue('#roomRounds'), full ? '1' : '3')
   await e.locator('[data-count="3"][aria-pressed=true]').waitFor()
   await ready(e, 1)
   await item.click()

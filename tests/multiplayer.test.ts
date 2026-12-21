@@ -256,8 +256,114 @@ function session(room: Room) {
     wake() {
       server = wake()
     },
+    advance(seconds: number) {
+      const start = Date.now() - seconds * 1000
+      for (const s of sockets) s.saved.room.start = start
+      server = wake()
+      return start
+    },
   }
 }
+
+test('only the host can choose valid rounds before the start and everyone confirms the new length', () => {
+  const group = session(lobby(2))
+  group.tell(1, { type: 'rounds', count: 3 })
+  for (const count of [0, -1, '4', 1.4, 11]) group.tell(0, { type: 'rounds', count })
+  assert.equal(group.room.rounds, undefined)
+  group.ready(1)
+  group.tell(0, { type: 'rounds', count: 10 })
+  group.wake()
+  assert.equal(group.room.rounds, 10)
+  assert.ok(group.room.players.every((player) => !player?.ready))
+  group.ready(0)
+  group.tell(0, { type: 'rounds', count: 2 })
+  group.tell(1, { type: 'ready', ready: true, name: 'Mira', car: 0, rounds: 1 })
+  assert.equal(group.sockets[1].latest?.type, 'error')
+  assert.equal(group.room.start, 0)
+  group.ready(1)
+  group.tell(0, { type: 'rounds', count: 2 })
+  assert.equal(group.room.series?.total, 10)
+})
+
+test('ordered finishes carry across rounds and hibernation, then reset for a rematch', () => {
+  const group = session({ ...lobby(4), rounds: 2 })
+  const circuit = new Circuit()
+  const race = (winner: number, seconds: number) => {
+    const start = group.advance(seconds)
+    for (const [i, gate] of circuit.gates.entries()) {
+      const pose: Pose = [
+        gate.x,
+        gate.z,
+        gate.heading,
+        Math.sin(gate.heading) * 25,
+        -Math.cos(gate.heading) * 25,
+        0,
+        4300,
+        4,
+        1,
+        0,
+        0,
+        0,
+        i + 1,
+        gate.s,
+      ]
+      group.tell(winner, { type: 'pose', start, pose })
+    }
+    assert.equal(group.room.winner, winner)
+    group.wake()
+    for (const socket of group.sockets) assert.deepEqual(socket.saved.room.series, group.room.series)
+  }
+  for (const slot of [2, 3, 0, 1]) group.ready(slot)
+  race(1, 70)
+  assert.deepEqual(group.room.series?.points, [2, 3, 1, 0])
+  group.tell(0, { type: 'rounds', count: 1 })
+  group.tell(0, { type: 'minimum', count: 3 })
+  assert.equal(group.room.rounds, 2)
+  assert.equal(group.room.minimum, 2)
+  group.ready(0, 'Changed')
+  assert.equal(group.sockets[0].latest?.type, 'error')
+  group.ready(0)
+  group.tell(0, { type: 'ready', ready: false })
+  for (const slot of [1, 2, 3]) group.ready(slot)
+  group.wake()
+  assert.equal(group.room.winner, 1)
+  group.ready(0)
+  assert.equal(group.room.series?.round, 2)
+  assert.deepEqual(group.room.gates, [0, 0, 0, 0])
+  race(0, 80)
+  assert.deepEqual(group.room.series?.points, [5, 5, 2, 0])
+  assert.deepEqual(group.room.series?.order, [1, 0, 2, 3])
+  for (const slot of [0, 1, 2, 3]) group.ready(slot)
+  assert.equal(group.room.series?.round, 1)
+  assert.deepEqual(group.room.series?.points, [0, 0, 0, 0])
+  assert.deepEqual(group.room.series?.best, [0, 0, 0, 0])
+})
+
+test('Pro retirements clear between rounds and losing the rest of the grid abandons the scorecard', () => {
+  const group = session({ ...lobby(4), minimum: 4, rounds: 3, course: 3, pace: 2 })
+  for (const slot of [0, 1, 2, 3]) group.ready(slot)
+  const start = group.advance(8)
+  for (const slot of [0, 1, 2, 2]) group.tell(slot, { type: 'offTrack', start })
+  assert.deepEqual(group.room.series?.points, [0, 0, 0, 3])
+  assert.deepEqual(group.room.series?.best, [0, 0, 0, 0])
+  group.disconnect(0)
+  assert.equal(group.room.host, 1)
+  for (const slot of [1, 2, 3]) group.ready(slot)
+  assert.equal(group.room.series?.round, 2)
+  assert.deepEqual(group.room.order, [1, 2, 3])
+  assert.equal(group.room.retired, undefined)
+  const second = group.advance(10)
+  group.tell(2, { type: 'offTrack', start })
+  assert.equal(group.room.retired, undefined)
+  for (const slot of [1, 3]) group.tell(slot, { type: 'offTrack', start: second })
+  assert.deepEqual(group.room.series?.points, [0, 0, 2, 3])
+  group.disconnect(1)
+  group.disconnect(2)
+  assert.equal(group.room.start, 0)
+  assert.equal(group.room.rounds, 3)
+  assert.equal(group.room.series, undefined)
+  assert.equal(group.room.host, 3)
+})
 
 test('a host can reserve seats, reject duplicate names across the entire grid and switch hosts', () => {
   const group = session(lobby(3))

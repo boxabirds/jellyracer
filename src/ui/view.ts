@@ -1,11 +1,21 @@
 import { icon, type Icon } from './icons.ts'
 import { gauge } from './map.ts'
 import { cars, type CarSpec } from '../game/cars.ts'
+import { MAX_ROUNDS } from '../game/rounds.ts'
 import brand from './brand.svg?raw'
 import { version } from '../../package.json'
 
 export function nitroStats({ nitro }: CarSpec) {
   return `${nitro.multiplier}× nitro · ${nitro.duration}s · ${nitro.recharge}s recharge`
+}
+
+export function roundPicker(id: string) {
+  return `<div class="roundPicker">
+    <label for="${id}">Rounds</label>
+    <select id="${id}" title="Number of races on this circuit">
+      ${Array.from({ length: MAX_ROUNDS }, (_, i) => `<option>${i + 1}</option>`).join('')}
+    </select>
+  </div>`
 }
 
 function circle(action: string, glyph: Icon, title: string, extra = '') {
@@ -86,7 +96,7 @@ export const view = `
   <section id="rank">
     <div id="raceInfo">
       <div class="standing"><strong id="place"></strong><em id="fieldSize">/ 2</em></div>
-      <div class="splits"><span id="gates" class="eyebrow"></span><div id="time"></div></div>
+      <div class="splits"><div id="roundInfo" class="eyebrow" hidden></div><span id="gates" class="eyebrow"></span><div id="time"></div></div>
     </div>
     <div id="roamInfo">
       <span class="eyebrow">${icon('compass')} Free roam</span>
@@ -143,6 +153,7 @@ export const view = `
     <div id="friendsPane" hidden>
       <div id="roomBar">
         <div id="roomCourse" class="eyebrow"></div>
+        ${roundPicker('roomRounds')}
         <div id="waitFor" role="group" aria-label="Minimum number of drivers">
           <span>Wait for</span>
           ${[2, 3, 4].map((n) => `<button type="button" data-count="${n}" aria-label="Wait for ${n} drivers">${n}</button>`).join('')}
@@ -194,6 +205,7 @@ export const view = `
       </footer>
     </div>
     <div id="helpPane" hidden>
+      <p>Choose 1–${MAX_ROUNDS} rounds on a circuit. Earn one point per driver you beat in each race. Ties go to the fastest winning time, then the better final-round finish. In multiplayer the host picks the count and everyone selects Next round to continue.</p>
       <p>Hold Space, the lightning bolt or gamepad A through the countdown to boost at Go. Release before Go to save it. During the race, tap to boost. Hold Q as you steer to drift.</p>
       <p>Standard nitro gives 2× speed for 5 seconds and recharges in 20 seconds. Boba Jet has the lowest base speed but gets 3× speed for 7.5 seconds and recharges in 15 seconds.</p>
       <p>Press Tab or tap the steering wheel for the driver's view. Use E or the windscreen button to switch the wipers on or off. They start automatically in rain on Cruise and Sport. On Pro you control them manually.</p>

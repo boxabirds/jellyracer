@@ -9,8 +9,9 @@ import { fieldSamples, fieldSize, Hills, waterLine } from '../src/render/hills.t
 import { crosses } from '../worker/src/room.ts'
 import type { Pose } from '../src/net/protocol.ts'
 
-test('Sundew Valley crosses the river twice, climbs the pass and connects to both city streets', () => {
+test('Meadow Run crosses the river twice, climbs the pass and connects to both city streets', () => {
   const circuit = new Circuit(countryId)
+  assert.equal(circuit.name, 'Meadow Run')
   assert.equal(circuit.track, track)
   assert.equal(circuit.gates.length, 15)
   assert.equal(track.country, true)

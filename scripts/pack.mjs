@@ -59,6 +59,10 @@ Cars 1–3 get 2× speed for 5 seconds and recharge in 20 seconds.
 Press 4 for Boba Jet. It has the lowest base speed and the strongest
 nitro, with 3× speed for 7.5 seconds and a 15-second recharge.
 
+Choose 1 to 10 rounds beside Difficulty. Each round is one race on the
+selected circuit. You earn a point for every driver you beat. Choose
+Next round to keep playing. Rematch starts the scores over.
+
 For a first run try the Ramune RS. Pin Central Line in free roam
 and drive straight ahead. Mochi will meet you beside the star.
 For a slide, tap Q as you steer and roll back onto the throttle.
@@ -66,7 +70,7 @@ Choose Skyline Rush to race through the towers. Stay on the throttle
 up the jump and vertical loops. Follow the cyan arrows if you miss a turn.
 In Mall Chase, watch out for stacks of shoppers. In Spire Dive, aim
 for the shaft and follow the tunnel uphill to Peach Heights. In
-Sundew Valley, ease off as you cross the bridge into Blossom Bend.
+Meadow Run, ease off as you cross the bridge into Blossom Bend.
 
 Race online opens the live Cloudflare game in a separate browser tab.
 There, pick your name and car and share the link or six-digit code with

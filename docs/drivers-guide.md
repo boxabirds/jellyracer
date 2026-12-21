@@ -52,7 +52,11 @@ The HUD shows how far you slid. The Sakura recorded 21.37 metres in this run. Th
 
 ## Race or explore
 
-![Play opens the circuit carousel, with a track diagram, distance, gate count and difficulty selector](circuits.jpg)
+![Meadow Run in the circuit picker with three rounds selected](circuits.jpg)
+
+Choose **Rounds** beside Difficulty. One round is a single race. Choose up to ten to play a series on the same circuit. Each race has a fresh start and a full nitro tank. Your browser remembers your choice for quick races.
+
+Earn one point for each rival you beat. A driver who retires gets zero. The most points after the last round wins. Ties go to the fastest winning time, then to the better finish in the final round. Personal bests and trophies still count for each individual solo race. **Restart** retries the current solo round and keeps earlier points.
 
 Every circuit is open from the start. Beat Mochi on a circuit to put a trophy beside its name. Choose **Next** on the results screen to highlight the next circuit you have yet to win. **Rematch** keeps the current circuit. Press **Space** in the garage to skip straight to the selected race.
 
@@ -64,7 +68,7 @@ Every circuit is open from the start. Beat Mochi on a circuit to put a trophy be
 | [Skyline Rush](https://jellyracer.away.software/?map=skyline) | 4.85 km | 14 |
 | [Mall Chase](https://jellyracer.away.software/?map=mall) | 2.28 km | 11 |
 | [Spire Dive](https://jellyracer.away.software/?map=tower) | 4.74 km | 15 |
-| [Sundew Valley](https://jellyracer.away.software/?map=country) | 4.13 km | 15 |
+| [Meadow Run](https://jellyracer.away.software/?map=country) | 4.13 km | 15 |
 
 Pass the gates in order. The final gate is the finish. The map marks your next gate in pink. Beat Mochi to earn a trophy. The circuit picker remembers your best time and your highest trophy independently. The pacing options are **Cruise**, **Sport** and **Pro**. If you change pace mid-race, the lowest setting used counts for the trophy.
 
@@ -88,7 +92,7 @@ On the way back, the round tunnel opens into a lit underpass beneath the waterfr
 
 Both [`?map=tower`](https://jellyracer.away.software/?map=tower) and [`?map=spire`](https://jellyracer.away.software/?map=spire) select Spire Dive in the garage.
 
-### Sundew Valley
+### Meadow Run
 
 [Try a morning run in the Boba Jet](https://jellyracer.away.software/?map=country&car=boba&time=morning). Cross Sundew Bridge and brake before the cherry trees at Blossom Bend. The route winds through the apricot orchard and climbs among the firs. Watch for the yellow chevrons on the tight turn at Sundew Pass.
 
@@ -108,14 +112,16 @@ The route cuts through the Orbit Hotel, rolls over the skyline and dives into th
 
 Choose **Play against a friend** or press **J** in the garage.
 
-1. **Host** a race with **Host a game**, or pick a circuit and difficulty in the carousel and choose **Race a friend**. For a group of three or four, set **Wait for** before everyone presses Ready. The default is two.
+1. **Host** a race with **Host a game**, or pick a circuit in the carousel and choose **Race a friend**. The host can set **Rounds** and **Wait for** in the lobby. Changing the number of rounds clears ready checks so everyone can confirm the new length.
 2. **Share** the link or read out the six digits. The code looks like `012-345` and the link looks like `jellyracer.away.software/012345`. Tap the code to copy the link.
 3. **Join** by opening the link or by entering the code under **Play against a friend**. The dash is automatic. You can paste the link there too.
 4. Choose a name and car, then press **Ready**. Everyone can pick the same car. Names must be distinct and pass a basic profanity check. The countdown starts once the group reaches the requested size and every connected driver is ready.
 
 ![Four drivers on the starting grid](grid.jpg)
 
-Choose **Rematch** on the results screen to ready up again on the same link. You can change your selection while waiting. Coming back another day? Open **Recent games** in the garage. This browser keeps the last six rooms with your name and car. The × removes an entry from this device. Anyone with the original link or code can reopen the same circuit, difficulty, weather and lighting.
+Between races, choose **Next round** on the standings screen. The next countdown starts when all remaining drivers are ready. After the last race, choose **Rematch** to play again on the same link with the scores reset. You can change your selection while waiting.
+
+Coming back another day? Open **Recent games** in the garage. This browser keeps the last six rooms with your name and car. The × removes an entry from this device. Anyone with the original link or code can reopen the same circuit, round count, difficulty, weather and lighting.
 
 The map, name tags and results use the same colour for each driver. The room decides the order, keeping the previous positions for gaps under 30 cm between gates. The first valid finish wins. On Skyline Rush in Pro, leaving an open edge eliminates that driver. The others keep racing until one finishes or only one remains. If only one person stays connected, they return to the lobby. Opening settings during a live race leaves the clock running.
 

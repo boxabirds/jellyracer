@@ -10,7 +10,7 @@ The modelling language is [Sculta](https://github.com/wrong-nebula/sculta). The 
 
 - `npm run models` runs the kernel in strict mode and rejects failed evaluations and approximate boolean operations. It writes `public/models/*.glb`, with editable generated programs and four-view previews in `captures/sculta/`.
 - `npm run models -- sakura ramune yuzu boba wheel` rebuilds just that selection.
-- `npm run models -- fir orchard cottage windmill sails lamb blossoms bunny` rebuilds the eight Sculta models for Sundew Valley.
+- `npm run models -- fir orchard cottage windmill sails lamb blossoms bunny` rebuilds the eight Sculta models for Meadow Run.
 - Streets, architecture, shop signs, the sky and the race fixtures are made at runtime. Blocks batch their geometry by material. A local canvas atlas draws shop fronts, interior layers, illustrated posters and signage. The menu links to [Scott Sun’s Jelly Baby](https://github.com/scottstts/Jelly-Baby).
 
 ## The simulation
@@ -47,7 +47,7 @@ Random lighting chooses one of the four fixed sun positions at race start. The s
 
 The Spire return tunnel passes under the street at the waterfront. The asphalt mesh in `src/render/underpass.ts` follows the final climb through a 62 metre opening. Its cross sections use the same arc length lookup as the tyre model. There is still a flat roadway over the covered portion. The retaining walls extend into the round bore, and the camera adjusts to the roof height before blending into street view over the last 30 metres. `tests/underpass.test.ts` casts rays at the road surface and checks the full camera transition for both aspect ratios and all three views.
 
-## Sundew Valley
+## Meadow Run
 
 The 4,129 metre route starts on the city grid and finishes with the same two turns as Spire Dive. Two bridges connect the riverfront to eight banked rural bends. The centreline follows the hills before the game measures distance, so steering, suspension, progress, camera, online gate checks and the minimap agree on the slope. At the highest point the road is 68 metres above the city.
 
@@ -89,7 +89,9 @@ Jelly FM uses two local media elements, crossfades, per-song loudness trims and 
 
 Each six-digit code identifies a Cloudflare Durable Object bound as `ROOMS`. The UI groups the digits in threes. Both `/012345` and `/012-345` load the same game and resolve to the same object. Old `?room=` links still work. The host requests a fresh code and retries on a collision. Guests entering an unknown numeric code return to the entry form. Codes are shareable identifiers. Anyone with the code can join an open lobby.
 
-The object stores only the circuit, pace, weather and lighting for a future visit. Active driver names, selections, grid slots, readiness and results live with the WebSocket attachments across hibernation. The browser stores its six most recent rooms, including the local name, car and other driver names, under `jellyracer.rooms.v1`. Removing a recent entry affects only that browser.
+The object stores the circuit, round count, pace, weather and lighting for a future visit. Older rooms default to one round. Active driver names, selections, grid slots, readiness and scores live with the WebSocket attachments across hibernation. The browser stores its six most recent rooms, including the local name, car and other driver names, under `jellyracer.rooms.v1`. Removing a recent entry affects only that browser.
+
+The Worker and the solo game both use `src/game/rounds.ts` to score a series. The Worker locks the grid until the final result, so a late joiner cannot take over another driver's points. All remaining drivers must confirm each new round. Two or more can continue if someone leaves. With one driver left the room returns to the lobby and clears the scores.
 
 The host sets the minimum grid size from two to four. The server checks driver names and schedules the start 3.5 seconds ahead when every connected driver is ready and the minimum is met. A race in progress is closed to new entries. The host role passes to another driver on disconnect. Rematch reuses the connection, code and selections and resets each car’s progress and nitro.
 
@@ -173,7 +175,7 @@ Mobile tests use 13 browser sizes from 320 × 568 to 1024 × 768 and cover both 
 
 ### Live multiplayer checks
 
-For Sundew Valley, four separate Chrome sessions raced on the local Cloudflare Worker using all four cars. Each session saw all four cars cross Sundew Bridge and climb Windmill Ridge. The clients agreed on the order and finishing time of 1:52.214. The same room accepted a rematch, two departures and a new three-driver race after reload. The fixed-input timing test in `tests/multiplayer.test.ts` compares a 60 Hz frame schedule with 12, 8, 5 and 4 Hz schedules for the same start, nitro and gate crossing.
+For Meadow Run, four separate Chrome sessions raced on the local Cloudflare Worker using all four cars. Each session saw all four cars cross Sundew Bridge and climb Windmill Ridge. The clients agreed on the order and finishing time of 1:52.214. The same room accepted a rematch, two departures and a new three-driver race after reload. The fixed-input timing test in `tests/multiplayer.test.ts` compares a 60 Hz frame schedule with 12, 8, 5 and 4 Hz schedules for the same start, nitro and gate crossing.
 
 Independent Chrome sessions connected to the public 1.6.0 Worker, build `78138d51973daaab`. The tests used WebSockets and separate scripted inputs on one Mac. They exercise the deployed room and client code. The results do not measure long-distance latency.
 
@@ -219,7 +221,7 @@ The 22.6-second detour recording follows a Ramune RS from the garage through cir
 
 ## Measurements
 
-### Sundew Valley
+### Meadow Run
 
 On the Apple M2, `scripts/sections.mjs` measured the same ten fixed views at 1280 × 832 before and after the scenery changes in 1.10.2. The camera follows the Ramune RS in midday light. Each sample includes the road reflection where it is visible. The harness waits for the GPU every four frames. These measurements cover rendering only. They exclude physics, audio and the HUD.
 

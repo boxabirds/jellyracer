@@ -40,7 +40,7 @@ export function celebration(stage: Stage) {
   shower.frustumCulled = false
   stage.scene.add(shower)
   return (game: Game) => {
-    shower.visible = game.mode === 'results' && game.leading && game.celebration < 9.4
+    shower.visible = game.mode === 'results' && game.wonGame && game.celebration < 9.4
     if (shower.visible) timer.value.set(game.player.x, game.player.z, game.celebration)
   }
 }

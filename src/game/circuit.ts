@@ -7,6 +7,7 @@ import {
   skyCorners,
   trackCorners,
   towerTrack,
+  countryName,
   countryTrack,
 } from './skyway.ts'
 import { roadYaw, skyPilot } from './ride.ts'
@@ -84,7 +85,7 @@ export const courses = [
     corners: trackCorners(towerTrack),
   },
   {
-    name: 'Sundew Valley',
+    name: countryName,
     key: 'country',
     feature: 'River bridges · Winding hills',
     corners: trackCorners(countryTrack),

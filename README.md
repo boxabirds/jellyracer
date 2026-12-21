@@ -6,7 +6,7 @@ Race a translucent jelly car through neon streets, up a skyscraper and out into 
 
 ![The Sakura GT in the Jellyracer garage, with the city reflected in the wet road](docs/garage.jpg)
 
-Choose one of four cars and race Mochi, the AI driver. For a race with **2–4 players**, select **Play against a friend** and share the link or six-digit room code. **Recent games** takes you back to the same room for a rematch. In free roam, pin a destination on the city map and see who gets there first.
+Choose one of four cars and race Mochi, the AI driver. Select **1–10 rounds** on your favourite circuit and earn a point for each rival you beat. For a race with **2–4 players**, select **Play against a friend** and share the link or six-digit room code. **Recent games** takes you back to the same room for a rematch. In free roam, pin a destination on the city map and see who gets there first.
 
 ## Credits
 
@@ -28,7 +28,7 @@ Click a circuit to open it in the garage. Press **Space** to race or **F** to ex
 | [Skyline Rush](https://jellyracer.away.software/?map=skyline) | 4.85 km | Vertical loops, barrel rolls and a tunnel through a hotel |
 | [Mall Chase](https://jellyracer.away.software/?map=mall) | 2.28 km | Stacks of shoppers that scatter across the aisles |
 | [Spire Dive](https://jellyracer.away.software/?map=spire) | 4.74 km | A spiral climb and a rooftop jump into a tunnel |
-| [Sundew Valley](https://jellyracer.away.software/?map=country) | 4.13 km | Two bridges, orchards and eight banked bends |
+| [Meadow Run](https://jellyracer.away.software/?map=country) | 4.13 km | Two bridges, orchards and eight banked bends |
 
 [![A rooftop jump towards the tunnel entrance on Spire Dive](public/circuits/tower.jpg)](https://jellyracer.away.software/?map=spire)
 
