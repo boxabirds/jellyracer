@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu'
 import { cameraPosition, normalWorld, positionWorld, sampler, texture } from 'three/tsl'
-import { fieldSize as size, fieldSamples, waterLine, type Hills } from './hills.ts'
+import { fieldSize as size, fieldSamples, waterLine, terrainTiles, type Hills } from './hills.ts'
 import type { Stage } from './stage.ts'
 import { DETAILS, material, shader } from './gpu.ts'
 import meadow from './meadow.wgsl?raw'
@@ -78,8 +78,9 @@ export function terrain(root: T.Group, stage: Stage, hills: Hills, alpine = fals
   distant.layers.set(DETAILS)
   distant.name = 'Far hills'
   root.add(distant)
-  for (let row = 0; row < (alpine ? 18 : 8); row++)
-    for (let col = alpine ? -11 : -5; col < (alpine ? 12 : 6); col++) {
+  const tiles = terrainTiles(alpine)
+  for (let row = 0; row < tiles.rows; row++)
+    for (let col = tiles.left; col < tiles.right; col++) {
       const g = new T.PlaneGeometry(size, size, fieldSamples, fieldSamples).rotateX(-Math.PI / 2)
       const xyz = g.attributes.position,
         n = g.attributes.normal

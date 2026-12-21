@@ -17,10 +17,14 @@ import {
 import { angle, clamp, damp, smooth } from './math.ts'
 import { advanceStation, beltVelocity, factoryLanding, onFork, roadMetres, type Fork } from './candy.ts'
 import { driftSpeed, hairpin, snowAt, snowLine } from './snow.ts'
+import { bankHeight } from './terrain.ts'
+import { floatTime, gravity, openWater, WaterEntry } from './harbour.ts'
 
-const gravity = 9.81
 export const inMouth = (x: number, z: number) =>
   (x / (spire.width - 1)) ** 2 + ((z - targetZ) / (spire.reach - 2.4)) ** 2 < 1
+export const pitchRate = 1.91
+export const rollRate = (offset: number) => (offset < 0 ? -2.94 : 2.94)
+
 type Cause = 'slow' | 'edge' | 'short'
 const inner = deckHalfWidth - 1.9
 export const chamfer = (u: number) => 0.51 * clamp((Math.abs(u) - inner) / 1.81) ** 2
@@ -106,6 +110,7 @@ export type Departure = {
   floor: number
   bounces: number
   settled: number
+  water?: WaterEntry
   initial: ReturnType<typeof releaseFrame>
 }
 export class Ride {
@@ -227,14 +232,40 @@ export class Ride {
     const a = this.air!
     a.age += dt
     const v = a.velocity
-    v.y -= gravity * dt
-    const drag = Math.exp(-dt * (a.bounces ? 2.37 : 0.48))
-    v.x *= drag
-    v.z *= drag
-    const before = this.pos
-    this.pos = advance(before, v, dt)
-    if (this.track.candy) a.floor = factoryLanding(before, this.pos, v)
-    if (this.pos.y <= a.floor) {
+    if (a.water) a.water.advance(this.pos, v, dt)
+    else {
+      v.y -= gravity * dt
+      const drag = Math.exp(-dt * (a.bounces ? 2.37 : 0.48))
+      v.x *= drag
+      v.z *= drag
+      const before = this.pos
+      this.pos = advance(before, v, dt)
+      if (this.track.candy) {
+        a.floor = factoryLanding(before, this.pos, v)
+        if (a.floor < 0) {
+          const bank = bankHeight(this.pos.x, this.pos.z)
+          if (bank >= 0) a.floor = bank
+        }
+      }
+      if (!a.bounces && a.floor < 0 && this.point.pos.y > 0 && this.pos.y <= 0 && v.y < 0) {
+        const remaining = clamp(this.pos.y / v.y, 0, dt)
+        const x = this.pos.x - v.x * remaining,
+          z = this.pos.z - v.z * remaining
+        if (openWater(x, z)) {
+          const entry = new WaterEntry(car, x, z, v, pitchRate, rollRate(this.u))
+          a.water = entry
+          this.du = 0
+          this.pos = { x, y: 0, z }
+          const hit = clamp(entry.speed * 0.62, 2, 23)
+          car.gel.hit(0.13, 0.5, -0.44, 0.93, hit)
+          car.heaveV = -Math.min(2.5, hit * 0.16)
+          car.bounce = 1
+          entry.advance(this.pos, v, remaining)
+        }
+      }
+    }
+    if (a.water) a.settled = a.water.elapsed
+    else if (this.pos.y <= a.floor) {
       this.pos.y = a.floor
       if (v.y < -1.24) {
         this.impact = clamp(-v.y * 0.79, 3, 29)
@@ -257,8 +288,8 @@ export class Ride {
     this.up = rotate(normal, across, -roll * remaining)
     this.yaw = this.freeYaw + Math.sin(a.age * 2.17) * 0.67 * (1 - settle)
     const spin = a.age - a.settled + 0.24 * (1 - Math.exp(-a.settled * 3))
-    this.pitch = angle(pitch * (1 - remaining) + spin * 1.91) * (1 - settle)
-    this.roll = angle(roll * (1 - remaining) + spin * (this.u < 0 ? -2.94 : 2.94)) * (1 - settle)
+    this.pitch = a.water?.pitch ?? angle(pitch * (1 - remaining) + spin * pitchRate) * (1 - settle)
+    this.roll = a.water?.roll ?? angle(roll * (1 - remaining) + spin * rollRate(this.u)) * (1 - settle)
     car.heaveV += (-172 * car.height - 14 * car.heaveV) * dt
     car.height += car.heaveV * dt
     car.bounce = damp(car.bounce, 0, 3, dt)
@@ -266,6 +297,10 @@ export class Ride {
     car.engine.step(car.spec, 0, 0.016, false, 0, dt, true)
     this.v = Math.hypot(v.x, v.y, v.z)
     this.pose(car)
+    if (a.water) {
+      a.water.record(this.pos, car.heading)
+      return a.settled >= floatTime
+    }
     return (
       (a.bounces >= 2 && a.settled > 1.86 && this.pos.y <= a.floor + 0.16 && Math.abs(v.y) < 1.4) ||
       a.settled > 3.52 ||

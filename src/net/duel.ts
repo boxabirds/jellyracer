@@ -2,7 +2,7 @@ import type { Car, Controls } from '../game/physics.ts'
 import type { Progress } from '../game/circuit.ts'
 import type { Action } from '../game/pickups.ts'
 import { angle, clamp } from '../game/math.ts'
-import { Ride, chamfer } from '../game/ride.ts'
+import { Ride, chamfer, pitchRate, rollRate } from '../game/ride.ts'
 import { advanceStation, onFork } from '../game/candy.ts'
 import { trackFor, trackId } from '../game/skyway.ts'
 import { mallRoof } from '../game/mall.ts'
@@ -113,6 +113,10 @@ export class Duel {
     let r = car.ride?.track === track ? car.ride : undefined
     if (r) r.drive(car, input, wet, this.room.pace, dt)
     const snap = !r || Math.abs(r.s - s) > 6 || !!r.air !== air || r.jump !== jump
+    // The last airborne packets can arrive after the predicted entry.
+    // Applying their ballistic velocity again drives the car underwater.
+    // Buoyancy runs locally until the owner sends the recovery pose.
+    if (!snap && r?.air?.water) return
     if (!r || snap) r = car.ride = new Ride(s, u, p[16], track)
     const t = snap ? 1 : 1 - Math.exp(-24 * dt)
     r.s += (s - r.s) * t
@@ -131,6 +135,12 @@ export class Duel {
     } else r.shiftZ = 0
     if (air) {
       if (!r.air) r.leave(car, 'edge')
+      // The area presented to the water depends on orientation. Match
+      // the free rotation to the same instant as the projected position.
+      if (!r.air!.bounces && r.air!.floor < 0 && p[18] > 0) {
+        r.pitch = angle(p[21] + pitchRate * lag)
+        r.roll = angle(p[20] + rollRate(u) * lag)
+      }
       const v = r.air!.velocity
       v.x = p[3]
       v.y = p[22] - 9.81 * lag

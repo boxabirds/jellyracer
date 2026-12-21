@@ -145,6 +145,9 @@ export class Sound {
       wipe: this.wipe,
     })
   }
+  splash(strength: number, pan: number) {
+    if (this.enabled) this.worklet?.port.postMessage({ splash: clamp(strength), pan })
+  }
   hit(strength: number) {
     if (this.enabled && strength > 2) this.worklet?.port.postMessage({ crash: clamp(strength / 34) })
     if (strength > 4) this.pop(strength / 25)

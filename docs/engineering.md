@@ -58,6 +58,12 @@ The browser checks in [grid-camera.mjs](../scripts/grid-camera.mjs), [atlas.mjs]
 
 On the last descent each rival checks the return bends and works backwards from the street handover. The driver budgets braking distance from the current drive ratio and difficulty. This leaves steering grip for uneven standing water on the first street.
 
+### Harbour landings
+
+A falling car can hit sea level between two 120 Hz physics steps. [Ride](../src/game/ride.ts) finds that crossing, checks the harbour shoreline and saves the incoming velocity before water drag slows the car. [WaterEntry](../src/game/harbour.ts) models each jelly car as a rounded, buoyant body. Pitch and roll change its submerged footprint. Displacement lifts it back towards the surface and drag damps the rocking. The usual course rules still decide whether the driver rejoins or retires.
+
+The Pacific splashdown in Moonlander inspired [the local wave solver](../src/game/seawater.ts). It samples the submerged footprint on an 85 × 85 grid at 60 Hz. The change in volume pushes waves outwards. Airborne droplets carry away part of that water and return it where they land. [WebGPU](../src/render/splashdown.ts) draws the reflected surface, breaking sheet and spray for up to four concurrent impacts. The patches stop updating after 3.5 seconds. Rivals use the same simulation from the existing multiplayer poses.
+
 ## Mall Chase
 
 Only Mall Chase passes through Mochi Mall. The mall stays open throughout Free Roam and every race. Three streets on the northwest quay extend the grid one block beyond the old seawall. The starting line is at (−360, −228). Drivers cross the west threshold at 93 m and leave through the middle doors at 841 m. The roof and all seven other courses have at least 21 m of centreline clearance. [The mall tests](../tests/mall.test.ts) check the full road width. A separate record key keeps the new splits and best time independent of the previous course while carrying over any trophy.
@@ -192,6 +198,7 @@ Use Node.js 24. Browser tests use the installed Google Chrome through `playwrigh
 | `node scripts/carousel.mjs` | Swipe through circuit previews in both directions, select a difficulty and test Tab, E and their touch equivalents |
 | `node scripts/records.mjs` | Win all eight races, follow each next-circuit prompt, check the results on small screens and verify trophies and split times after reload |
 | `node scripts/cursor.mjs` | Check the pointer during free roam, countdown, racing, mouse movement, inactivity, pause, photo mode, route guidance and results. Use `WEBKIT=1` to repeat in WebKit |
+| `node scripts/splashdown.mjs` | Miss the Skyline jump, check one splash, inspect the HDR image, and verify recovery and wake cleanup. Try `MAP=candyworks` or `MAP=tower`, with `TOUCH=1` for portrait. Frames go in `.work/splashdown/shots` |
 | `node scripts/puddles.mjs` | Drive the same line twice with different water levels and check tyre contact and visible splash particles |
 | `node scripts/candyworks.mjs` | Drive both conveyors in WebGPU and check steering, belt speed, merges and all 12 gates. Use `TOUCH=1` for two simultaneous touches on Gas and steering. Use `LINE=mint` or `LINE=pink` for one run. |
 | `SWEEP=1 node scripts/candyworks.mjs` | Read the HDR scene at every simulated 60 Hz frame from 230 m before the factory to 90 m beyond the exit. Check both lines and the finish screen |

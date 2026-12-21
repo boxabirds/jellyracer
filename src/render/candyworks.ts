@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import { belts, discharge, factory, feed, inFactory, vatX, vatZ } from '../game/candy.ts'
+import { stands, shoreVats, belts, discharge, factory, feed, inFactory, vatX, vatZ } from '../game/candy.ts'
 import { random, TAU } from '../game/math.ts'
 import { roadYaw } from '../game/ride.ts'
 import { candyTrack as track, onTrack, type Axis } from '../game/skyway.ts'
@@ -233,10 +233,7 @@ const vats = [
   { x: 925, z: 1460, r: 31, h: 50, c: orange },
   { x: 851, z: 1299, r: 22, h: 42, c: lemon },
   { x: 1030, z: 1472, r: 27, h: 43, c: lavender },
-  { x: 972, z: 1585, r: 36, h: 57, c: mint },
-  { x: 1157, z: 1614, r: 19, h: 59, c: pink },
-  { x: 651, z: 1114, r: 24, h: 53, c: pink },
-  { x: 688, z: 1118, r: 13, h: 41, c: mint },
+  ...shoreVats,
 ]
 
 function vat(d: District, r: number, h: number, c: number) {
@@ -526,14 +523,7 @@ function packingLine(add: Builder, root: T.Group, jelly: T.Material, parts: Part
 
 function crew(root: T.Group, add: Builder, t: Tiles, jelly: T.Material, parts: Part[]) {
   const actors: { mascot: T.Mesh; yaw: number; size: number }[] = []
-  for (const [x, z, yaw, size, height, c] of [
-    [497, 377, -Math.PI * 0.44, 9, 19, pink],
-    [605, 1265, -Math.PI * 0.9, 13, 27, mint],
-    [864, 1178, -Math.PI * 0.241, 8.32, 27, lemon],
-    [1068, 1188, -Math.PI * 0.58, 7.6, 30, pink],
-    [1109, 1653, Math.PI, 13, 31, lavender],
-    [714, 1608, 0.6, 11, 30, orange],
-  ]) {
+  for (const { x, z, yaw, size, h: height, c } of stands) {
     const d = new District().at(x, z, yaw)
     drum(d, 0, height * 0.5 - 1, 0, size * 1.59, height + 1, blueberry)
     for (const h of [0.26, 0.53, 0.76, 0.943]) crown(d, 0, height * h, 0, size * 1.648, c)

@@ -8,6 +8,7 @@ import { random, clamp, smooth } from '../game/math.ts'
 import rain from './rain.wgsl?raw'
 import { Splash } from './splash.ts'
 import { TyreSplash } from './tyre-splash.ts'
+import { Splashdowns } from './splashdown.ts'
 import { snowLine } from '../game/snow.ts'
 import { onTrack } from '../game/skyway.ts'
 import { chamfer, roadYaw } from '../game/ride.ts'
@@ -48,6 +49,7 @@ type TreadMark = { matrix: T.Matrix4; age: number; opacity: number }
 const capacity = 1584
 export class Effects {
   jelly: Splash
+  readonly sea: Splashdowns
   private sheets: TyreSplash
   rain: T.Mesh
   private snow = uniform(0)
@@ -62,6 +64,7 @@ export class Effects {
   private last = 0
   constructor(stage: Stage) {
     this.jelly = new Splash(stage)
+    this.sea = new Splashdowns(stage)
     this.sheets = new TyreSplash(stage)
     const { light } = stage
     const m = material(
@@ -150,6 +153,7 @@ export class Effects {
     this.marks = []
     this.puffs = []
     this.jelly.clear()
+    this.sea.clear()
     this.sheets.clear()
   }
   update(stage: Stage, game: Game) {
@@ -162,6 +166,7 @@ export class Effects {
     this.rain.geometry.setDrawRange(0, 6 * Math.ceil(rate * 13800))
     const dt = clamp(game.time - this.last, 0, 0.06)
     this.jelly.update(dt)
+    this.sea.update(game)
     stage.wake.tick(dt)
     this.last = game.time
     const pose = this.pose

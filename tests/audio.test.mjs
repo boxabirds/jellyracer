@@ -339,3 +339,42 @@ test('The elevated train passes from one ear to the other at the rendered positi
   assert.ok(power[2][1] > power[2][0] * 2)
   assert.ok(power[1][0] > 0.002 && power[1][0] < 0.065)
 })
+
+test('sea impact has a stereo wash, a quieter return and no residual sound after recovery', () => {
+  for (const rate of [44100, 48000]) {
+    const sea = new Soundscape(rate),
+      dry = new Soundscape(rate)
+    const tune = {
+      player: { ...state, cylinders: 6, outlets: 2, speed: 0, load: 0.03, rpm: 1600 },
+      rain: 0,
+      wet: 0,
+      gain: 0.8,
+    }
+    const [l, r, a, b] = Array.from({ length: 4 }, () => new Float32Array(128))
+    dry.update(tune)
+    sea.update(tune)
+    function play(seconds) {
+      let left = 0,
+        right = 0
+      const blocks = Math.round((seconds * rate) / 128)
+      for (let i = 0; i < blocks; i++) {
+        sea.render(l, r)
+        dry.render(a, b)
+        for (let j = 0; j < 128; j++) {
+          left += (l[j] - a[j]) ** 2
+          right += (r[j] - b[j]) ** 2
+        }
+      }
+      return [left, right].map((power) => Math.sqrt(power / (blocks * 128)))
+    }
+    assert.deepEqual(play(0.15), [0, 0])
+    sea.update({ splash: 0.85, pan: 0.83 })
+    const [left, right] = play(0.2)
+    assert.ok(left > 0.018 && right > left * 2)
+    play(0.66)
+    const [tailL, tailR] = play(0.47)
+    assert.ok(tailL > 0.004 && tailR > tailL * 2 && tailR < right * 0.5)
+    play(1.2)
+    assert.deepEqual(play(0.1), [0, 0])
+  }
+})

@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
 import { clamp, smooth } from '../game/math.ts'
-import { factory, inFactory } from '../game/candy.ts'
+import { factory, inFactory, offshore } from '../game/candy.ts'
+import { openWater } from '../game/harbour.ts'
 import type { Car } from '../game/physics.ts'
 import type { Axis } from '../game/skyway.ts'
 import { quay } from '../game/skyway.ts'
@@ -115,9 +116,36 @@ export function followSky(
       }
       focus.lerp(p, swing * 0.85)
     }
+    // Back off just before sea level so the crown clears the lens.
+    const entry =
+      r.air && r.air.floor < 0 && r.point.pos.y > 0 && (r.air.water || openWater(p.x, p.z))
+        ? smooth(1 - Math.max(0, p.y) / Math.max(7, -r.vy * 0.67)) * smooth(r.air.age / 0.4)
+        : 0
+    if (entry) {
+      camera.position.addScaledVector(heading, -entry * 2.14)
+      camera.position.y += entry * (2.14 + Math.max(-p.y, 0))
+      focus.lerp(p, entry * 0.88)
+      focus.y += entry * (1.37 + Math.max(-p.y, 0))
+    }
+    if (r.air && r.track.candy) {
+      // Keep the lens on the car's side of the stand when falling
+      // down its face. Slide along the tangent instead of cutting through.
+      for (const base of offshore) {
+        const dx = p.x - base.x,
+          dz = p.z - base.z
+        const d = Math.hypot(dx, dz)
+        if (!d || d > base.r + 22 || p.y > base.h + 3) continue
+        const nx = dx / d,
+          nz = dz / d
+        const clearance = (camera.position.x - base.x) * nx + (camera.position.z - base.z) * nz
+        const slide = Math.max(0, base.r + 1.86 - clearance) * smooth((base.h + 3 - p.y) / 4)
+        camera.position.x += nx * slide
+        camera.position.z += nz * slide
+      }
+    }
     camera.lookAt(focus)
     camera.rotateZ(car.ay * 0.00158 + shock * 0.009)
-    camera.fov = (wide ? 54 : 60) + speed * 10 + portrait * 20 + spiral * 6
+    camera.fov = (wide ? 54 : 60) + speed * 10 + portrait * 20 + spiral * 6 + entry * 5
   }
   camera.fov += extraFov
   camera.updateProjectionMatrix()

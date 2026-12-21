@@ -15,8 +15,9 @@ import {
   texture,
   uniform,
 } from 'three/tsl'
+import { hullRadius } from '../game/harbour.ts'
 import { cars, type CarSpec } from '../game/cars.ts'
-import { random, TAU } from '../game/math.ts'
+import { random, smooth, TAU } from '../game/math.ts'
 import { ACTORS, EXIT, artTexture, canvas2d, material, shader } from './gpu.ts'
 import { Batch, sculta, type Palette, type Part } from './mesh.ts'
 import type { Stage } from './stage.ts'
@@ -310,8 +311,13 @@ export function syncCar(visual: Vehicle, car: Car, beads: number) {
       const side = 2 * (x * y + w * z),
         up = 1 - 2 * (x * x + z * z),
         along = 2 * (y * z - w * x)
-      const extent = Math.hypot(side * 1.04, along * car.spec.half, up * 0.747) - up * 0.747
-      visual.root.position.y = Math.max(r.height, r.air.floor + extent)
+      const extent = Math.hypot(side * 1.04, along * car.spec.half, up * hullRadius) - up * hullRadius
+      if (r.air.water) {
+        // From first contact at a nose, flank or tyre, sink towards the
+        // centre of buoyancy. There is no solid floor under the wheels.
+        const dip = smooth(r.air.water.elapsed / 0.19)
+        visual.root.position.y = r.height + extent * (1 - dip) + hullRadius * (1 - up) * dip
+      } else visual.root.position.y = Math.max(r.height, r.air.floor + extent)
     }
   } else visual.root.rotation.set(0, -car.heading, 0)
   visual.body.position.y = car.height

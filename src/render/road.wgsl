@@ -22,7 +22,7 @@ fn boulevard(p:vec3f,eye:vec3f,screen:vec2f,wx:vec4f,sun:vec3f,night:f32,car:vec
   // Wave slopes displace the same planar radiance as the wet boulevard.
   // The near field ripples travel diagonally against the harbour swell.
   let indoor=inMall(q);
-  if(!indoor && any(abs(q)>vec2f(373.46,433.46))){
+  if(!indoor && any(abs(q)>waterfront())){
     let w=textureSampleLevel(noise,ns,q*.051+wx.x*vec2f(.011,-.005),2.).b;
     let shift=textureSampleLevel(noise,ns,q*.172+wx.x*vec2f(-.015,.022),1.).rg-.5;
     let wave=vec2f(sin(dot(q,vec2f(.83,.18))+wx.x*.731+w*4.), cos(dot(q,vec2f(.39,.752))-wx.x*.962+w*3.));

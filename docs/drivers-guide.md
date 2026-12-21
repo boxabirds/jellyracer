@@ -190,7 +190,7 @@ At 448 m, turn round the summit and look to the right on Skyline Vista. The road
 
 ### Skyline Rush
 
-From the garage, press **Q** and choose **Skyline Rush**. Keep the throttle open on the harbour climb. The display shows the recommended entry speed for each stunt. A clean launch carries you across the gap to the first vertical loop. A slow car drops onto a jelly cushion, tumbles and rights itself before rejoining the route.
+From the garage, press **Q** and choose **Skyline Rush**. Keep the throttle open on the harbour climb. The display shows the recommended entry speed for each stunt. A clean launch carries you across the gap to the first vertical loop. If you land short in the harbour, your car splashes down, bobs to the surface and returns to the approach. You still need to clear the jump. Lose speed inside the loop and a jelly cushion catches your car as it tumbles.
 
 ![The first vertical loop above the city](skyline.jpg)
 

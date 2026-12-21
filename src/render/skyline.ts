@@ -14,6 +14,8 @@ import {
   vec3,
 } from 'three/tsl'
 import { buildSpire } from './spire.ts'
+import { ruralTerrain } from '../game/terrain.ts'
+import { islands } from '../game/harbour.ts'
 import { arcade } from '../game/mall.ts'
 import { buildValley, type ValleyModels } from './valley.ts'
 import { buildAlpine } from './alpine.ts'
@@ -741,31 +743,37 @@ function streets(group: T.Group, stage: Stage, skyway: Skyway) {
       stage.light.weather,
     ),
   )
+  const { spire: north, nova: south } = islands
+  const width = (north.east - north.west) / 2,
+    depth = (north.south - north.north) / 2
+  const cx = (north.west + north.east) / 2,
+    cz = (north.north + north.south) / 2
   const terrain = new T.Shape()
-  terrain.moveTo(-790, -655)
-  terrain.lineTo(-790, 655)
+  terrain.moveTo(-width, -depth)
+  terrain.lineTo(-width, depth)
   // Leave the pier at sea level. The raised island paving would otherwise
   // cut through the terrazzo at the back of the north gallery.
   if (skyway.dive) {
-    const edge = -(arcade.back + 1196)
-    terrain.lineTo(arcade.left + 41, 655)
-    terrain.lineTo(arcade.left + 41, edge)
-    terrain.lineTo(arcade.right + 41, edge)
-    terrain.lineTo(arcade.right + 41, 655)
+    const edge = cz - arcade.back
+    terrain.lineTo(arcade.left - cx, depth)
+    terrain.lineTo(arcade.left - cx, edge)
+    terrain.lineTo(arcade.right - cx, edge)
+    terrain.lineTo(arcade.right - cx, depth)
   }
-  terrain.lineTo(790, 655)
-  terrain.lineTo(790, -655)
+  terrain.lineTo(width, depth)
+  terrain.lineTo(width, -depth)
   terrain.closePath()
   if (skyway.dive) {
     const pit = new T.Path()
-    pit.absellipse(41, -(targetZ + 1196), spire.width, spire.reach, 0, Math.PI * 2, false, 0)
+    pit.absellipse(-cx, cz - targetZ, spire.width, spire.reach, 0, Math.PI * 2, false, 0)
     terrain.holes.push(pit)
   }
   const base = skyway.dive
     ? new T.ShapeGeometry(terrain, 52)
-    : new T.PlaneGeometry(1332, 1310).translate(124, 0, 0)
+    : new T.PlaneGeometry(south.east - south.west, south.south - south.north)
   const plane = new T.Mesh(base.rotateX(-Math.PI / 2), mat)
-  plane.position.set(-41, 0.11, -1196)
+  if (skyway.dive) plane.position.set(cx, 0.11, cz)
+  else plane.position.set(-(south.east + south.west) / 2, 0.11, -(south.north + south.south) / 2)
   group.add(plane)
   return plane
 }
@@ -779,7 +787,11 @@ export function buildSkyline(
   const { light } = stage
   // The district scenery is authored facing north. Move the entire neighbourhood
   // with its road, and transform the camera back for local vegetation culling.
-  const skyway = track.dive || track.candy ? track : new Skyway(track.variant, true)
+  const skyway = track.rural
+    ? ruralTerrain(track.alpine).track
+    : track.dive || track.candy
+      ? track
+      : new Skyway(track.variant, true)
   const frame = track.approach
   const group = new T.Group()
   group.name = track.variant

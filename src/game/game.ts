@@ -25,6 +25,7 @@ export type Notice =
   | 'gate'
   | 'lap'
   | 'impact'
+  | 'splash'
   | 'bump'
   | 'finish'
   | 'count'
@@ -563,6 +564,12 @@ export class Game {
       }
     }
     for (const car of this.drivers) {
+      // Local drivers and predicted online opponents use the same fall.
+      const entry = car.ride?.air?.water
+      if (entry && !entry.announced) {
+        entry.announced = true
+        this.onEvent('splash', entry.speed, car)
+      }
       const hit = car.ride ? 0 : hitCity(car, this.obstacles, dt)
       if (hit > 2 && (car === player || distance(player, car) < 12))
         this.onEvent('impact', hit * (car === player ? 1 : 0.47), car)

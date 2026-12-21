@@ -4,7 +4,7 @@ import { Batch, sculta, type Palette } from './mesh.ts'
 import { Groves } from './groves.ts'
 import { District } from './district.ts'
 import { ACTORS, CITY, DETAILS, SHADOW, material, shader } from './gpu.ts'
-import { Hills } from './hills.ts'
+import { ruralTerrain, type Hills } from '../game/terrain.ts'
 import { terrain } from './meadow.ts'
 import { bridges } from './bridges.ts'
 import { random, TAU } from '../game/math.ts'
@@ -198,7 +198,7 @@ export function buildValley(
   track: Skyway,
   models: ValleyModels,
 ) {
-  const hills = new Hills(track),
+  const hills = ruralTerrain(false).hills,
     rng = random(31017)
   bridges(root, city, tiles, track)
   terrain(root, stage, hills)

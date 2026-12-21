@@ -75,6 +75,7 @@ export class Stage {
   readonly probe = new T.CubeRenderTarget(256, hdr)
   private cube = new T.CubeCamera(0.15, 1250, this.probe)
   private pipeline: T.RenderPipeline
+  private readonly sceneTarget: T.RenderTarget
   private face = 0
   private lastProbe = -999
   private temp = new T.Vector3()
@@ -133,6 +134,7 @@ export class Stage {
     this.sky.renderOrder = 1000
     this.scene.add(this.sky)
     const view = pass(this.scene, this.camera, { samples: 4 })
+    this.sceneTarget = view.renderTarget
     const color = view.getTextureNode('output')
     // A bad texel can spread through every bloom mip. Reject negative
     // and non-finite channels before filtering and leave headroom above
@@ -172,6 +174,15 @@ export class Stage {
     this.resize()
   }
 
+  // The shader cache key includes HDR format and multisampling. Use
+  // the main pass target to prepare effects while the menu is open.
+  precompile(group: T.Group) {
+    const previous = this.renderer.getRenderTarget()
+    this.renderer.setRenderTarget(this.sceneTarget)
+    const ready = this.renderer.compileAsync(group, this.camera, this.scene)
+    this.renderer.setRenderTarget(previous)
+    return ready
+  }
   bake() {
     this.cachedSun.copy(this.light.sun.value)
     this.shadowTime = this.light.weather.value.x

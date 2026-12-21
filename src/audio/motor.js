@@ -530,6 +530,10 @@ export class Soundscape {
     this.hiss = new Mode(rate, 1710, 0.00067)
     this.mill = this.millL = this.millR = 0
     this.crash = 0
+    this.splash = 0
+    this.surge = new Mode(rate, 94, 0.042)
+    this.bubbles = new Mode(rate, 431, 0.005)
+    this.washL = this.washR = 0
     this.pop = 0
     this.popPhase = 0
     this.bleep = 0
@@ -549,12 +553,20 @@ export class Soundscape {
   }
   update(data) {
     if (data.mute) {
+      this.splash = 0
       this.master = this.gain = 0
       return
     }
     if (data.tune) {
       this.tune = data.tune
       this.note = this.beat = 0
+      return
+    }
+    if (data.splash) {
+      if (this.splash && this.splashAge < 0.36 && data.splash < this.splash) return
+      this.splash = data.splash
+      this.splashPan = data.pan || 0
+      this.splashAge = 0
       return
     }
     if (data.pop) {
@@ -669,6 +681,24 @@ export class Soundscape {
       this.gain += (this.master - this.gain) * dt * 14
       let outL = a + common + this.sprayL + drop + echoL * 0.86 + echoR * 0.23
       let outR = b + common + this.sprayR + drop * 0.8 + echoR * 0.86 + echoL * 0.23
+      if (this.splash) {
+        // Underwater pressure pulse, then a wide wash as the sheet
+        // breaks up, with a second softer patter as the spray falls back.
+        const t = this.splashAge
+        const force = this.splash * Math.min(1, t * 164)
+        const knock = this.surge.tick(noise) * 0.64 * Math.exp(-t * 10)
+        const returnFlow = Math.exp(-8 * (t - 1.07) ** 2)
+        const rush = force * (Math.exp(-t * 3.18) + 0.176 * returnFlow)
+        const turbulence = this.bubbles.tick(diffuse) * 0.19
+        const wash = Math.min(0.86, dt * (8690 + returnFlow * 10500))
+        this.washL += (noise - this.washL) * wash
+        this.washR += (diffuse - this.washR) * wash
+        const centre = force * knock + rush * turbulence
+        outL += (centre + rush * (this.washL * 1.04 + 0.107 * noise)) * (1 - 0.72 * this.splashPan)
+        outR += (centre + rush * (this.washR * 1.04 + 0.107 * diffuse)) * (1 + 0.72 * this.splashPan)
+        this.splashAge += dt
+        if (this.splashAge > 2.4) this.splash = 0
+      }
       if (this.factory || this.mill > 0.0001) {
         // Low roller resonance under the race. Each press excites the
         // steel frame and exhaust valve on its own side of the listener.

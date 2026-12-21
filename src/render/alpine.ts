@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu'
 import { cameraPosition, positionWorld } from 'three/tsl'
-import { onTrack, type Axis, Skyway } from '../game/skyway.ts'
+import { onTrack, type Axis, type Skyway } from '../game/skyway.ts'
 import { roadYaw } from '../game/ride.ts'
 import { hairpin } from '../game/snow.ts'
 import { random, TAU } from '../game/math.ts'
@@ -10,8 +10,8 @@ import { Batch, type Palette } from './mesh.ts'
 import { District } from './district.ts'
 import { Groves } from './groves.ts'
 import { detail, terrain } from './meadow.ts'
-import { liftPitch, liftRoutes, mountain } from './mountain.ts'
-import type { Hills } from './hills.ts'
+import { liftPitch, liftRoutes } from './mountain.ts'
+import { ruralTerrain, type Hills } from '../game/terrain.ts'
 import { crossing } from './bridges.ts'
 import { farm, floatingFestival, type ValleyModels } from './valley.ts'
 import type { makeSigns } from './signs.ts'
@@ -50,7 +50,7 @@ function add(root: T.Group, d: District, mat: T.Material, name: string) {
 
 // Anchor the foothills to a local valley profile. The real Meadow Run
 // sits across the harbour, visible from the western switchbacks.
-const countryTrack = new Skyway('country', true)
+const countryTrack = ruralTerrain(false).track
 function lowlands(root: T.Group, city: T.Material, hills: Hills, models: ValleyModels, groves: Groves) {
   const rng = random(1842)
   const balloons = floatingFestival(root, city, countryTrack, models, hills)
@@ -375,7 +375,7 @@ export function buildAlpine(
   track: Skyway,
   models: ValleyModels,
 ) {
-  const hills = mountain(track, countryTrack)
+  const hills = ruralTerrain(true).hills
   terrain(root, stage, hills, true)
   const sea = new T.Mesh(
     new T.PlaneGeometry(6200, 3070).rotateX(-Math.PI / 2),

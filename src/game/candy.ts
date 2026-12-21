@@ -60,15 +60,57 @@ export const factory = {
   doorBottom: 24,
   doorTop: 42,
 }
-const footprint = ({ x, z }: Axis) =>
+const footprint = ({ x, z }: { x: number; z: number }) =>
   x >= factory.west && x <= factory.east && z >= factory.north && z <= factory.south
 export const inFactory = (p: Axis) => footprint(p) && p.y > factory.floor && p.y < factory.roof
+
+// Both the modeller and the fall solver use the same stand and kettle
+// footprints. Only the exterior structures reach into the harbour.
+export const stands = [
+  [497, 377, -Math.PI * 0.44, 9, 19, belts.inside.colour],
+  [605, 1265, -Math.PI * 0.9, 13, 27, belts.outside.colour],
+  [864, 1178, -Math.PI * 0.241, 8.32, 27, 0xffea59],
+  [1068, 1188, -Math.PI * 0.58, 7.6, 30, belts.inside.colour],
+  [1109, 1653, Math.PI, 13, 31, 0xb085ff],
+  [714, 1608, 0.6, 11, 30, 0xff8d38],
+].map(([x, z, yaw, size, h, c]) => ({ x, z, yaw, size, h, c, r: size * 1.69 }))
+export const shoreVats = [
+  { x: 972, z: 1585, r: 36, h: 57, c: belts.outside.colour },
+  { x: 1157, z: 1614, r: 19, h: 59, c: belts.inside.colour },
+  { x: 651, z: 1114, r: 24, h: 53, c: belts.inside.colour },
+  { x: 688, z: 1118, r: 13, h: 41, c: belts.outside.colour },
+]
+export const offshore = [...stands.filter((p) => !footprint(p)), ...shoreVats]
+export function deflect(p: Axis, velocity: Axis) {
+  for (const base of offshore) {
+    if (p.y > base.h) continue
+    const dx = p.x - base.x,
+      dz = p.z - base.z
+    const limit = base.r + 1.52
+    const d2 = dx * dx + dz * dz
+    if (d2 >= limit * limit) continue
+    const d = Math.sqrt(d2)
+    const nx = d ? dx / d : 1,
+      nz = d ? dz / d : 0
+    const approach = Math.min(0, nx * velocity.x + nz * velocity.z)
+    p.x += nx * (limit - d)
+    p.z += nz * (limit - d)
+    velocity.x -= nx * approach * 1.35
+    velocity.z -= nz * approach * 1.35
+  }
+}
 
 // A car can fall from either conveyor or from the open road high above
 // the same hall. Resolve the swept crossing before selecting the floor.
 export function factoryLanding(from: Axis, to: Axis, velocity: Axis) {
   const { west, east, south, roof, roofThickness, floor, doorHalf, doorBottom, doorTop } = factory
   const top = roof + roofThickness
+  if (!footprint(to)) {
+    for (const base of offshore) {
+      if (from.y >= base.h && (to.x - base.x) ** 2 + (to.z - base.z) ** 2 < base.r ** 2) return base.h
+    }
+    deflect(to, velocity)
+  }
   if (from.y >= top) return footprint(to) ? top : -0.3
   const inside = footprint(from)
   if (inside !== footprint(to)) {

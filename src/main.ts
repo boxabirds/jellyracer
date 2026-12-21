@@ -24,7 +24,7 @@ import { courses } from './game/circuit.ts'
 import { Game } from './game/game.ts'
 import { powers } from './game/pickups.ts'
 import { roomId } from './net/protocol.ts'
-import { distance, smooth } from './game/math.ts'
+import { clamp, distance, smooth } from './game/math.ts'
 import { snowLine } from './game/snow.ts'
 const el = document.querySelector<HTMLElement>('#boot')!
 let failed = false
@@ -134,6 +134,21 @@ async function main() {
       effects.jelly.splash(source, wardrobe[param])
       ui.pad.pulse(0.13, 0.34, 84)
     }
+    if (event === 'splash' && source) {
+      const hit = source.ride?.air?.water
+      const eye = game.viewCar
+      if (hit) {
+        const dx = hit.x - eye.x,
+          dz = hit.z - eye.z
+        const metres = Math.hypot(dx, eye.elevation, dz)
+        if (metres < 210) effects.sea.splash(hit, game.time)
+        const power = clamp(hit.impactSpeed / 32, 0.21, 1)
+        const pan = (dx * Math.cos(eye.heading) + dz * Math.sin(eye.heading)) / Math.max(6, metres)
+        if (metres < 106) sound.splash(power / (1 + (metres / 22) ** 2), pan)
+        if (source === eye) chase.shake = power * 0.39
+        if (source === car) ui.pad.pulse(0.65 * power, 0.41 * power, 247)
+      }
+    }
     if (event === 'impact' && source) {
       sound.hit(param)
       if (source === car) ui.pad.pulse(param / 24, param / 38, Math.min(305, 62 + param * 8))
@@ -211,7 +226,10 @@ async function main() {
     // Its planar reflection is only used by the lower city and open sea.
     const emerging = !!track?.dive && !!car.ride && car.ride.s > track.exit - 230
     stage.planar = surface.visible =
-      emerging || !car.ride || (cover < 0.64 && (!!track?.candy || localZ > -838 || photo.active))
+      emerging ||
+      !car.ride ||
+      !!car.ride.air?.water ||
+      (cover < 0.64 && (!!track?.candy || localZ > -838 || photo.active))
     stage.probeHeight = car.elevation
     chase.rear = ui.input.held('KeyV') || ui.pad.rear
     const results = game.mode === 'results'
@@ -341,6 +359,7 @@ async function main() {
   }
   game.tick({ gas: 0, brake: 0, turn: 0, drift: false })
   frame(0)
+  effects.sea.prepare(stage).catch((e) => fail(e.message))
   Object.assign(window, { stage, car, sound, game })
   if (!failed) el.hidden = true
   renderer.setAnimationLoop(frame)
