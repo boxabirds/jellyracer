@@ -4,6 +4,8 @@ import type { Tile } from './signs.ts'
 import { CITY, DETAILS, SHADOW } from './gpu.ts'
 import type { Stage } from './stage.ts'
 import type { Obstacle } from '../game/collision.ts'
+import { arcade } from '../game/mall.ts'
+import { northPier, BLOCK } from '../game/map.ts'
 import { TAU } from '../game/math.ts'
 
 const milk = 0xfff1e0,
@@ -172,10 +174,9 @@ function gallery(
   }
 }
 
-// The west arcade backs onto Sakura Garden. Its outer wall is visible
-// from the park, the eastbound starting grid and the reflected street.
+// Display windows for the long wall facing the western ferry channel.
 function promenade(d: District, tiles: Record<string, Tile[]>) {
-  d.at(-16.14, -122.5, -quarters)
+  d.at(arcade.west - 16.14, arcade.front - 41.5, -quarters)
   for (let i = 0; i < 8; i++) {
     const x = (i - 3.5) * 9.85
     const brand = [7, 10, 2, 13, 3, 1, 14, 6][i]
@@ -200,6 +201,48 @@ function promenade(d: District, tiles: Record<string, Tile[]>) {
   d.box(0, 16.3, 0.14, 80, 0.17, 0.21, berry, 2.41)
 }
 
+// Where an aisle meets water, show a row of glazed displays instead of
+// promising an exit through a solid seawall. The trim marks the contact line.
+function display(
+  d: District,
+  tiles: Record<string, Tile[]>,
+  x: number,
+  z: number,
+  rot: number,
+  theme: number,
+) {
+  const trim = flavours[theme % flavours.length]
+  d.at(x, z, rot)
+  d.slab(0, 8.49, -1.64, 32.2, 17, 2.62, 1.05, 0.29, navy, -2)
+  for (let j = -1; j <= 1; j++) {
+    const b = (theme * 3 + j + 1) % 16
+    d.panel(9.66 * j, 3.19, -0.29, 9.49, 4.72, tiles.shop[b], 0, 1.4, true)
+    d.panel(9.66 * j, 6.66, -0.3, 9.47, 1.9, tiles.banner[b], 0, 1.69)
+    for (const dx of [-4.76, 0, 4.76]) d.box(j * 9.66 + dx, 3.38, -0.23, 0.124, 5.25, 0.166, pearl, 0.79)
+  }
+  d.slab(0, 0.48, -0.26, 31.55, 0.96, 0.62, 0.28, 0.17, trim, -2)
+  d.box(0, 0.91, 0.06, 31.48, 0.08, 0.09, milk, 2.4)
+  d.box(0, 7.97, 0, 32.24, 0.33, 1.14, trim, 2.31)
+  d.panel(0, 11.87, -0.29, 24, 6, tiles.arcade[theme % 2 ? 3 : 1], 0, 1.64)
+  for (const s of [-1, 1]) mascot(d, 12.87 * s, 12.27, 0.26, 2.45, trim)
+}
+
+// The new blocks on the pier are part of the shopping centre. A stepped
+// roof and the two shopkeepers are visible from Pearl Spire.
+function atriumRoof(d: District, x: number, trim: number) {
+  d.at(x, arcade.north + BLOCK / 2)
+  d.slab(0, 8.63, 0, 89.3, 17.3, 89.3, 4.53, 0.67, navy, -2)
+  d.slab(0, 17.27, 0, 90.1, 0.57, 90.1, 4.71, 0.21, trim, 1.68)
+  d.slab(0, 18.29, 0, 85, 1.91, 85, 5, 0.4, grape, -2)
+  d.slab(0, 20.74, 0, 65, 3.45, 65, 9, 0.82, navy)
+  for (let j = -3; j <= 3; j++) {
+    const y = 23.2 - 0.19 * j * j
+    d.slab(0, y, 8.66 * j, 60, 3.26, 8.37, 3.45, 1.18, trim, -2)
+    d.box(0, y + 1.66, 8.66 * j, 53, 0.14, 0.17, pearl, 1.92)
+  }
+  mascot(d, 0, 36, 0, 14.8, trim)
+}
+
 export function buildMall(stage: Stage, mat: T.Material, tiles: Record<string, Tile[]>) {
   const root = new T.Group()
   root.name = 'Mochi Mall'
@@ -209,37 +252,40 @@ export function buildMall(stage: Stage, mat: T.Material, tiles: Record<string, T
     m.matrixAutoUpdate = false
     root.add(m)
   }
+  const { west, middle, east, north, cross, front } = arcade
   let section = 0
-  for (const x of [0, 120, 240]) {
-    for (const z of [-240, -122.5]) {
+  for (const x of northPier.lanes) {
+    for (const z of [north + BLOCK / 2, front - 41.5]) {
       const d = new District()
-      gallery(d, tiles, walls, x, z, quarters, section++, z === -240 ? 88 : 83)
-      if (x === 0 && z === -122.5) promenade(d, tiles)
+      gallery(d, tiles, walls, x, z, quarters, section++, z < cross ? 88 : 83)
+      if (x === west && z > cross) promenade(d, tiles)
       add(d)
     }
     const entrance = new District()
-    gate(entrance, tiles, x, -81, 0, x === 0 ? 0 : x === 120 ? 1 : 3, true)
-    gate(entrance, tiles, x, -316.8, Math.PI, 0)
+    gate(entrance, tiles, x, front, 0, x === west ? 0 : x === middle ? 1 : 3, true)
+    display(entrance, tiles, x, north - 13.17, 0, (x - west) / BLOCK)
     add(entrance)
   }
-  for (const z of [-180, -300]) {
-    for (const x of [60, 180]) {
+  for (const z of [cross, north]) {
+    for (const x of [west + BLOCK / 2, middle + BLOCK / 2]) {
       const d = new District()
       gallery(d, tiles, walls, x, z, 0, section++)
+      if (z === north) atriumRoof(d, x, x < middle ? berry : mint)
       add(d)
     }
     const sides = new District()
-    gate(sides, tiles, -16.75, z, -quarters, 3)
-    gate(sides, tiles, 256.75, z, quarters, 1)
+    display(sides, tiles, west - 13.17, z, quarters, 3)
+    if (z === cross) gate(sides, tiles, east + 16.75, z, quarters, 1)
+    else display(sides, tiles, east + 13.17, z, -quarters, 4)
     add(sides)
-    for (const x of [0, 120, 240]) {
+    for (const x of northPier.lanes) {
       const d = new District().at(x, z)
       d.box(0, 17.29, 0, 33.06, 0.48, 33, navy, 0.27)
       // A tiered chandelier suspended over each atrium.
       for (let i = 0; i < 3; i++) {
         const r = 4.43 + i * 2.62
         const h = 10 + i * 2.34
-        d.post(0, h, 0, r, 0.456, flavours[(i + x / 120) % 6], -2)
+        d.post(0, h, 0, r, 0.456, flavours[(i + (x - west) / BLOCK) % 6], -2)
         d.post(0, h - 0.18, 0, r + 0.079, 0.162, milk, 1.91)
         for (let j = 0; j < 12; j++) {
           const a = (TAU * j) / 12

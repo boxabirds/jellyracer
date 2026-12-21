@@ -94,7 +94,9 @@ Open the [**City & surrounds** map](https://jellyracer.away.software/?view=city)
 
 Tap a numbered marker or a course name to highlight a route. **City** zooms in on the downtown streets. **Fit course** frames your selection. Drag to pan and use the mouse wheel or pinch to zoom. On a keyboard, press **1–8** to select a course, **C** for the city, **Z** to fit your route and **0** to see every course again. Difficulty and lap count carry across to the previews.
 
-Four grids face the outer districts. Drive north through Mochi Mall to Pearl Spire, south into Nova City for Skyline Rush, west over Sundew Bridge for Meadow Run or east over Glacier Bridge for Alpine Escape. The other four courses start together in Sakura Central. The chase camera shows every occupied lane at the start of the countdown. Look for the yellow **You** label. The camera settles behind your car before the lights change. If you chose the cockpit view, you start behind the wheel.
+Neon Loop, Harbour Run and Sugar Rush start in Sakura Central. Mall Chase starts on the northwest quay. Four grids face the outer districts. Drive north to Pearl Spire, south into Nova City for Skyline Rush, west over Sundew Bridge for Meadow Run or east over Glacier Bridge for Alpine Escape.
+
+The chase camera shows every occupied lane at the start of the countdown. Look for the yellow **You** label. The camera settles behind your car before the lights change. If you chose the cockpit view, you start behind the wheel.
 
 ![Meadow Run in the circuit picker with three laps selected](circuits.jpg)
 
@@ -110,7 +112,7 @@ Every circuit is open from the start. Beat all three rivals on a circuit to put 
 | Harbour Run | 3.02 km | 9 |
 | Sugar Rush | 2.01 km | 13 |
 | [Skyline Rush](https://jellyracer.away.software/?map=skyline) | 4.85 km | 14 |
-| [Mall Chase](https://jellyracer.away.software/?map=mall) | 2.28 km | 11 |
+| [Mall Chase](https://jellyracer.away.software/?map=mall) | 2.52 km | 11 |
 | [Spire Dive](https://jellyracer.away.software/?map=tower) | 4.74 km | 15 |
 | [Meadow Run](https://jellyracer.away.software/?map=country) | 4.13 km | 15 |
 | [Alpine Escape](https://jellyracer.away.software/?map=alpine) | 13.86 km | 27 |
@@ -123,9 +125,13 @@ Gate messages show your gap to the leading rival until you set a personal best. 
 
 ### Mall Chase
 
-Drive under the giant shopkeeper at the entrance to Mochi Mall. The indoor tiles reflect the signs and your headlights, even when the road outside is dry. Watch the moving stacks of shoppers. A taller stack throws you further off line and costs more speed. The pink dots on the minimap show where the stacks are crossing.
+Only Mall Chase takes you inside Mochi Mall. The race starts 93 metres from the giant shopkeeper on the northwest quay. Enter through the west doors, turn right at the end of the aisle and follow the route across the back of the mall. You’ll leave through the middle doors after 748 metres indoors.
 
-![Two cars under the walkways in Mochi Mall](../public/circuits/mall.jpg)
+The indoor tiles reflect the signs and your headlights, even when the road outside is dry. Watch the moving stacks of shoppers. A taller stack throws you further off line and costs more speed. The pink dots on the minimap show where the stacks are crossing.
+
+If you raced the earlier, shorter Mall Chase course, you keep your trophy. Your first lap on the quay sets a fresh time for this layout.
+
+![Two cars dodging a stack of three shoppers in Mochi Mall](../public/circuits/mall.jpg)
 
 ### Spire Dive
 
@@ -196,7 +202,7 @@ Five seconds into a live Skyline Rush race, Sora edges ahead on the way to the h
 
 ### Explore the city
 
-**Free roam** starts with **F**. You can drive through the mall, take any of the four district roads and come back to the city without leaving the session. Tap the minimap or press **G**, then open **City map**. Choose a course and select **Drive there** for directions to the ramp, the mall entrance or the first turn of a street race. Select it again and press **Clear route** to remove the directions.
+**Free roam** starts with **F**. You can visit the mall on the northwest quay, take any of the four district roads and come back to the city without leaving the session. Tap the minimap or press **G**, then open **City map**. Choose a course and select **Drive there** for directions to the ramp, the mall entrance or the first turn of a street race. Select it again and press **Clear route** to remove the directions.
 
 To hunt for stars, press **G**, select a numbered destination on the [star map](map.jpg) and follow the gold chevrons. Mochi plans a separate route and waits beside the star if they arrive first. Only you can collect it. For a quick first stop, choose [Neon Loop](https://jellyracer.away.software/?map=neon), press **F**, pin [Central Line](central-line.jpg) and drive straight ahead under the train.
 

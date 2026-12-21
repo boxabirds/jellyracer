@@ -1,25 +1,40 @@
 import { smooth } from './math.ts'
+import { BLOCK, northPier } from './map.ts'
 
 export const mallId = 4
-// The arcades occupy two city blocks and the promenade in front of
-// them. Keep the cut-throughs at every junction open to free roam.
+const [west, middle, east] = northPier.lanes
+const { north, south: cross } = northPier
+// The front doors face Mint Station, one pavement back from Harbour Run.
+// A single footprint locates the roof, shoppers, floor, entrances and maps.
+export const arcade = {
+  west,
+  middle,
+  east,
+  north,
+  cross,
+  front: cross + BLOCK - 21,
+  left: west - 17,
+  right: east + 17,
+  back: north - 17,
+}
 export const mall = {
   name: 'Mall Chase',
   key: 'mall',
   feature: 'Shopping arcades · Jelly stacks',
+  grid: { x: west, z: cross + BLOCK + 72 },
   corners: [
-    [0, -300],
-    [240, -300],
-    [240, -180],
-    [120, -180],
-    [120, 60],
-    [360, 60],
-    [360, 300],
-    [-120, 300],
-    [-120, 180],
-    [0, 180],
+    [west, north],
+    [east, north],
+    [east, cross],
+    [middle, cross],
+    [middle, -180],
+    [east, -180],
+    [east, 60],
+    [0, 60],
+    [0, 300],
+    [west, 300],
   ],
 }
 export function mallRoof(x: number, z: number) {
-  return smooth(Math.min(x + 17, 257 - x, z + 317, -81 - z) / 6)
+  return smooth(Math.min(x - arcade.left, arcade.right - x, z - arcade.back, arcade.front - z) / 6)
 }

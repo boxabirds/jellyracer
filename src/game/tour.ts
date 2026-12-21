@@ -1,5 +1,6 @@
 import { wallDistance, type ObstacleField } from './collision.ts'
-import { lanesX, lanesZ } from './map.ts'
+import { junctions } from './map.ts'
+import { arcade, mall } from './mall.ts'
 import { distance, type XZ } from './math.ts'
 import { cornerRadius, type Circuit } from './circuit.ts'
 import { plazas } from './places.ts'
@@ -15,7 +16,6 @@ export const stops = [
   { name: 'Jelly Bay', x: 360, z: -142 },
 ]
 
-const junctions: XZ[] = lanesX.flatMap((x) => lanesZ.map((z) => ({ x, z })))
 const nodes: XZ[] = [...stops, ...junctions]
 for (const { x, z } of plazas) {
   for (const [dx, dz] of [
@@ -45,10 +45,7 @@ function graph(field?: ObstacleField) {
       return d > 0.01 && d <= 158 && clear(a, b, d, 2.25, field) ? [{ i, d }] : []
     }),
   )
-  // The extra destination is the junction before the grid. It gives a
-  // companion returning from a side street a clear run onto the circuit.
-  const home = nodes.findIndex((p) => p.x === 0 && p.z === 60)
-  return { field, edges, routes: [...stops.map((_, id) => fromStop(id, edges)), fromStop(home, edges)] }
+  return { field, edges, routes: stops.map((_, id) => fromStop(id, edges)) }
 }
 
 // Shortest routes back to each destination are computed once. While driving,
@@ -131,7 +128,8 @@ export class Tour {
     // The three street races share a start. Use their first turn so
     // setting directions at the garage doesn't count as an arrival.
     const street = !circuit.track && !circuit.mall
-    const station = circuit.track?.entry ?? (circuit.mall ? 113 : circuit.gates[0].s)
+    const station =
+      circuit.track?.entry ?? (circuit.mall ? mall.grid.z - arcade.front + 20 : circuit.gates[0].s)
     const goal = circuit.sample(station)
     const { heading } = goal
     const lead = street ? cornerRadius : 36

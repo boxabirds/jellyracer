@@ -14,7 +14,7 @@ export const shots = [
   { id: 'yuzu', beats: 2, car: 2, display: true, light: 0 },
   { id: 'drift', beats: 4, car: 0, light: 3, roam: true, from: 2.69, hud: 'drift' },
   { id: 'walkers', beats: 3, car: 1, light: 0, roam: true, rate: 0.5, from: 0.103 },
-  // Run south so the permanent mall roof never interrupts the rain.
+  // Run south for an uninterrupted view down the boulevard in the rain.
   { id: 'downpour', beats: 2, car: 1, course: 3, light: 1, rain: true, from: 3.27, hud: 'race' },
   { id: 'wipers', beats: 6, car: 1, course: 3, light: 1, rain: true, from: 4.6, inside: true },
   { id: 'versus', beats: 2, car: 1, course: 3, trace: true, light: 0, from: 0.26 },

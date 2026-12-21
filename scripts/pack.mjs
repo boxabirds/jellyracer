@@ -80,8 +80,8 @@ D-pad left for glue, down for oil or right for smoke.
 
 All eight courses run through one city. In free roam, press G, open
 City map, choose a course and select Drive there for directions.
-Head north through the mall for Pearl Spire, south for Nova City,
-west for Meadow Run or east for Alpine Escape.
+Head northwest to visit Mochi Mall or north to climb Pearl Spire.
+Drive south for Nova City, west for Meadow Run or east for Alpine Escape.
 
 For a first run try the Ramune RS on Neon Loop. Pin Central Line in free roam
 and drive straight ahead. Mochi will meet you beside the star.

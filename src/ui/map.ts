@@ -1,6 +1,7 @@
 import { plazaAt, plazas } from '../game/places.ts'
 import { stops } from '../game/tour.ts'
-import { lanesX, lanesZ } from '../game/map.ts'
+import { lanesX, lanesZ, northPier } from '../game/map.ts'
+import { arcade } from '../game/mall.ts'
 import type { Game } from '../game/game.ts'
 import { distance, TAU } from '../game/math.ts'
 import { highways } from '../game/skyway.ts'
@@ -51,8 +52,10 @@ export class Minimap {
     for (let x = -950; x <= 950; x += 10) this.river.lineTo(x, bankZ(x) - 18)
     this.river.lineTo(950, -433)
     this.river.closePath()
+    this.roads.moveTo(arcade.west, northPier.north)
+    this.roads.lineTo(northPier.east, northPier.north)
     for (const x of lanesX) {
-      this.roads.moveTo(x, -420)
+      this.roads.moveTo(x, northPier.lanes.includes(x) ? northPier.north : northPier.south)
       this.roads.lineTo(x, 420)
     }
     for (const z of lanesZ) {
@@ -100,11 +103,12 @@ export class Minimap {
       g.restore()
     }
     {
+      const { left, right, back, front } = arcade
       g.fillStyle = '#ac47bc57'
-      g.fillRect(-17, -317, 274, 236)
+      g.fillRect(left, back, right - left, front - back)
       g.lineWidth = 2
       g.strokeStyle = '#ff8ddd99'
-      g.strokeRect(-17, -317, 274, 236)
+      g.strokeRect(left, back, right - left, front - back)
     }
     g.lineWidth = 25
     g.strokeStyle = '#8882c2'

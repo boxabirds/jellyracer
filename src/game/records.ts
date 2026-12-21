@@ -1,8 +1,10 @@
 import { courses } from './circuit.ts'
+import { mallId } from './mall.ts'
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
 type Result = { time: number; splits: number[]; medal: number }
 const key = 'jellyracer.v1.record.'
+const recordKey = (id: number) => key + id + (id === mallId ? '.quay' : '')
 function validSplits(id: number, splits: unknown): splits is number[] {
   return (
     Array.isArray(splits) &&
@@ -24,15 +26,19 @@ export class Records {
     }
     for (let i = 0; i < this.list.length; i++) {
       try {
-        const value = this.storage?.getItem(key + i)
+        const current = this.storage?.getItem(recordKey(i))
+        // Keep trophies from the old mall, but never compare times from
+        // the shorter course with a run on the quay.
+        const value = current ?? (i === mallId ? this.storage?.getItem(key + i) : null)
         if (value) {
           const data = JSON.parse(value)
-          if (Number.isFinite(data.time) && data.time > 0) this.list[i].time = data.time
           if (Number.isInteger(data.medal) && data.medal >= 0 && data.medal < 3)
             this.list[i].medal = data.medal
+          if (!current) continue
+          if (Number.isFinite(data.time) && data.time > 0) this.list[i].time = data.time
           if (validSplits(i, data.splits) && data.splits.at(-1) === data.time)
             this.list[i].splits = data.splits
-        } else {
+        } else if (i !== mallId) {
           const previous = Number(this.storage?.getItem('jellyracer.v1.best.' + i))
           if (Number.isFinite(previous) && previous > 0) this.list[i].time = previous
         }
@@ -59,7 +65,7 @@ export class Records {
     }
     run.medal = Math.max(run.medal, medal)
     try {
-      this.storage?.setItem(key + id, JSON.stringify(run))
+      this.storage?.setItem(recordKey(id), JSON.stringify(run))
     } catch {
       /* The result stays available this session. */
     }

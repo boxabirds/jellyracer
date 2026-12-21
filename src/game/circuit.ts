@@ -149,7 +149,8 @@ export class Circuit {
       }
       return
     }
-    const corners = [grid, ...course.corners.map(([x, z]) => ({ x, z })), grid]
+    const startLine = this.mall ? mall.grid : grid
+    const corners = [startLine, ...course.corners.map(([x, z]) => ({ x, z })), startLine]
     const add = (x: number, z: number, h: number, bend = 0) => {
       if (this.points.length) this.length += distance({ x, z }, this.points.at(-1)!)
       const p = { x, z, heading: h, s: this.length, bend }
@@ -161,7 +162,7 @@ export class Circuit {
       const n = Math.ceil(distance(p, q) / 1.5)
       for (let j = 1; j <= n; j++) add(mix(p.x, q.x, j / n), mix(p.z, q.z, j / n), h)
     }
-    let prev = add(0, grid.z, 0)
+    let prev = add(startLine.x, startLine.z, heading(startLine, corners[1]))
     for (let i = 1; i < corners.length - 1; i++) {
       const a = corners[i - 1],
         b = corners[i],
@@ -191,7 +192,7 @@ export class Circuit {
       prev = this.points.at(-1)!
       this.gates.push({ ...prev, turn })
     }
-    line(prev, grid)
+    line(prev, startLine)
     this.gates.push({ ...this.points.at(-1)!, turn: 0 })
   }
   sample(s: number) {

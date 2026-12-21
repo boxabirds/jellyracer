@@ -123,8 +123,8 @@ try {
     p.evaluate(() => [
       game.online.room.start,
       game.online.self.name,
-      game.circuit.track?.approach.toLocal(car).x ?? car.x,
-      game.circuit.track?.approach.toLocal(game.rival).x ?? game.rival.x,
+      game.circuit.track?.approach.toLocal(car).x ?? car.x - game.circuit.sample(0).x,
+      game.circuit.track?.approach.toLocal(game.rival).x ?? game.rival.x - game.circuit.sample(0).x,
       car.spec.name,
       game.rival.spec.name,
     ]),

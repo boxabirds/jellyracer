@@ -1,9 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Game } from '../src/game/game.ts'
-import { Pilot } from '../src/game/circuit.ts'
+import { Circuit, courses, Pilot } from '../src/game/circuit.ts'
 import { touch } from '../src/game/crowd.ts'
-import { mallId, mallRoof } from '../src/game/mall.ts'
+import { arcade, mallId, mallRoof } from '../src/game/mall.ts'
+import { HALF_ROAD, northPier } from '../src/game/map.ts'
+import { foundations, ObstacleField, wallDistance } from '../src/game/collision.ts'
+import { Records } from '../src/game/records.ts'
 import { neutral, STEP } from '../src/game/physics.ts'
 import { randomLighting, raceLight, Weather } from '../src/game/weather.ts'
 
@@ -30,20 +33,112 @@ test('Random is sampled on the grid, stays stable, and all drivers use the same 
   }
 })
 
+test('Only Mall Chase uses the mall, in one continuous run from the quay to the middle doors', () => {
+  for (const index of courses.keys()) {
+    const route = new Circuit(index)
+    const doors = []
+    let inside = false
+    for (let d = 0; d < route.length; d += 0.5) {
+      const p = route.sample(d)
+      if (index !== mallId) {
+        // Test the entire road width, including the inside of each bend.
+        const dx = Math.max(arcade.left - p.x, 0, p.x - arcade.right)
+        const dz = Math.max(arcade.back - p.z, 0, p.z - arcade.front)
+        assert.ok(Math.hypot(dx, dz) > HALF_ROAD, route.name + ' at ' + d)
+      }
+      const sheltered = mallRoof(p.x, p.z) > 0
+      if (inside !== sheltered) {
+        inside = sheltered
+        doors.push({ x: p.x, z: p.z, d })
+      }
+    }
+    if (index !== mallId) {
+      assert.deepEqual(doors, [], route.name)
+      continue
+    }
+    assert.equal(doors.length, 2)
+    const [entry, exit] = doors
+    assert.equal(entry.x, arcade.west)
+    assert.equal(exit.x, arcade.middle)
+    for (const door of doors) assert.ok(Math.abs(door.z - arcade.front) <= 0.5)
+    assert.ok(Math.abs(entry.d - 93) <= 0.5)
+    assert.ok(Math.abs(exit.d - entry.d - 748) <= 0.5)
+  }
+})
+
+test('Every pier street crosses the old seawall and the new shore confines cars on both sides', () => {
+  const field = new ObstacleField(foundations)
+  for (const x of northPier.lanes) {
+    for (let z = arcade.front; z >= arcade.north; z -= 1) assert.ok(field.clear(x, z, HALF_ROAD))
+  }
+  for (const z of [arcade.north, arcade.cross]) {
+    for (let x = arcade.west; x <= arcade.east; x++) assert.ok(field.clear(x, z, HALF_ROAD))
+  }
+  assert.equal(field.clear(arcade.west + 60, arcade.north + 60, 0.1), false)
+  assert.equal(field.clear(0, arcade.north, 0.1), false)
+  assert.ok(Math.abs(wallDistance(arcade.east, arcade.north, 1, 0, 30) - 13.17) < 0.001)
+  assert.ok(Math.abs(wallDistance(0, arcade.cross, 0, -1, 30) - 13.17) < 0.001)
+})
+
+test('Only the medal carries over from the shorter Mall Chase layout', () => {
+  const old = { time: 55, splits: Array.from({ length: 11 }, (_, i) => 5 * (i + 1)), medal: 2 }
+  const legacy = 'jellyracer.v1.record.' + mallId
+  const data = new Map([
+    [legacy, JSON.stringify(old)],
+    ['jellyracer.v1.best.' + mallId, '54'],
+  ])
+  const storage = {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => data.set(key, value),
+  }
+  const records = new Records(storage)
+  assert.deepEqual(records.list[mallId], { time: Infinity, splits: [], medal: 2 })
+  const splits = old.splits.map((s) => 2 * s)
+  assert.ok(records.finish(mallId, splits, 1))
+  assert.deepEqual(new Records(storage).list[mallId], { time: 110, splits, medal: 2 })
+  assert.equal(data.get(legacy), JSON.stringify(old))
+})
+
+test('Clearing a Free Roam stop lets Mochi rejoin the northwest grid from Mint Station', () => {
+  const g = new Game()
+  g.route(mallId)
+  g.start(false)
+  g.obstacles = new ObstacleField(foundations)
+  g.tour.bind(g.obstacles)
+  g.tour.pick(2)
+  const coast = neutral()
+  for (let i = 0; i < 30 / STEP && !g.companion.arrived; i++) g.tick(coast)
+  assert.ok(g.companion.arrived)
+  g.tour.pick(-1)
+  for (let i = 0; i < 45 / STEP && g.companion.active; i++) {
+    const { x, z } = g.rival
+    g.tick(coast)
+    assert.ok(Math.hypot(g.rival.x - x, g.rival.z - z) < 1)
+  }
+  assert.equal(g.companion.active, false)
+  assert.ok(Math.abs(g.rival.x - arcade.west) < HALF_ROAD)
+  assert.ok(g.rival.z > arcade.front && g.rival.z < -120)
+})
+
 test('Mall dries the road and stays populated across courses and in the garage', () => {
   const g = new Game()
   g.route(mallId)
   g.start(false)
   assert.equal(g.circuit.gates.length, 11)
-  assert.equal(g.crowd.all.filter((p) => p.tower).length, 35)
-  assert.equal(mallRoof(0, -66), 0)
-  assert.equal(mallRoof(0, -84), 0.5)
-  assert.equal(mallRoof(0, -127), 1)
-  assert.equal(mallRoof(240, -300), 1)
-  assert.equal(mallRoof(120, -40), 0)
+  const towers = g.crowd.all.filter((p) => p.tower)
+  assert.equal(towers.length, 35)
+  for (const p of towers) {
+    assert.equal(mallRoof(p.originX, p.originZ), 1)
+    assert.equal(mallRoof(p.originX + p.dirX * p.distance, p.originZ + p.dirZ * p.distance), 1)
+  }
+  assert.equal(mallRoof(arcade.west, arcade.front + 15), 0)
+  assert.equal(mallRoof(arcade.west, arcade.front - 3), 0.5)
+  assert.equal(mallRoof(arcade.west, arcade.front - 46), 1)
+  assert.equal(mallRoof(arcade.east, arcade.north), 1)
+  assert.equal(mallRoof(0, -127), 0)
   g.weather.preset = 2
   g.weather.rain = 1
-  g.player.place(0, -134, 0)
+  g.player.place(arcade.west, arcade.front - 53, 0)
   for (let j = 0; j < 120; j++) g.tick(neutral())
   assert.equal(g.roof(g.player), 1)
   assert.equal(g.wipers.active, false)
@@ -61,7 +156,7 @@ test('An offset impact breaks the whole tower into separate bouncy neighbours, w
   g.route(mallId)
   g.start(false)
   const c = g.player
-  c.place(0, -129, 0)
+  c.place(arcade.west, arcade.front - 48, 0)
   const crowd = g.crowd
   const tick = () => crowd.tick(STEP, c, g.rival, false, () => {})
   for (let j = 0; j < 60; j++) tick()
@@ -74,7 +169,7 @@ test('An offset impact breaks the whole tower into separate bouncy neighbours, w
   assert.ok(c.vz > -27 && Math.abs(c.vx) > 1 && Math.abs(c.yaw) > 0.1)
   assert.ok(tower.every((p) => p.bouncing > 0))
   assert.equal(new Set(tower.map((p) => p.spin)).size, 4)
-  c.place(80, -180, 0)
+  c.place(arcade.west + 80, arcade.cross, 0)
   for (let j = 0; j < 80; j++) tick()
   assert.ok(Math.abs(tower[1].x - tower[2].x) > 2)
   for (let j = 0; j < 790; j++) tick()

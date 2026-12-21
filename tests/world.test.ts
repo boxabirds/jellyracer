@@ -6,9 +6,9 @@ import { ObstacleField } from '../src/game/collision.ts'
 import { Game } from '../src/game/game.ts'
 import { Car, neutral, STEP } from '../src/game/physics.ts'
 import { cars } from '../src/game/cars.ts'
-import { mallId } from '../src/game/mall.ts'
+import { arcade, mallId } from '../src/game/mall.ts'
 import { angle, distance } from '../src/game/math.ts'
-import { lanesX, lanesZ } from '../src/game/map.ts'
+import { junctions, lanesX, lanesZ } from '../src/game/map.ts'
 import { attach, roadYaw, skyContact } from '../src/game/ride.ts'
 import {
   alpineTrack,
@@ -119,7 +119,8 @@ test('One free roam session enters and leaves all four districts without a cours
     crowd = g.crowd,
     grid = g.circuit
   assert.equal(g.course, 0)
-  assert.ok(g.roof(car.place(0, -140, 0)) > 0.99)
+  assert.equal(g.roof(car.place(0, -140, 0)), 0)
+  assert.equal(g.roof(car.place(arcade.west, arcade.cross, 0)), 1)
   for (const track of highways) {
     const r = enter(g, track)
     assert.ok(r.v > 37.5 && Math.abs(r.u + 2.4) < 0.03)
@@ -241,16 +242,18 @@ test('Free roam directions lead to each entrance, including the arcade, on an op
     const goal = g.tour.destination!
     destinations.add(goal.x + ',' + goal.z)
     assert.ok(
-      distance(goal, c.track?.approach.entry ?? (id === mallId ? { x: 0, z: -101 } : c.gates[0])) < 0.01,
+      distance(
+        goal,
+        c.track?.approach.entry ?? (id === mallId ? { x: arcade.west, z: arcade.front - 20 } : c.gates[0]),
+      ) < 0.01,
     )
-    for (const x of lanesX)
-      for (const z of lanesZ) {
-        g.tour.tick({ x, z }, ++g.time)
-        const points = g.tour.path
-        assert.ok(points.length > 1, c.name + ' at ' + x + ',' + z)
-        assert.equal(points.at(-1) === goal, true)
-        for (let i = 1; i < points.length; i++) assert.ok(g.tour.clear(points[i - 1], points[i], 1.3))
-      }
+    for (const { x, z } of junctions) {
+      g.tour.tick({ x, z }, ++g.time)
+      const points = g.tour.path
+      assert.ok(points.length > 1, c.name + ' at ' + x + ',' + z)
+      assert.equal(points.at(-1) === goal, true)
+      for (let i = 1; i < points.length; i++) assert.ok(g.tour.clear(points[i - 1], points[i], 1.3))
+    }
     g.tour.tick(goal, ++g.time)
     assert.equal(g.tour.course, -1)
   }

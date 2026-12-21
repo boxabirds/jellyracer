@@ -42,6 +42,7 @@ try {
     await run('solo-grid')
     await run('grid-camera')
     await run('atlas')
+    await run('mall')
     await run('shared-city')
     await run('play', { TOUCH: '' })
     await run('play', { TOUCH: '1' })

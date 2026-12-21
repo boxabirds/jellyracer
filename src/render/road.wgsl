@@ -21,7 +21,8 @@ fn boulevard(p:vec3f,eye:vec3f,screen:vec2f,wx:vec4f,sun:vec3f,night:f32,car:vec
   let wear=textureSample(noise,ns,roadUV*vec2f(.62,.005));
   // Wave slopes displace the same planar radiance as the wet boulevard.
   // The near field ripples travel diagonally against the harbour swell.
-  if(any(abs(q)>vec2f(373.46,433.46))){
+  let indoor=inMall(q);
+  if(!indoor && any(abs(q)>vec2f(373.46,433.46))){
     let w=textureSampleLevel(noise,ns,q*.051+wx.x*vec2f(.011,-.005),2.).b;
     let shift=textureSampleLevel(noise,ns,q*.172+wx.x*vec2f(-.015,.022),1.).rg-.5;
     let wave=vec2f(sin(dot(q,vec2f(.83,.18))+wx.x*.731+w*4.), cos(dot(q,vec2f(.39,.752))-wx.x*.962+w*3.));
@@ -37,7 +38,7 @@ fn boulevard(p:vec3f,eye:vec3f,screen:vec2f,wx:vec4f,sun:vec3f,night:f32,car:vec
     return vec4f(mist(waterColor,p,eye,sun,wx,night),1.);
   }
   let coarseness=aggregate.a+track.a-1.;
-  let pool=textureLoad(poolMap,vec2i(floor(q*.125))+vec2i(64),0);
+  let pool=textureLoad(poolMap,clamp(vec2i(floor(q*.125))+vec2i(64),vec2i(0),vec2i(127)),0);
   let delta=q-pool.xy;
   let hollow=patches.b*.74+track.b*.26;
   let fill=surfaceWater(delta,pool.z,hollow,wx.z);
@@ -133,7 +134,7 @@ fn boulevard(p:vec3f,eye:vec3f,screen:vec2f,wx:vec4f,sun:vec3f,night:f32,car:vec
   color+=mix(vec3f(2.9,1.036,.25),vec3f(.28,.566,1.48),night)*pow(max(0.,dot(normal,h)),133.+166.*glass)*dampness*(1.-wx.w)*sunlit;
   // Polished indoor terrazzo. Keep the car shadows, paint spill and actual
   // reflection pass, but replace the road markings, water and asphalt.
-  if(q.x> -17. && q.x<257. && q.y> -317. && q.y< -81. && lane<15.){
+  if(indoor && lane<15.){
     let tile=q*.68;
     let seam=abs(fract(tile)-.5);
     let mortar=smoothstep(.477-paintWidth*.44,.495,max(seam.x,seam.y));

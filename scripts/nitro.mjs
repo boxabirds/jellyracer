@@ -100,8 +100,12 @@ try {
     console.log(id, 'speed m/s', base.toFixed(1), actual.toFixed(1), 'FOV', fov.toFixed(1), wide.toFixed(1))
     if (i === 0 || id === 'boba') {
       await p.evaluate((seconds) => {
-        game.recover()
+        // A full Boba boost can now reach the Spire ramp. Coasting there
+        // for a recharge can leave the car rolling backwards, which blocks
+        // nitro by design. Test the next key press on the level grid.
+        game.circuit.place(car, -2.18)
         for (let t = 0; t < seconds * 120 + 2; t++) game.tick({ gas: 0, brake: 0, turn: 0, drift: false })
+        if (car.ride || Math.abs(car.speed) > 0.1) throw Error('Car moved off the test grid')
       }, recharge)
       await p.waitForFunction(() => game.nitro.ready)
       await key.down('Space')

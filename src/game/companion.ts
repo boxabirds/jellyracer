@@ -2,7 +2,7 @@ import { angle, clamp, distance, mix, type XZ } from './math.ts'
 import { grid, type Circuit } from './circuit.ts'
 import { stops, type Tour } from './tour.ts'
 import type { Car, Controls } from './physics.ts'
-import { LIMIT_X, LIMIT_Z } from './map.ts'
+import { inCity } from './map.ts'
 
 const direction = (a: XZ, b: XZ) => Math.atan2(b.x - a.x, a.z - b.z)
 function shift(a: XZ, h: number, forward: number, right: number) {
@@ -33,12 +33,7 @@ function park(tour: Tour, prev: XZ, target: XZ) {
     [-5, -4.8],
   ]) {
     const point = shift(target, h, ahead, side)
-    if (
-      Math.abs(point.x) >= LIMIT_X + 2 ||
-      Math.abs(point.z) >= LIMIT_Z + 2 ||
-      !tour.clear(from, point, 2.45)
-    )
-      continue
+    if (!inCity(point.x, point.z, 2) || !tour.clear(from, point, 2.45)) continue
     fallback ??= point
     // Leave space for the outside of a car turning away from a pickup.
     const edge = Math.sign(side)
@@ -58,8 +53,7 @@ function turnSpace(car: Car, other: Car, tour: Tour, side: number) {
   for (let i = 1; i <= 7; i++) {
     const a = (i * Math.PI) / 7
     const p = shift(car, car.heading, 1.1 + radius * Math.sin(a), side * radius * (1 - Math.cos(a)))
-    if (Math.abs(p.x) > LIMIT_X + 9.7 || Math.abs(p.z) > LIMIT_Z + 9.7 || !tour.clear(prev, p, 1.8))
-      return score - 12
+    if (!inCity(p.x, p.z, 9.7) || !tour.clear(prev, p, 1.8)) return score - 12
     score += Math.min(1, distance(p, other) / 6)
     prev = p
   }
@@ -84,11 +78,17 @@ export class Companion {
     return this.destination >= 0
   }
   private plan(car: Car, tour: Tour, circuit: Circuit) {
-    const points = tour.route(car, this.destination, true)
+    const home = this.destination === stops.length
+    const start = circuit.sample(0)
+    // Approach the current grid in the race direction, even when the driver
+    // changed courses on the city chart while the companion was away.
+    const points = home
+      ? tour.approach(shift(start, start.heading, -48, 0))(car)
+      : tour.route(car, this.destination, true)
     this.base = points[0]
     this.path = points.slice(1)
-    if (this.destination === stops.length) {
-      this.path.push(circuit.sample(0))
+    if (home) {
+      if (this.path.length) this.path.push(start)
       const near = circuit.nearest(car.x, car.z)
       for (const advance of [47, 32, 19]) {
         const point = circuit.sample(near.s + advance)

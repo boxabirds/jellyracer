@@ -1,12 +1,12 @@
 import { Circuit, courses } from './circuit.ts'
 import { clamp, type XZ } from './math.ts'
-import { LIMIT_X, LIMIT_Z, roundLane, roundRow } from './map.ts'
+import { inCity, northPier, roundLane, roundRow } from './map.ts'
 import { trackFor } from './skyway.ts'
 
 // Chart data is built once, on first use, from the same stations as the gates.
 // This keeps every bridge and the two ends of every tunnel tied to the race.
 export type Bounds = { left: number; top: number; right: number; bottom: number }
-export const cityBounds: Bounds = { left: -422, top: -491, right: 422, bottom: 491 }
+export const cityBounds: Bounds = { left: -422, top: northPier.north - 72, right: 422, bottom: 491 }
 export const key = (n: number) => String(n + 1).padStart(2, '0')
 export const colours = [
   '#ffee58',
@@ -44,9 +44,10 @@ export function frame(bounds: Bounds, w: number, h: number, pad: number) {
 // Group coincident straights in a canonical orientation (including traffic
 // going the other way). Ease the offset to zero on each approach to a turn.
 function segment(p: XZ, heading: number) {
-  if (Math.abs(p.x) > LIMIT_X + 1 || Math.abs(p.z) > LIMIT_Z + 1) return
+  if (!inCity(p.x, p.z, 1)) return
   const east = Math.abs(Math.sin(heading)) > 0.999
-  if (east && Math.abs(p.z - roundRow(p.z)) < 0.001) return 'h' + roundRow(p.z) + '/' + Math.floor(p.x / 120)
+  if (east && Math.abs(p.z - roundRow(p.z, p.x)) < 0.001)
+    return 'h' + roundRow(p.z, p.x) + '/' + Math.floor(p.x / 120)
   if (!east && Math.abs(p.x - roundLane(p.x)) < 0.001)
     return 'v' + roundLane(p.x) + '/' + Math.floor((p.z + 60) / 120)
 }
@@ -81,7 +82,7 @@ function survey() {
       points.push({ x: p.x, z: p.z, heading: p.heading, s: p.s, street, bore, dx: 0, dz: 0 })
     }
     const bounds = extent(samples)
-    const district = track?.approach.direction ?? 'City'
+    const district = track?.approach.direction ?? (circuit.mall ? 'Northwest' : 'City')
     return {
       id,
       name: course.name,
@@ -104,7 +105,7 @@ function survey() {
     })
     const n = points.length - 1
     for (let i = 0; i <= n; i++) {
-      if (Math.abs(points[i].x) > 390 || Math.abs(points[i].z) > 445) continue
+      if (!inCity(points[i].x, points[i].z, 30)) continue
       for (let j = -5; j <= 5; j++) {
         const { dx, dz } = offsets[(i + j + n) % n]
         points[i].dx += dx / 11

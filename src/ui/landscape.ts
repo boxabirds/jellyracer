@@ -2,6 +2,7 @@ import { random, TAU } from '../game/math.ts'
 import { plazas } from '../game/places.ts'
 import { bankZ } from '../game/valley.ts'
 import { approaches } from '../game/world.ts'
+import { arcade } from '../game/mall.ts'
 
 type Brush = CanvasRenderingContext2D
 type Paint = string | CanvasGradient
@@ -71,7 +72,9 @@ function countryside(east: boolean) {
 }
 const summit = countryside(true),
   pasture = countryside(false)
-const downtown = rect(-375, -435, 750, 870, 40)
+const downtown = new Path2D(
+  `M-375 395V${arcade.back + 18}q0 -18 18 -18H${arcade.right - 20}q18 0 18 18V-453q0 18 18 18H335q40 0 40 40V395q0 40 -40 40H-335q-40 0 -40 -40Z`,
+)
 const spire = new Path2D(
   'M-395 -623Q-360 -959 -411 -1230Q-431 -1582 87 -1680Q435 -1700 437 -1310L427 -652Q402 -536 290 -535L-272 -540Q-398 -535 -395 -623Z',
 )
@@ -211,6 +214,7 @@ export function landscape(g: Brush, scale: number) {
   buildings(g, nova, -392, 594, 542, 1680, 82)
   island(g, downtown, '#261a47', '#afaffe')
   buildings(g, downtown, -360, 360, -420, 420, 120, true)
+  buildings(g, downtown, arcade.west, arcade.east, arcade.north, arcade.cross, 120, true)
   for (const { x, z, radius, color } of plazas) {
     const c = '#' + color.toString(16).padStart(6, '0')
     fill(g, rect(x - 48, z - 48, 96, 96, 12), '#245669')
@@ -218,7 +222,7 @@ export function landscape(g: Brush, scale: number) {
     oval(g, x, z, radius, radius, c)
     oval(g, x - 2, z - 4, radius * 0.51, radius * 0.38, '#fff9')
   }
-  const mall = rect(-17, -317, 274, 236, 21)
+  const mall = rect(arcade.left, arcade.back, arcade.right - arcade.left, arcade.front - arcade.back, 17)
   fill(g, mall, '#ff5eaa35')
   stroke(g, mall, '#ffafe2ab', 4)
   for (const a of Object.values(approaches)) {

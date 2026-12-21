@@ -34,7 +34,7 @@ The modelling language is [Sculta](https://github.com/wrong-nebula/sculta). The 
 
 ## One city, eight courses
 
-The mall, Pearl Spire, Nova City, the western countryside and the eastern mountains are present in the same scene. The outer roads share a local survey convention. Each district in [world.ts](../src/game/world.ts) has a quarter-turn and a translation that place its roads, cars, rail crossings and scenery on the central grid. The start camera uses the first point and tangent of the selected circuit. The two outside cars determine the centre and width of the shot. It frames the occupied lanes from the first draw and eases into the driver's chase view by 120 ms before the signal.
+Mochi Mall on the northwest quay, Pearl Spire, Nova City, the western countryside and the eastern mountains are present in the same scene. The outer roads share a local survey convention. Each district in [world.ts](../src/game/world.ts) has a quarter-turn and a translation that place its roads, cars, rail crossings and scenery on the central grid. The start camera uses the first point and tangent of the selected circuit. The two outside cars determine the centre and width of the shot. It frames the occupied lanes from the first draw and eases into the driver's chase view by 120 ms before the signal.
 
 | District road | Grid facing | Entry in metres (x, z) | Return (x, z) |
 | --- | --- | --- | --- |
@@ -47,7 +47,7 @@ When a car reaches a ramp, the simulation projects its velocity onto the deck ta
 
 [The course map](../src/game/atlas.ts) samples the driving centrelines, tunnel sections and gates. It separates overlapping route colours on shared straights and eases the offsets back towards the turns. **Drive there** plans a path from the current street to the approach side of a ramp, the arcade or the first turn of the three street courses. Each destination is distinct even where starting lines coincide. Switching routes preserves the car, crowd, power-ups and elapsed time.
 
-The browser checks in [grid-camera.mjs](../scripts/grid-camera.mjs), [atlas.mjs](../scripts/atlas.mjs) and [shared-city.mjs](../scripts/shared-city.mjs) run as part of `npm run test:browser`. They project the cars through the actual camera, exercise touch and keyboard controls, and drive a continuous 26 km trip through all four districts. The road trip uses steering, throttle and braking to get back to Sakura Central and checks for resets and position jumps.
+The browser checks in [grid-camera.mjs](../scripts/grid-camera.mjs), [atlas.mjs](../scripts/atlas.mjs) and [shared-city.mjs](../scripts/shared-city.mjs) run as part of `npm run test:browser`. They project the cars through the actual camera, exercise touch and keyboard controls, and drive a continuous 27 km trip through Mochi Mall and all four districts. The road trip uses steering, throttle and braking to get back to Sakura Central and checks for resets and position jumps.
 
 ## Skyline Rush
 
@@ -59,7 +59,9 @@ On the last descent each rival checks the return bends and works backwards from 
 
 ## Mall Chase and Spire Dive
 
-Mochi Mall stays open during every race and free roam session. Its shop fronts and the vehicle and pedestrian collision field use the same aisle coordinates. All 35 moving towers are built from the existing Sculta residents. A strike conserves a separate position, spin and bounce for every tier. The roof attenuates road water, wipers, weather and sound independently of the planar reflection pass. The dry tile shader still reflects vehicles and signs.
+Only Mall Chase passes through Mochi Mall. The mall stays open throughout Free Roam and every race. Three streets on the northwest quay extend the grid one block beyond the old seawall. The starting line is at (−360, −228). Drivers cross the west threshold at 93 m and leave through the middle doors at 841 m. The roof and all seven other courses have at least 21 m of centreline clearance. [The mall tests](../tests/mall.test.ts) check the full road width. A separate record key keeps the new splits and best time independent of the previous course while carrying over any trophy.
+
+The shop fronts and the vehicle and pedestrian collision fields use the same aisle coordinates. All 35 moving towers are built from the existing Sculta residents. A strike conserves a separate position, spin and bounce for every tier. The roof attenuates road water, wipers, weather and sound independently of the planar reflection pass. The dry tile shader still reflects vehicles and signs.
 
 Each elevated course owns its path, stations, checkpoints and covers. The server uses the room's course to compare the reported station with the gate elevation. This matters where the two spirals share the same horizontal position. During Spire Dive the car follows gravity, aerodynamic drag, braking and lateral controls. A nominal parabola supplies progress along the map. The actual world-space intercept decides whether the car enters the elliptical opening. A street update carries 14 numbers. A car on the selected deck sends 24. A car on a different deck appends its course number so the other clients can draw the detour. The room checks the district bounds and rejects gate or bottle claims from a different road.
 
@@ -172,7 +174,8 @@ Use Node.js 24. Browser tests use the installed Google Chrome through `playwrigh
 | `node scripts/records.mjs` | Win all eight races, follow each next-circuit prompt, check the results on small screens and verify trophies and split times after reload |
 | `node scripts/cursor.mjs` | Check the pointer during free roam, countdown, racing, mouse movement, inactivity, pause, photo mode, route guidance and results. Use `WEBKIT=1` to repeat in WebKit |
 | `node scripts/puddles.mjs` | Drive the same line twice with different water levels and check tyre contact and visible splash particles |
-| `node scripts/rejoin.mjs` | Recover from a wrong turn, a missed gate and a missed ramp. Check 3,472 paths against the buildings and solid street props |
+| `node scripts/mall.mjs` | Complete all 11 Mall Chase gates in rain with the rendered street fixtures. Check impacts, door crossings and automatic wipers |
+| `node scripts/rejoin.mjs` | Recover from a wrong turn, a missed gate and a missed ramp. Check 3,658 paths from 59 junctions against the buildings and solid street props |
 | `node scripts/radio.mjs` | Measure decoded audio on both decks through every race state, shuffle, mute and reload. Set `WEBKIT=1` for a separate WebKit run |
 | `npm run test:traffic` | Clean laps, digital inputs, difficulty combinations, 128 companion trips and 172 accelerated races with city obstacles |
 | `npm run test:races` | Eight real-time browser races with frame timing, gate screenshots and a rematch check |
@@ -287,7 +290,7 @@ One run of `npm run test:performance` on Apple M2 in headless Chrome produced th
 | Skyline Rush, cockpit | 60.00 | 18.0 ms | 2.1 ms |
 | Skyline Rush, chase, uncapped | 73.68 | 20.6 ms | 17.3 ms |
 
-Frame rates depend on the GPU, resolution and other workloads. The 26 km Free roam integration test runs independently of the rendering benchmark. It drives the four outer roads in a single session, checks the junctions and returns to the city without resetting the car.
+Frame rates depend on the GPU, resolution and other workloads. The 27 km Free roam integration test runs independently of the rendering benchmark. It drives the four outer roads in a single session, checks the junctions and returns to the city without resetting the car.
 
 ### Rivals on the shared roads in 1.16.0
 

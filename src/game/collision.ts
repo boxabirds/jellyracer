@@ -1,7 +1,7 @@
 import { plazas, plazaAt } from './places.ts'
 import { STEP, type Car } from './physics.ts'
 import { clamp } from './math.ts'
-import { BLOCK, LIMIT_X, LIMIT_Z } from './map.ts'
+import { BLOCK, LIMIT_X, LIMIT_Z, northPier } from './map.ts'
 export type Obstacle = { x: number; z: number; hw: number; hd: number; r: number; flex?: Bend }
 
 // The base is fixed in the pavement. Two damped bending modes for the top
@@ -45,8 +45,31 @@ for (let x = -300; x <= 300; x += BLOCK)
     if (!plazaAt(x, z)) blocks.push({ x, z, hw: 44.3, hd: 44.3, r: 4 })
   }
 
-export const foundations: Obstacle[] = [
+// The new shop islands use the normal block clearance. The inside corner
+// of the L-shaped waterfront is solid on both faces. A car can slide along
+// either wall without snapping between two different north limits.
+const shore = northPier.east + 13.17
+const bayWidth = LIMIT_X + 22 - shore
+export const inlet: Obstacle = {
+  x: shore + bayWidth / 2,
+  z: -LIMIT_Z - 13.17 - BLOCK,
+  hw: bayWidth / 2,
+  hd: BLOCK,
+  r: 0.42,
+}
+const solids: Obstacle[] = [
   ...blocks,
+  ...northPier.lanes.slice(1).map((x) => ({
+    x: x - BLOCK / 2,
+    z: northPier.north + BLOCK / 2,
+    hw: 44.3,
+    hd: 44.3,
+    r: 4,
+  })),
+  inlet,
+]
+export const foundations: Obstacle[] = [
+  ...solids,
   ...plazas.map(({ x, z, radius }) => ({ x, z, r: radius, hw: radius, hd: radius })),
 ]
 
@@ -139,7 +162,7 @@ export function hitCity(car: Car, objects: Obstacle[] | ObstacleField = foundati
     if (depth > 0) resolve(o, nx, nz, depth, lever, o.flex)
   }
   const dx = Math.abs(car.x) - LIMIT_X - 12.14 + Math.abs(s) * span
-  const dz = Math.abs(car.z) - LIMIT_Z - 12.14 + Math.abs(c) * span
+  const dz = Math.max(northPier.north - car.z, car.z - LIMIT_Z) - 12.14 + Math.abs(c) * span
   if (dx > 0) resolve(perimeter[car.x < 0 ? 0 : 1], -Math.sign(car.x), 0, dx, Math.sign(car.x * s) * span)
   if (dz > 0) resolve(perimeter[car.z < 0 ? 2 : 3], 0, -Math.sign(car.z), dz, -Math.sign(car.z * c) * span)
   return impact
@@ -204,7 +227,7 @@ export function hitCars(a: Car, b: Car, dt = STEP) {
 export function wallDistance(x: number, z: number, dx: number, dz: number, limit: number, padding = 0) {
   const ix = 1 / (Math.abs(dx) < 1e-7 ? 1e-7 : dx)
   const iz = 1 / (Math.abs(dz) < 1e-7 ? 1e-7 : dz)
-  for (const b of blocks) {
+  for (const b of solids) {
     const w = b.hw + padding,
       d = b.hd + padding
     if (Math.abs(x - b.x) > w + limit || Math.abs(z - b.z) > d + limit) continue

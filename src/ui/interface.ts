@@ -2,6 +2,7 @@ import * as T from 'three/webgpu'
 import type { Sound } from '../audio/sound.ts'
 import { cars } from '../game/cars.ts'
 import { braking } from '../game/circuit.ts'
+import { arcade } from '../game/mall.ts'
 import { difficulties, type Game } from '../game/game.ts'
 import { angle, distance } from '../game/math.ts'
 import { wallDistance } from '../game/collision.ts'
@@ -1163,11 +1164,11 @@ export class Interface {
     }
     if (lap.detour && this.lastUI) return
     if (circuit.mall && !lap.next && lap.off < 12 && Math.cos(player.heading) > 0.6) {
-      if (player.z > -81) {
-        this.direction('straight', false, 'MALL ENTRANCE', player.z + 81, false)
+      if (player.z > arcade.front) {
+        this.direction('straight', false, 'MALL ENTRANCE', player.z - arcade.front, false)
         return
       }
-      if (player.z > -146) {
+      if (player.z > arcade.front - 65) {
         this.direction('straight', false, 'JELLY STACKS', 'Dodge them', false)
         return
       }

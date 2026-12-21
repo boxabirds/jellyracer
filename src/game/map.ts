@@ -7,11 +7,31 @@ export const BLOCK = 120,
   LIMIT_Z = 420
 export const lanesX = [-360, -240, -120, 0, 120, 240, 360]
 export const lanesZ = [-420, -300, -180, -60, 60, 180, 300, 420]
+// Only the three streets on the northwest quay continue beyond the old seawall.
+export const northPier = {
+  lanes: lanesX.slice(0, 3),
+  east: lanesX[2],
+  north: -LIMIT_Z - BLOCK,
+  south: -LIMIT_Z,
+}
+export const junctions = [
+  ...lanesX.flatMap((x) => lanesZ.map((z) => ({ x, z }))),
+  ...northPier.lanes.map((x) => ({ x, z: northPier.north })),
+]
+export const onPier = (x: number, z: number, margin: number) =>
+  x <= northPier.east + margin && z >= northPier.north - margin && z < northPier.south + margin
+export const inCity = (x: number, z: number, margin: number) =>
+  Math.abs(x) <= LIMIT_X + margin && (Math.abs(z) <= LIMIT_Z + margin || onPier(x, z, margin))
 export const roundLane = (x: number) => clamp(Math.round(x / BLOCK) * BLOCK, -LIMIT_X, LIMIT_X)
-export const roundRow = (z: number) => clamp(Math.round((z - 60) / BLOCK) * BLOCK + 60, -LIMIT_Z, LIMIT_Z)
+export const roundRow = (z: number, x: number) =>
+  clamp(
+    Math.round((z - 60) / BLOCK) * BLOCK + 60,
+    x <= northPier.east + 16 ? northPier.north : -LIMIT_Z,
+    LIMIT_Z,
+  )
 export function surface(x: number, z: number) {
   const dx = x - roundLane(x),
-    dz = z - roundRow(z)
+    dz = z - roundRow(z, x)
   const vertical = Math.abs(dx) < Math.abs(dz)
   const lane = vertical ? dx : dz,
     along = vertical ? dz : dx

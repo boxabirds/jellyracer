@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game } from '../src/game/game.ts'
-import { lanesX, lanesZ } from '../src/game/map.ts'
+import { junctions } from '../src/game/map.ts'
 import { distance } from '../src/game/math.ts'
 import { skyway } from '../src/game/skyway.ts'
 import { courses } from '../src/game/circuit.ts'
@@ -81,19 +81,18 @@ test('Connections from every junction to every street gate clear the city blocks
       const track = g.circuit.track
       if (track && id > 1 && g.lap.goal.s <= track.exit) continue
       const goal = track && id === 1 ? track.approach.entry : g.lap.goal
-      for (const x of lanesX)
-        for (const z of lanesZ) {
-          g.player.place(x, z, 0)
-          g.lap.detour = 'off'
-          g.lap.offerRecovery = true
-          g.rejoin.update(g.lap, g.player, g.tour, ++n)
-          const path = g.rejoin.path
-          assert.ok(path.length >= 2)
-          assert.ok(distance(path.at(-1)!, goal) < 0.5)
-          for (let j = 1; j < path.length; j++) assert.ok(g.tour.clear(path[j - 1], path[j], 1.35))
-        }
+      for (const { x, z } of junctions) {
+        g.player.place(x, z, 0)
+        g.lap.detour = 'off'
+        g.lap.offerRecovery = true
+        g.rejoin.update(g.lap, g.player, g.tour, ++n)
+        const path = g.rejoin.path
+        assert.ok(path.length >= 2)
+        assert.ok(distance(path.at(-1)!, goal) < 0.5)
+        for (let j = 1; j < path.length; j++) assert.ok(g.tour.clear(path[j - 1], path[j], 1.35))
+      }
     }
   }
   // 62 street destinations including each mountain approach and return.
-  assert.equal(n, 62 * lanesX.length * lanesZ.length)
+  assert.equal(n, 62 * junctions.length)
 })

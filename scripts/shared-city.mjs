@@ -24,6 +24,12 @@ try {
       const legs = [
         [
           [0, 12],
+          [0, -180],
+          [-360, -180],
+          [-360, -540],
+          [-240, -540],
+          [-240, -300],
+          [0, -300],
           [0, -348],
         ],
         [
@@ -64,6 +70,7 @@ try {
         v: Math.round(car.speed),
         h: +car.heading.toFixed(2),
         deck: car.ride?.track.variant,
+        cover: g.roof(car),
         s: Math.round(car.ride?.s || 0),
         d: Math.round(g.roamingDistance),
         bumps: g.playerBumps,
@@ -111,6 +118,7 @@ try {
       return (limit = 0) => {
         for (;;) {
           const c = car.ride
+          if (!index && !c && limit === 'mall' && side === 2 && car.z < -364) return state()
           if (c && c.track.variant !== variants[index]) throw Error('Wrong ramp ' + JSON.stringify(state()))
           if (c && !last) {
             last = c
@@ -180,6 +188,7 @@ try {
     assert.deepEqual(issues, [])
     return r
   }
+  assert.equal((await stop('mall', 'mall')).cover, 1)
   for (const [road, station] of [
     ['tower', 2050],
     ['alpine', 6980],
@@ -193,7 +202,9 @@ try {
   }
   const end = await stop('home')
   assert.ok(end.home && end.d > 25000)
-  console.log('All four districts in one continuous trip, no respawns, scene swaps or teleports')
+  console.log(
+    'Mochi Mall and all four districts in one continuous trip, no respawns, scene swaps or teleports',
+  )
 } finally {
   await browser.close()
 }

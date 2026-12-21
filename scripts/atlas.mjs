@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { launchBrowser } from './browser.mjs'
 import { courses, Circuit } from '../src/game/circuit.ts'
+import { arcade, mallId } from '../src/game/mall.ts'
 
 const out = process.env.OUT || 'captures/atlas'
 mkdirSync(out, { recursive: true })
@@ -218,6 +219,20 @@ try {
   assert.deepEqual([result.goal.x, result.goal.z, result.course, result.paused], [-288, 180, 6, false])
   await pin(6)
   assert.equal(await page.evaluate(() => game.tour.destination), undefined)
+  await pin(mallId)
+  await page.waitForFunction(() => game.tour.path.length >= 2)
+  const mall = await page.evaluate(() => {
+    const path = game.tour.path
+    const { x, z } = path.at(-1)
+    return {
+      goal: [x, z],
+      movement: [car.x, car.z],
+      clear: path.slice(1).every((to, i) => game.tour.clear(path[i], to, 1.3)),
+    }
+  })
+  assert.deepEqual(mall.goal, [arcade.west, arcade.front - 20])
+  assert.ok(mall.clear)
+  assert.ok(Math.hypot(before[0] - mall.movement[0], before[1] - mall.movement[1]) < 1)
   await pin(0)
   await page.waitForFunction(() => game.tour.path.length >= 2)
   assert.deepEqual(await page.evaluate(() => [game.tour.destination.x, game.tour.destination.z]), [29, -180])

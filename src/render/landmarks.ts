@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
 import { lines, trainPosition, carriagePitch, railHeight, railRise } from '../game/rail.ts'
 import { LIMIT_X, LIMIT_Z } from '../game/map.ts'
+import { arcade } from '../game/mall.ts'
 import { random, TAU, mod } from '../game/math.ts'
 import type { Obstacle } from '../game/collision.ts'
 import type { Stage } from './stage.ts'
@@ -51,9 +52,10 @@ function skyline(stage: Stage, mat: T.Material, far: District, near: T.Mesh[]) {
     const w = length + 202 - cut
     for (const sign of [-1, 1]) {
       const x = sign * (cut + w / 2)
-      d.slab(x, 0.844, edge + 178, w, 2.6, 103, 4, 1, midnight)
-      far.box(x, 0, edge + 178, w, 4, 106, midnight)
-      d.box(x, 2.09, edge + 126.8, w, 0.35, 0.8, aqua, 1.64)
+      const shift = side === 2 && sign > 0 ? 16 : 0
+      d.slab(x, 0.844, edge + 178 + shift, w, 2.6, 103, 4, 1, midnight)
+      far.box(x, 0, edge + 178 + shift, w, 4, 106, midnight)
+      d.box(x, 2.09, edge + 126.8 + shift, w, 0.35, 0.8, aqua, 1.64)
     }
     for (let row = 0; row < 3; row++) {
       let x = -length - 108
@@ -61,7 +63,7 @@ function skyline(stage: Stage, mat: T.Material, far: District, near: T.Mesh[]) {
         const width = 14 + rnd() * 26,
           depth = 16 + rnd() * 14
         const h = 10 + row * 14 + rnd() ** 2 * (40 + row * 59)
-        const z = edge + 144 + row * 46 + rnd() * 12
+        const z = edge + 144 + row * 46 + rnd() * 12 + (side === 2 && x > 0 ? 16 : 0)
         const color = pastels[Math.floor(rnd() * pastels.length)]
         const rim = enamel[Math.floor(rnd() * enamel.length)]
         const rad = Math.min(width, depth) * (0.21 + 0.25 * rnd())
@@ -82,10 +84,14 @@ function skyline(stage: Stage, mat: T.Material, far: District, near: T.Mesh[]) {
       }
     }
     // Reflective jelly safety rail at the physical limit of the road.
-    const span = length + 13.71
+    // The pier's exterior shop walls replace this stretch of railing.
+    const first = side === 3 ? arcade.front : -length - 13.71
+    const last = side === 2 ? -arcade.east - 13.17 : length + 13.71
+    const span = (last - first) / 2
+    const centre = (last + first) / 2
     const n = Math.ceil(span / 3.55)
     for (let i = 0; i < n; i++) {
-      const x = -span + ((i + 0.5) * 2 * span) / n
+      const x = first + ((i + 0.5) * 2 * span) / n
       d.slab(
         x,
         0.336,
@@ -117,8 +123,8 @@ function skyline(stage: Stage, mat: T.Material, far: District, near: T.Mesh[]) {
         d.post(x, 1.73, edge + 13.78, 0.121, 0.549, butter, 2.66)
       }
     }
-    d.box(0, 0.01, edge + 12.28, 2 * span, 0.061, 2.87, midnight)
-    d.box(0, 0.04, edge + 10.87, 2 * span, 0.13, 0.094, coral, 2.4)
+    d.box(centre, 0.01, edge + 12.28, 2 * span, 0.061, 2.87, midnight)
+    d.box(centre, 0.04, edge + 10.87, 2 * span, 0.13, 0.094, coral, 2.4)
     const mesh = structure(stage, d, mat)
     near.push(mesh)
   }
@@ -280,7 +286,8 @@ export async function landmarks(
       train.instanceMatrix.needsUpdate = true
     })
     for (const { mesh, side, dir } of boats) {
-      const along = dir * (mod(time * 6.25 + 111 + side * 238 + dir * 51, 988) - 494)
+      const start = side === 2 ? arcade.right + 18 : -494
+      const along = start + mod(dir * (time * 6.25 + 111 + side * 238 + dir * 51), 494 - start)
       const coast = (side % 2 ? LIMIT_X : LIMIT_Z) + 59 + dir * 22
       const sign = side < 2 ? 1 : -1
       const phase = time * 1.674 + side * 1.424

@@ -1,5 +1,6 @@
-import { blocks, type ObstacleField } from './collision.ts'
-import { lanesX, lanesZ, surface, LIMIT_X, LIMIT_Z } from './map.ts'
+import { blocks, inlet, type ObstacleField } from './collision.ts'
+import { lanesX, lanesZ, surface, LIMIT_X, LIMIT_Z, northPier } from './map.ts'
+import { arcade } from './mall.ts'
 import { clamp, damp, mod, random, smooth } from './math.ts'
 import type { Car } from './physics.ts'
 
@@ -151,11 +152,12 @@ function makePeople(mall: boolean) {
         if (i % 3 === 0) wave(cx, cz, heading, -dir * 7.42, 2, 0.93)
       }
     }
-    aisle(0, -81, 0, [27, 63, 119, 163], 1)
-    aisle(0, -300, Math.PI / 2, [53, 92, 144, 190], 0)
-    aisle(240, -300, Math.PI, [48, 80], 1)
-    aisle(240, -180, -Math.PI / 2, [42, 76], 0)
-    aisle(120, -180, Math.PI, [40, 74], 0)
+    const { west, middle, east, front, north, cross } = arcade
+    aisle(west, front, 0, [27, 63, 119, 163], 1)
+    aisle(west, north, Math.PI / 2, [53, 92, 144, 190], 0)
+    aisle(east, north, Math.PI, [48, 80], 1)
+    aisle(east, cross, -Math.PI / 2, [42, 76], 0)
+    aisle(middle, cross, Math.PI, [40, 74], 0)
   }
   return people
 }
@@ -358,10 +360,11 @@ function separate(p: Person, q: Person) {
   }
 }
 
+const water = [inlet]
 function constrain(p: Person, obstacles?: ObstacleField) {
   const radius = p.scale * 0.525
   const limitX = LIMIT_X + 13.08 - radius,
-    limitZ = LIMIT_Z + 13.08 - radius
+    limitZ = (p.z < 0 ? -northPier.north : LIMIT_Z) + 13.08 - radius
   if (Math.abs(p.x) > limitX) {
     const sign = Math.sign(p.x)
     nudge(p, limitX * sign - p.x, 0)
@@ -372,8 +375,7 @@ function constrain(p: Person, obstacles?: ObstacleField) {
     nudge(p, 0, limitZ * sign - p.z)
     p.vz = -sign * Math.abs(p.vz) * 0.58
   }
-  if (!obstacles) return
-  for (const b of obstacles.near(p.x, p.z)) {
+  for (const b of obstacles?.near(p.x, p.z) ?? water) {
     const x = p.x - b.x,
       z = p.z - b.z
     if (Math.abs(x) > b.hw + radius || Math.abs(z) > b.hd + radius) continue

@@ -12,6 +12,7 @@ import {
   uv,
 } from 'three/tsl'
 import { buildSpire } from './spire.ts'
+import { arcade } from '../game/mall.ts'
 import { buildValley, type ValleyModels } from './valley.ts'
 import { buildAlpine } from './alpine.ts'
 import { snowSheet, snowWidth } from '../game/snow.ts'
@@ -506,6 +507,7 @@ function highRises(group: T.Group, city: T.Material, tiles: Tiles, skyway: Skywa
       const bankX = skyway.approach.point(x, z).x
       if (bankX - w * 0.62 < -455 || bankX + w * 0.62 > (skyway.dive ? 468 : 590)) continue
       if (skyway.dive) {
+        if (z + w * 0.6 > arcade.back && x + w * 0.6 > arcade.left && x - w * 0.6 < arcade.right) continue
         if (Math.hypot(x - spire.x, z - spire.z) < 102 + w * 0.61) continue
         if (Math.abs(x) < 62 + w * 0.66 && z > targetZ - 257 && z < spire.launchZ + 12) continue
         if (Math.abs(x - 240) < 31 + w * 0.61 && z > -765) continue
@@ -709,6 +711,15 @@ function streets(group: T.Group, stage: Stage, skyway: Skyway) {
   const terrain = new T.Shape()
   terrain.moveTo(-790, -655)
   terrain.lineTo(-790, 655)
+  // Leave the pier at sea level. The raised island paving would otherwise
+  // cut through the terrazzo at the back of the north gallery.
+  if (skyway.dive) {
+    const edge = -(arcade.back + 1196)
+    terrain.lineTo(arcade.left + 41, 655)
+    terrain.lineTo(arcade.left + 41, edge)
+    terrain.lineTo(arcade.right + 41, edge)
+    terrain.lineTo(arcade.right + 41, 655)
+  }
   terrain.lineTo(790, 655)
   terrain.lineTo(790, -655)
   terrain.closePath()

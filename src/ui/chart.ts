@@ -1,6 +1,8 @@
 import { atlas, colours, key, type Chart, type MapView } from '../game/atlas.ts'
 import { clamp, TAU, type XZ } from '../game/math.ts'
 import { landscape } from './landscape.ts'
+import { arcade } from '../game/mall.ts'
+import { spire } from '../game/skyway.ts'
 
 type Brush = CanvasRenderingContext2D
 type Paint = string | CanvasGradient
@@ -30,7 +32,7 @@ const pins = [
   [-351, -299, -33, -15],
   [360, -231, 37, -13],
   [150, 1480, 18, -21],
-  [120, -190, 0, -34],
+  [arcade.west, arcade.north, -33, -24],
   [0, -1150, -33, -3],
   [-1415, 200, -14, 9],
   [2540, -101, 17, -14],
@@ -38,12 +40,12 @@ const pins = [
 const landmarks = [
   [-1024, 205, 'Meadow Run', 'mill'],
   [2124, 24, 'Alpine • 448 m', 'alps'],
-  [-218, -831, 'Pearl Spire', 'spire'],
+  [spire.x, spire.z, 'Pearl Spire', 'spire'],
   [290, 957, 'Nova City', 'nova'],
 ] as const
 const streets = [
-  [116, -157, 'Mochi Mall'],
-  [-182, -367, 'Mint Station'],
+  [arcade.middle, (arcade.north + arcade.cross) / 2, 'Mochi Mall'],
+  [-175, -266, 'Mint Station'],
   [-227, -121, 'Lantern Market'],
   [181, 5, 'Peach Heights'],
   [-150, 240, 'Sakura City'],
@@ -294,6 +296,10 @@ export function paintChart(g: Brush, opts: Options) {
         [0, -37],
         [39, 0],
         [-39, 0],
+        // The compass and zoom buttons can fill the entire east margin
+        // on a short phone in landscape. Bring the pin inside its route.
+        [-61, -22],
+        [-61, 22],
       ]) {
         const x = clamp(ax + ox * f, size * 0.65, w - size * 0.65),
           y = clamp(ay + oy * f, size * 0.65, h - size * 0.65)
@@ -330,6 +336,13 @@ export function paintChart(g: Brush, opts: Options) {
     const tw = viewWidth(g, text) + 15,
       th = font + 8
     const art = sightName && s > 0.078 ? (small ? 0.5 : 0.88) : 0
+    // The spire and the quay are neighbours. Keep the tower's illustration
+    // on the far side of the spiral so it cannot cover the mall circuit.
+    const spireLabel = sightName === 'spire'
+    if (spireLabel) {
+      cx += tw / 2 + 14 + s * spire.x
+      cy -= 17 + art * 52
+    }
     let y = cy + art * 32
     let b = { x: cx, y: y - art * 23, w: tw, h: th + art * 50 }
     if (!free(b) && sightName) {
@@ -347,6 +360,17 @@ export function paintChart(g: Brush, opts: Options) {
     }
     if (!free(b)) return
     taken.push(b)
+    if (spireLabel) {
+      g.beginPath()
+      g.moveTo(px(spire.x * 2), py(spire.z))
+      g.lineTo(cx - tw / 2 + 4, y)
+      g.lineWidth = 3
+      g.strokeStyle = ink
+      g.stroke()
+      g.lineWidth = 1.4
+      g.strokeStyle = '#ffd398'
+      g.stroke()
+    }
     if (art && sightName) {
       g.save()
       g.translate(cx, cy - art * 6)

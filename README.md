@@ -22,7 +22,7 @@ All eight courses share one city. Open [**City & surrounds**](https://jellyracer
 
 [![The eight courses around Sakura City, with Pearl Spire to the north, Nova City to the south, Meadow Run to the west and Alpine Escape to the east](docs/city-and-surrounds.jpg)](https://jellyracer.away.software/?view=city)
 
-Try a road trip in **Free roam**. Drive north through Mochi Mall to Pearl Spire. After the tunnel, turn east towards Glacier Bridge for Alpine Escape. Come back down, keep going west to Meadow Run, then head south for the loops in Nova City. Press **G**, select **City map**, choose a course and press **Drive there** for directions from your current position.
+Try a road trip in **Free roam**. Head northwest to [Mochi Mall](https://jellyracer.away.software/?view=city&map=mall) and drive under the giant shopkeeper. The middle exit takes you back towards Mint Station. Head east to the boulevard and turn north for Pearl Spire. After the tunnel, turn east towards Glacier Bridge for Alpine Escape. Come back down, keep going west to Meadow Run, then head south for the loops in Nova City. Press **G**, select **City map**, choose a course and press **Drive there** for directions from your current position.
 
 Click a circuit to open it in the garage. Press **Space** to race or **F** to explore. Use a browser with WebGPU and hardware acceleration enabled.
 
@@ -32,7 +32,7 @@ Click a circuit to open it in the garage. Press **Space** to race or **F** to ex
 | [Harbour Run](https://jellyracer.away.software/?map=harbour) | 3.02 km | Long straights by the waterfront |
 | [Sugar Rush](https://jellyracer.away.software/?map=sugar) | 2.01 km | Thirteen gates through the city grid |
 | [Skyline Rush](https://jellyracer.away.software/?map=skyline) | 4.85 km | Vertical loops, barrel rolls and a tunnel through a hotel |
-| [Mall Chase](https://jellyracer.away.software/?map=mall) | 2.28 km | Stacks of shoppers that scatter across the aisles |
+| [Mall Chase](https://jellyracer.away.software/?map=mall) | 2.52 km | The only race through Mochi Mall, with stacks of shoppers to dodge |
 | [Spire Dive](https://jellyracer.away.software/?map=spire) | 4.74 km | A spiral climb and a rooftop jump into a tunnel |
 | [Meadow Run](https://jellyracer.away.software/?map=country) | 4.13 km | Two bridges, orchards and grass that slows your car |
 | [Alpine Escape](https://jellyracer.away.software/?map=alpine) | 13.86 km | A 448 m summit, snow patches and ten hairpins |

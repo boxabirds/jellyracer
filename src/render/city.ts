@@ -115,15 +115,17 @@ export async function metropolis(stage: Stage) {
       flex,
     })
   }
-  const addProp = (d: District, model: number, x: number, z: number, s = 1) => {
+  const addProp = (d: District, indoor: boolean, model: number, x: number, z: number, s = 1) => {
     const wx = d.worldX(x, z),
       wz = d.worldZ(x, z)
     const area = wz < -208 ? 1 : wz > 208 ? 2 : wx < -146 ? 3 : wx > 146 ? 4 : 0
     const tree = model === 2
     if (tree && plant() < (area === 1 || area === 2 ? 0.62 : 0.24)) model = 3
-    const matrix = d.place(x, 0.134, z, s, s, s, tree ? plant() * TAU : 0).clone()
-    const flex = new Bend(model === 0 ? 16 : model === 1 ? 11 : 8.5)
+    const rotation = tree ? plant() * TAU : 0
     const flavor = flavors[area][Math.floor(plant() * 4)]
+    if (indoor) return
+    const matrix = d.place(x, 0.134, z, s, s, s, rotation).clone()
+    const flex = new Bend(model === 0 ? 16 : model === 1 ? 11 : 8.5)
     props.push({ model, matrix, x: wx, z: wz, flex, flavor })
     if (model === 0) obstacle(d, x, z, 1.16, 0.71, 0.115, flex)
     if (model === 1) obstacle(d, x, z, 0.35, 0.35, 0.175, flex)
@@ -184,6 +186,9 @@ export async function metropolis(stage: Stage) {
     const theta = (side * TAU) / 4
     d.at(b.x, b.z, theta)
     detail.at(b.x, b.z, theta)
+    // Test each street face separately. Sample the same seed values for the
+    // indoor faces, so the rest of the city keeps its buildings and props.
+    const indoor = mallRoof(d.worldX(0, 60), d.worldZ(0, 60)) > 0
     const downtown = Math.abs(b.x) < 100 && Math.abs(b.z) < 130
     const index = (choose(16) + side * 5) % 16
     for (let i = 0; i < 7; i++) {
@@ -191,6 +196,11 @@ export async function metropolis(stage: Stage) {
       const brand = (index + i * 3 + (district % 3)) % 16,
         col = neon[brand % 8]
       const tall = 5.17 + rnd() * 0.76
+      const canopy = rnd() < 0.38
+      const bladeY = i % 2 ? 10.81 + rnd() * 5.17 : 0
+      const bladeHeight = i % 2 ? 7.5 + rnd() * 4.92 : 0
+      if ((i + side) % 3 === 0) addProp(detail, indoor, 0, x - 4.06, 45.891)
+      if (indoor) continue
       d.box(x, 2.69, 44.337, 11.66, 5.37, 0.79, navy)
       d.panel(x, 2.002, 44.786, 11.52, 3.748, tiles.shop[brand], 0, 1.42, true)
       const door = x + (((brand + side) % 3) - 1) * 2.24
@@ -209,8 +219,7 @@ export async function metropolis(stage: Stage) {
       detail.box(x - 5.65, 2.71, 45.049, 0.24, 5.422, 0.39, edge)
       detail.box(x - 5.65, 2.471, 45.255, 0.041, 4.531, 0.055, col, 2.24)
       detail.box(x, 0.186, 45.316, 11.493, 0.12, 1.267, chrome)
-      if ((i + side) % 3 === 0) addProp(detail, 0, x - 4.06, 45.891)
-      if (rnd() < 0.38) {
+      if (canopy) {
         // Canopy stripe rolls
         for (let j = 0; j < 15; j++) {
           const dx = x + (j - 7) * 0.749
@@ -218,10 +227,10 @@ export async function metropolis(stage: Stage) {
           detail.box(dx, 3.667, 46.48, 0.762, 0.291, 0.16, j % 2 ? col : pearl)
         }
       }
-      if (i % 2 !== 0) {
+      if (bladeHeight) {
         // A perpendicular, double-sided sign hung out over the footpath.
-        const y = 10.81 + rnd() * 5.17
-        const h = 7.5 + rnd() * 4.92
+        const y = bladeY
+        const h = bladeHeight
         detail.box(x, y, 45.68, 0.552, h + 0.25, 3.24, navy)
         for (const sign of [-1, 1]) {
           detail.panel(x + sign * 0.294, y, 45.68, 3.132, h, tiles.blade[brand], (sign * TAU) / 4, 2.23)
@@ -234,7 +243,9 @@ export async function metropolis(stage: Stage) {
       const x = i * 29.14 + 2 * (rnd() - 0.5)
       const id = (choose(8) + district) % 8
       const h = 8.132 + 3 * rnd()
-      if (rnd() < 0.604 || downtown) {
+      const poster = rnd() < 0.604 || downtown
+      if (indoor) continue
+      if (poster) {
         d.box(x, h * 0.5 + 6.78, 44.471, 9.1, h + 0.45, 1.021, navy)
         d.panel(x, h * 0.5 + 6.78, 45.016, 8.904, h, tiles.poster[id], 0, 1.548)
         d.box(x, h + 7.005, 44.91, 9.23, 0.325, 0.334, neon[id], 3.7)
@@ -248,8 +259,9 @@ export async function metropolis(stage: Stage) {
     for (const sign of [-1, 1]) {
       for (let j = 0; j < 2; j++) {
         const x = sign * (12.7 + j * 24.49)
-        addProp(detail, 1, x, 48.697)
-        addProp(detail, 2, x + sign * 4.5, 48.19, 1.04 + rnd() * 0.311)
+        addProp(detail, indoor, 1, x, 48.697)
+        addProp(detail, indoor, 2, x + sign * 4.5, 48.19, 1.04 + rnd() * 0.311)
+        if (indoor) continue
         detail.slab(x + sign * 4.5, 0.403, 48.19, 2.44, 0.53, 1.39, 0.59, 0.084, navy, 0, 2)
         detail.slab(x + sign * 4.5, 0.621, 48.19, 2.455, 0.079, 1.402, 0.59, 0, ice, 1.89, 2)
         obstacle(detail, x - sign * 5, 48.945, 5.54, 0.132, 0.066)
@@ -258,6 +270,7 @@ export async function metropolis(stage: Stage) {
           detail.box(x - sign * 5 + k * 2.722, 0.44, 48.945, 0.098, 0.67, 0.098, chrome)
       }
       // Junction pillars and pedestrian signals
+      if (indoor) continue
       obstacle(detail, sign * 45.44, 47.52, 0.19, 0.19, 0.095)
       detail.post(sign * 45.44, 2.981, 47.52, 0.095, 5.744, navy)
       detail.box(sign * 45.44, 5.613, 49.64, 0.152, 0.146, 4.37, chrome)
@@ -381,13 +394,9 @@ export async function metropolis(stage: Stage) {
     const high = Math.abs(eye.x) > 840 || Math.abs(eye.z) > 895
     distant.visible = high
     for (const b of blocksInTown) b.visible = !high
-    for (const { b, mesh } of details)
-      mesh.visible =
-        Math.hypot(b.x - eye.x, b.z - eye.z) < 236 &&
-        !(b.x >= -60 && b.x <= 300 && b.z >= -360 && b.z <= -120)
+    for (const { b, mesh } of details) mesh.visible = Math.hypot(b.x - eye.x, b.z - eye.z) < 236
     for (const group of instances) group.mesh.active = 0
     for (const prop of props) {
-      if (mallRoof(prop.x, prop.z) > 0) continue
       prop.flex.step(dt)
       const dx = prop.x - eye.x,
         dz = prop.z - eye.z
@@ -409,11 +418,7 @@ export async function metropolis(stage: Stage) {
     }
   }
   function arcade(walls: Obstacle[]) {
-    return new ObstacleField([
-      ...collisions.filter((b) => !b.flex || !mallRoof(b.x, b.z)),
-      ...walls,
-      ...rampIslands,
-    ])
+    return new ObstacleField([...collisions, ...walls, ...rampIslands])
   }
   return { update, arcade, mat, tiles }
 }

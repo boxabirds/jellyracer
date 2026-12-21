@@ -129,7 +129,7 @@ try {
     p.evaluate(() => [
       game.online.room.start,
       game.online.slot,
-      game.circuit.track?.approach.toLocal(car).x ?? car.x,
+      game.circuit.track?.approach.toLocal(car).x ?? car.x - game.circuit.sample(0).x,
       game.drivers.map((c) => [c.spec.name, c.x, c.z]),
     ]),
   )

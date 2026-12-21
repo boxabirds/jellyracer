@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { mkdirSync } from 'node:fs'
-import { lanesX, lanesZ } from '../src/game/map.ts'
+import { junctions } from '../src/game/map.ts'
 import { courses } from '../src/game/circuit.ts'
 const dir = 'captures/rejoin'
 mkdirSync(dir, { recursive: true })
@@ -147,7 +147,7 @@ try {
   // The unit suite checks the same junctions against city blocks. Recheck
   // them with the rendered city's lamps, trees, kiosks and parked cars.
   const routes = await p.evaluate(
-    ({ xs, zs, total }) => {
+    ({ junctions, total }) => {
       const g = new game.constructor()
       const blocked = []
       let count = 0
@@ -158,24 +158,23 @@ try {
         for (let n = 0; n < g.circuit.gates.length; n++) {
           if (g.circuit.track && n > 1 && g.circuit.gates[n].s <= g.circuit.track.exit) continue
           g.lap.next = n
-          for (const x of xs)
-            for (const z of zs) {
-              g.player.place(x, z, 0)
-              g.lap.detour = 'off'
-              g.lap.offerRecovery = true
-              g.rejoin.update(g.lap, g.player, game.tour, ++count)
-              const path = g.rejoin.path
-              if (path.length < 2 || !path.slice(1).every((to, i) => game.tour.clear(path[i], to, 1.35)))
-                blocked.push({ course, n, x, z })
-            }
+          for (const { x, z } of junctions) {
+            g.player.place(x, z, 0)
+            g.lap.detour = 'off'
+            g.lap.offerRecovery = true
+            g.rejoin.update(g.lap, g.player, game.tour, ++count)
+            const path = g.rejoin.path
+            if (path.length < 2 || !path.slice(1).every((to, i) => game.tour.clear(path[i], to, 1.35)))
+              blocked.push({ course, n, x, z })
+          }
         }
       }
       return { count, blocked }
     },
-    { xs: lanesX, zs: lanesZ, total: courses.length },
+    { junctions, total: courses.length },
   )
   console.log('City routes checked', routes.count, 'blocked', routes.blocked.length)
-  assert.equal(routes.count, 62 * lanesX.length * lanesZ.length)
+  assert.equal(routes.count, 62 * junctions.length)
   assert.deepEqual(routes.blocked, [])
   assert.deepEqual(errors, [])
 } finally {

@@ -3,6 +3,8 @@ import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 import { mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
+import { arcade, mallId } from '../src/game/mall.ts'
+const { west, front } = arcade
 const shots = [
   {
     name: 'neon',
@@ -43,9 +45,9 @@ const shots = [
     name: 'mall',
     course: 4,
     car: 3,
-    pose: [0.2, -125, 0.13],
-    other: [-3.67, -126, -0.05],
-    eye: [3.37, 1.34, -131.5, -0.25, 1.86, -124, 62, -0.078],
+    pose: [west + 1.48, front - 25.7, 0.47],
+    other: [west + 6, front - 28.7, -0.13],
+    eye: [west - 2.5, 1.53, front - 18, west - 0.09, 2.14, front - 26.6, 47, 0.057],
   },
   {
     name: 'tower',
@@ -96,7 +98,7 @@ try {
     waitUntil: 'domcontentloaded',
   })
   await p.waitForFunction(() => window.game && document.getElementById('boot').hidden)
-  await p.evaluate(async () => {
+  await p.evaluate(async (mallId) => {
     const { game: g, stage, car: c } = window
     const { renderer, camera } = stage
     const frame = renderer.getAnimationLoop()
@@ -157,6 +159,11 @@ try {
         c.ride.pose(c)
       } else {
         c.place(...pose)
+        // Give the upper tiers time to settle over the moving shoppers.
+        if (course === mallId) {
+          g.crowd.time -= 0.5
+          for (let i = 0; i < 30; i++) g.crowd.tick(1 / 60, c, g.rival, false, () => {}, g.obstacles)
+        }
         g.crowd.tick(1 / 60, c, g.rival, false, () => {}, g.obstacles)
         if (course === 2) {
           for (const p of g.crowd.active)
@@ -184,7 +191,7 @@ try {
       }
       return [c.x, c.elevation, c.z]
     }
-  })
+  }, mallId)
   for (const s of shots) {
     if (process.env.SHOT && process.env.SHOT !== s.name) continue
     const xyz = await p.evaluate((s) => window.compose(s), s)
