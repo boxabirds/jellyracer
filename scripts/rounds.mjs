@@ -3,6 +3,7 @@
 import { strict as assert } from 'node:assert'
 import { mkdirSync } from 'node:fs'
 import { launchBrowser } from './browser.mjs'
+import { paceDriver } from './pace-driver.mjs'
 
 const origin = process.env.URL || 'http://127.0.0.1:5173/'
 const browser = await launchBrowser()
@@ -51,6 +52,7 @@ try {
   await page.waitForFunction(() => document.getElementById('roundInfo').textContent)
   assert.equal(await page.innerText('#roundInfo').then((t) => t.toLowerCase()), 'lap 1 / 3')
   await shot('grid')
+  await page.evaluate(paceDriver, 2.04)
   await page.evaluate(() => {
     const event = game.onEvent
     window.notices = []
@@ -58,15 +60,10 @@ try {
       if (['start', 'finish', 'lap'].includes(name)) notices.push(name)
       return event(name, ...args)
     }
-    window.pilot = new game.pilot.constructor(game.circuit)
     window.runUntil = (round, before) => {
       for (let i = 0; i < 120 * 160 && game.mode !== 'results' && game.lap.round === round; i++) {
         if (before && game.lap.next === game.circuit.gates.length - 1) break
-        game.tick(
-          game.mode === 'race'
-            ? pilot.drive(car, game.rival, game.weather.water, 0.985)
-            : { gas: 0, brake: 0, turn: 0, drift: false },
-        )
+        game.tick(window.driveLap())
       }
     }
   })
@@ -93,7 +90,7 @@ try {
     }, lap)
     console.log('Crossing', lap, result)
     assert.equal(result.gates, lap * 9)
-    assert.ok(result.elapsed > lap * 60)
+    assert.ok(result.elapsed > lap * 34)
     if (lap < 3) {
       assert.equal(result.mode, 'race')
       assert.equal(result.lap, lap + 1)
@@ -143,7 +140,7 @@ try {
         () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
       )
       const clipped = await page.evaluate(() =>
-        [...document.querySelectorAll('#panel, #resultsPane button')]
+        [...document.querySelectorAll('#panel, #resultsPane button, #soloOrder > div')]
           .filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)
           .map((e) => [e.id, e.clientWidth, e.scrollWidth, e.clientHeight, e.scrollHeight]),
       )
@@ -158,10 +155,8 @@ try {
     await page.evaluate(() => [game.lap.round, game.lap.rounds, game.lap.passed, game.wonGame]),
     [1, 3, 0, false],
   )
-  await page.evaluate(() => {
-    window.pilot = new game.pilot.constructor(game.circuit)
-    window.runUntil(1, false)
-  })
+  await page.evaluate(paceDriver, 2.04)
+  await page.evaluate(() => window.runUntil(1, false))
   await page.keyboard.press('Escape')
   await click('restart')
   await page.waitForFunction(() => game.mode === 'countdown' && game.lap.round === 1)

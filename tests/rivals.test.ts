@@ -6,7 +6,7 @@ import { Game, difficulties } from '../src/game/game.ts'
 import { neutral, STEP } from '../src/game/physics.ts'
 import { rivals } from '../src/game/rivals.ts'
 import { attach } from '../src/game/ride.ts'
-import { deckHalfWidth, skylineId } from '../src/game/skyway.ts'
+import { alpineId, deckHalfWidth, skylineId, towerId } from '../src/game/skyway.ts'
 import { gridLanes } from '../src/net/protocol.ts'
 
 const idle = neutral()
@@ -105,7 +105,7 @@ test('Mochi, Tora and Sumi all need bottles and spend only their own charges', (
   assert.equal(g.powers.slicks.length, 0)
 })
 
-test('Sumi changes lanes for a bottle while the others hold the racing line', () => {
+test('The whole field hunts for glue, with Sumi steering for the centre of the bottle', () => {
   const g = new Game()
   g.start(true)
   const { powers, soloRivals } = g
@@ -118,12 +118,13 @@ test('Sumi changes lanes for a bottle while the others hold the racing line', ()
     bot.controls([car], powers, 1, 0, 4, STEP)
     return bot.line
   })
-  assert.deepEqual(lines, [0, 0, target.u])
+  assert.equal(lines[2], target.u)
+  assert.ok(lines.slice(0, 2).every((v) => v * target.u > 0 && Math.abs(v) < Math.abs(target.u)))
   assert.ok(target.u !== 0)
   const sumi = soloRivals[2]
   sumi.car.place(target.x, target.z, target.heading)
   sumi.controls([sumi.car], powers, 1, 0, 5, STEP)
-  assert.equal(powers.rival(sumi.car).kit.stock[0], 1)
+  assert.ok(powers.rival(sumi.car).kit.stock[0] || sumi.car.glue)
   // Driving back towards a spent bottle does not trigger another swerve.
   sumi.car.place(0, grid.z - sumi.lap.s, 0)
   sumi.controls([sumi.car], powers, 1, 0, 6, STEP)
@@ -157,9 +158,9 @@ test('Sumi saves the Boba tank for an overtaking opportunity on the longer strai
   g.start(true)
   const sumi = g.soloRivals[2]
   const { car, lap, nitro } = sumi
-  const approach = (next: number, gap: number) => {
+  const approach = (next: number, gap: number, offset = 30) => {
     lap.next = next
-    lap.s = (g.circuit.gates[next - 1]?.s ?? 0) + 30
+    lap.s = (g.circuit.gates[next - 1]?.s ?? 0) + offset
     const a = g.circuit.sample(lap.s)
     const b = g.circuit.sample(lap.s + gap)
     car.place(a.x, a.z, a.heading)
@@ -167,7 +168,7 @@ test('Sumi saves the Boba tank for an overtaking opportunity on the longer strai
     g.player.place(b.x, b.z, b.heading)
     sumi.controls([car, g.player], g.powers, 2, 0, 44, STEP)
   }
-  approach(0, 49)
+  approach(0, 49, 120)
   assert.ok(nitro.ready)
   approach(2, 12)
   assert.ok(nitro.ready)
@@ -279,7 +280,48 @@ test('Falling over a Skyline edge eliminates the affected rival on Pro, but stil
   }
 })
 
-test('Each driver is quicker on the next setting in a full wet Neon Loop race', () => {
+test('Tora spends nitro off the grid on Pro, saving it for a clear run on Sugar Rush', () => {
+  for (const level of difficulties.keys()) {
+    for (const route of [0, 2]) {
+      const g = new Game()
+      g.route(route)
+      g.difficulty = level
+      g.start(true)
+      const tora = g.soloRivals[1]
+      while (g.mode === 'countdown') g.tick(idle)
+      assert.ok(tora.nitro.ready)
+      for (let i = 0; i < 1 / STEP; i++) g.tick(idle)
+      assert.equal(tora.nitro.remaining > 0, level === 2 && route === 0)
+    }
+  }
+})
+
+test('Rivals can boost on mountain straights but save the tank before a hairpin or the Spire jump', () => {
+  for (const route of [alpineId, towerId]) {
+    const g = new Game()
+    g.route(route)
+    g.start(true)
+    const track = g.circuit.track!
+    for (const bot of g.soloRivals) {
+      const drive = (s: number) => {
+        attach(bot.car, s, 0, 31, track)
+        bot.lap.s = s
+        bot.controls([bot.car], g.powers, 2, 0, 40, STEP)
+      }
+      if (route === alpineId) {
+        drive(3450)
+        assert.ok(bot.nitro.ready)
+        drive(3070)
+        assert.ok(bot.nitro.remaining > 0)
+      } else {
+        drive(track.gap!.start - 130)
+        assert.ok(bot.nitro.ready)
+      }
+    }
+  }
+})
+
+test('Each driver keeps race pace and gets quicker on the next setting in a full wet Neon Loop race', () => {
   const times = difficulties.map((_, level) => {
     const g = new Game()
     g.difficulty = level
@@ -297,10 +339,15 @@ test('Each driver is quicker on the next setting in a full wet Neon Loop race', 
       }
     }
     assert.ok(g.soloRivals.every((r) => r.lap.finish > 0 && r.lap.splits.length === g.circuit.gates.length))
-    if (!level) assert.equal(powered.size, 0)
-    else assert.ok(powered.has(1) && powered.has(3))
-    assert.deepEqual([...boosted], level ? [2] : [])
-    return g.soloRivals.map((r) => r.lap.finish)
+    for (const { car } of g.soloRivals) assert.ok(g.powers.rival(car).kit.collected.length > 0)
+    assert.equal(powered.size, 3)
+    for (const { profile, topSpeed } of g.soloRivals)
+      assert.ok(topSpeed * 3.6 >= 200, profile.name + ' did not reach 200 km/h')
+    assert.deepEqual([...boosted].sort(), [1, 2, 3])
+    const laps = g.soloRivals.map((r) => r.lap.finish)
+    assert.ok(Math.min(...laps) < [95, 73, 51][level], 'Leader ' + laps)
+    assert.ok(Math.max(...laps) < [104, 82, 57][level], 'Field ' + laps)
+    return laps
   })
   for (const i of rivals.keys()) {
     assert.ok(times[1][i] < times[0][i] * 0.95)

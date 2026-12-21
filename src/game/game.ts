@@ -104,7 +104,10 @@ export class Game {
   }
   // Keep retired drivers in the final order, behind all active racers.
   get soloOrder() {
-    return [{ slot: 0, lap: this.lap, car: this.player, retired: 0 }, ...this.soloRivals].sort((a, b) => {
+    return [
+      { slot: 0, lap: this.lap, car: this.player, retired: 0, topSpeed: this.topSpeed },
+      ...this.soloRivals,
+    ].sort((a, b) => {
       if (a.retired && b.retired) return b.retired - a.retired
       if (a.retired || b.retired) return a.retired ? 1 : -1
       return compareLaps(a.lap, b.lap)
@@ -554,6 +557,7 @@ export class Game {
     if (this.mode === 'race') {
       for (const bot of this.soloRivals) {
         if (bot.retired) continue
+        if (!bot.lap.finish) bot.topSpeed = Math.max(bot.topSpeed, bot.car.groundSpeed)
         if (this.score(bot.lap, bot.car) && !bot.lap.next) this.powers.nextLap(bot.car)
         bot.recover(dt, this.timer)
       }

@@ -813,7 +813,7 @@ export class Interface {
       const summary = !game.wonGame && time ? 'Your time ' + clock(time) : detail
       const medal = game.wonGame ? icon('trophy') : icon('flag')
       const standings = order
-        .map(({ slot, lap, car, retired }, i) => {
+        .map(({ slot, lap, car, retired, topSpeed }, i) => {
           const gap = retired
             ? 'DNF'
             : i === 0
@@ -823,7 +823,8 @@ export class Interface {
                 : '−' + Math.max(1, Math.round(first.distance - lap.distance)) + ' m'
           return `<div class="${slot ? '' : 'you'}" style="--tag:${game.driverColor(slot)}">
         <b>${i + 1}</b>${slot ? faces[slot - 1] : icon('wheel')}
-        <strong>${game.driverName(slot)}</strong><small>${car.spec.name}</small><em>${gap}</em></div>`
+        <strong>${game.driverName(slot)}</strong><small>${car.spec.name}</small>
+        <span class="peak" title="Top speed">${Math.round(topSpeed * 3.6)} km/h</span><em>${gap}</em></div>`
         })
         .join('')
       const lapTime = !splits.length

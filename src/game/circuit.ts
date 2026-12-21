@@ -408,6 +408,7 @@ export class Progress {
 
 // A pure-pursuit driver with a braking envelope integrated backwards from
 // each corner. The car only receives throttle, brake and rack inputs.
+// Speed in m/s, braking in m/s² and lateral offset in metres.
 export type RacingLine = { straight: number; line: number; braking: number; evading: boolean }
 export class Pilot {
   circuit: Circuit
@@ -423,13 +424,13 @@ export class Pilot {
     const route = this.circuit
     const { s, point, distance: d } = route.nearest(car.x, car.z)
     const speed = Math.max(0, car.speed)
-    const look = clamp(5.55 + speed * 0.461, 7, 22)
+    const look = clamp(5.55 + speed * 0.461, 7, plan && !car.glued ? 78 : 22)
     let target = route.sample(s + look)
     const otherDistance = other ? distance(car, other) : Infinity
     let wanted = plan?.line ?? 0
-    const straight = plan?.straight ?? pace
-    let speedGoal = 44 * straight
-    if (route.track && s < route.track.entry) speedGoal = clamp(64 * straight, 43, 69)
+    let speedGoal = plan?.straight ?? 44 * pace
+    if (route.track && s < route.track.entry)
+      speedGoal = plan ? clamp(speedGoal, 46, 83) : clamp(64 * pace, 43, 69)
     // Match a moving leader's braking envelope before planning a move.
     // A stationary obstruction still needs a lane change well in advance.
     let range = other ? clamp(23 + 1.63 * (speed - other.speed), 28, 78) : 0
@@ -469,9 +470,10 @@ export class Pilot {
       if (!corner) continue
       const delta = mod(corner.s - s + 23, route.length) - 23
       // A boosted car can need well over 200 metres to slow down.
-      if (delta > (plan ? 320 : 162)) continue
+      if (!plan && delta > 162) continue
       // Account for available road friction and the car's steering response.
-      const limit = Math.sqrt(9.81 * car.spec.grip * (1 - wet * 0.131) * cornerRadius) * pace * 0.836
+      let limit = Math.sqrt(9.81 * car.spec.grip * (1 - wet * 0.131) * cornerRadius) * pace * 0.836
+      if (plan && car.glued && car.glue * speed > delta + 26) limit *= 1.72
       const brakeDist = Math.max(0, delta - 28)
       speedGoal = Math.min(speedGoal, Math.sqrt(limit * limit + 2 * (plan?.braking ?? 8.6) * brakeDist))
     }
@@ -485,7 +487,16 @@ export class Pilot {
     const wheelbase = 2 * car.spec.axle
     const steering = Math.atan((2 * wheelbase * Math.sin(error)) / Math.max(4, distance(car, target)))
     const max = (0.584 / (1 + Math.pow(speed / 11, 1.88)) + 0.043) * car.spec.steer
-    const turn = clamp((steering * 1.19 - car.yaw * 0.022) / max, -1, 1)
+    // Glue steers the entire velocity vector with a fixed turning radius.
+    const turn =
+      plan && car.glued
+        ? clamp(
+            (2 * Math.min(cornerRadius, 5 + 1.12 * speed) * Math.sin(error)) /
+              Math.max(4, distance(car, target)),
+            -1,
+            1,
+          )
+        : clamp((steering * 1.19 - car.yaw * 0.022) / max, -1, 1)
     const gas = clamp((speedGoal - speed) * 0.354)
     const brake = clamp((speed - speedGoal) * 0.438)
     this.stuck = !car.oil && this.backing <= 0 && Math.abs(car.speed) < 2 && gas > 0.5 ? this.stuck + dt : 0

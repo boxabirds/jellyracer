@@ -7,21 +7,23 @@ import { maxCharges, slickLength, slickWidth, spent, type Pickup } from './picku
 import type { PowerField } from './powers.ts'
 import { gridLanes } from '../net/protocol.ts'
 
-// Each column is Cruise, Sport, Pro. These are driving targets. The cars
-// still have to find grip and brake, steer and accelerate to reach them.
+// Each column is Cruise, Sport, Pro. Launch is in seconds. Top is a fraction
+// of the car's gearing target. Corner and deck scale the two grip models.
+// Braking is planned deceleration in m/s². Only normal driver inputs move the car.
 export const rivals = [
   {
     name: 'Mochi',
     color: '#52f4df',
     shape: 'bunny',
     trait: 'Corner specialist',
-    description: 'Brakes early and saves glue for tight turns.',
+    description: 'Uses glue to carry speed through tight turns.',
     car: 1,
-    launch: [0.69, 0.39, 0.19],
-    pedal: [0.69, 0.87, 1],
-    straight: [0.575, 0.75, 0.93],
-    corner: [0.684, 0.864, 1.04],
-    braking: [6.1, 7.55, 8.32],
+    launch: [0.75, 0.36, 0.08],
+    pedal: [0.67, 0.88, 1],
+    top: [0.65, 0.86, 1.025],
+    corner: [0.77, 1.02, 2.125],
+    deck: [0.64, 0.758, 1.034],
+    braking: [5.97, 6.72, 10.48],
   },
   {
     name: 'Tora',
@@ -30,11 +32,12 @@ export const rivals = [
     trait: 'Sprinter',
     description: 'Quick off the line. Uses nitro on clear straights.',
     car: 2,
-    launch: [0.34, 0.18, 0.06],
-    pedal: [0.81, 0.96, 1],
-    straight: [0.737, 0.934, 1.123],
-    corner: [0.564, 0.722, 0.918],
-    braking: [6.43, 7.95, 8.84],
+    launch: [0.44, 0.18, 0.017],
+    pedal: [0.72, 0.94, 1],
+    top: [0.585, 0.84, 1.03],
+    corner: [0.71, 0.96, 2.08],
+    deck: [0.58, 0.708, 1.015],
+    braking: [6.32, 7.03, 10.9],
   },
   {
     name: 'Sumi',
@@ -43,11 +46,12 @@ export const rivals = [
     trait: 'Tactician',
     description: 'Hunts for bottles, saves long boosts and drops oil on Pro.',
     car: 3,
-    launch: [1.02, 0.59, 0.28],
-    pedal: [0.71, 0.92, 1],
-    straight: [0.679, 0.891, 1.066],
-    corner: [0.63, 0.843, 1.034],
-    braking: [6.45, 7.9, 8.62],
+    launch: [1.02, 0.52, 0.133],
+    pedal: [0.7, 0.91, 1],
+    top: [0.74, 0.91, 1.08],
+    corner: [0.765, 1.05, 2.11],
+    deck: [0.63, 0.736, 1.027],
+    braking: [6.13, 6.93, 10.78],
   },
 ] as const
 export type Profile = (typeof rivals)[number]
@@ -74,6 +78,7 @@ export class Rival implements Driver, RacingLine {
   line = 0
   braking = 0
   evading = false
+  topSpeed = 0
   stuck = 0
   retired = 0
   private bottle?: Pickup
@@ -95,7 +100,7 @@ export class Rival implements Driver, RacingLine {
       cos = Math.cos(car.heading)
     let near: Car | null = null,
       behind = car,
-      nearest = 80,
+      nearest = car.ride ? 177 : 105,
       tail = 80
     for (const other of drivers) {
       if (other === car || Math.abs(car.elevation - other.elevation) > 5) continue
@@ -123,12 +128,14 @@ export class Rival implements Driver, RacingLine {
   private seekBottle(field: PowerField, time: number) {
     const { car, lap } = this
     const { kit } = field.rival(car)
+    const reach = clamp(car.speed * 2.1, 58, 130)
     if (time >= this.scanAt) {
       this.scanAt = time + 0.15
       this.bottle = field.items.find(
         (p) =>
           p.s > lap.s &&
-          p.s - lap.s < 60 &&
+          p.s - lap.s < reach &&
+          (p.kind === 0 || this.profile.name === 'Sumi' || (this.profile.name === 'Tora' && p.kind === 2)) &&
           p.deck === !!car.ride &&
           !spent(kit, p.id) &&
           kit.stock[p.kind] < maxCharges,
@@ -136,7 +143,8 @@ export class Rival implements Driver, RacingLine {
     }
     const target = this.bottle
     if (!target || target.s <= lap.s || target.deck !== !!car.ride) return 0
-    return target.u * smooth((62 - (target.s - lap.s)) / 28)
+    const offset = this.profile.name === 'Sumi' ? target.u : target.u * 0.63
+    return offset * smooth((reach - (target.s - lap.s)) / (0.48 * reach))
   }
 
   // Look down the current street. An oil patch on a different deck or
@@ -171,6 +179,47 @@ export class Rival implements Driver, RacingLine {
     return line
   }
 
+  // Measure the straight to the next turn-in.
+  // A gate may mark a straight section of the flyover or the finish line.
+  private canBoost(near: Car | null, level: number) {
+    const { car, lap, profile } = this
+    const road = lap.circuit
+    if (!this.nitro.ready || car.oil || lap.off > 7 || car.speed > car.spec.top / 3.6) return false
+    const sprint = profile.name === 'Tora'
+    const { multiplier } = car.spec.nitro
+    const long = multiplier > 2
+    const launch = lap.s < 18 && lap.round === 1
+    if (launch && (level < 2 || (!sprint && !long))) return false
+    if (!car.ride && road.track && lap.s < road.track.entry && !road.track.rural && (long || !launch))
+      return false
+    if (near && !launch && distance(car, near) < (sprint ? 18 : 23)) return false
+    let room: number
+    let run: number
+    if (car.ride) {
+      const { s, track, jump, air, u } = car.ride
+      if (jump || air || Math.abs(u) > 4 || car.speed < 17) return false
+      if (track.gap && s < track.gap.end) return false
+      const hazard = track.sections.find((part) => part.radius && part.end > s)
+      room = (hazard?.start ?? track.exit) - s
+      run = long ? 365 : level === 2 ? 251 : 307
+      // Carry the base car into the power band before spending a tank on
+      // a long downhill or tunnel. The taller ratio multiplies that speed.
+      if (room > 690 && car.speed < (long ? 46 : 51)) return false
+    } else {
+      const next = road.corners[lap.next]
+      room =
+        road.track && lap.s < road.track.entry
+          ? road.track.entry - lap.s
+          : (next?.s ?? road.length) - lap.s - 23
+      run = long ? (launch ? 177 : 221) : sprint ? 141 : 154
+      if (!launch && (car.speed < 8 || Math.abs(car.yaw) >= 0.28)) return false
+    }
+    if (room < Math.max(run, level === 2 ? 0 : 205)) return false
+    const boosted = car.speed * multiplier
+    const stopping = (boosted ** 2 - 30 ** 2) / (2 * profile.braking[level] * multiplier)
+    return stopping + 28 < room
+  }
+
   controls(drivers: Car[], field: PowerField, level: number, wet: number, time: number, dt: number) {
     const { car, lap, profile, nitro } = this
     if (lap.finish) return brakeToStop(car)
@@ -180,51 +229,35 @@ export class Rival implements Driver, RacingLine {
     const tactical = profile.name === 'Sumi'
     const toGate = lap.goal.s - lap.s
     const onDeck = car.ride
-    const bend = onDeck ? onDeck.point.sideBend : lap.circuit.sample(lap.s + 12).bend
+    const bend = onDeck ? Math.abs(onDeck.point.sideBend) > 0.0001 : !!lap.circuit.sample(lap.s + 12).bend
     field.defend(car, behind, tactical ? level : sprint ? Math.min(level, 1) : 0)
     const { kit } = field.rival(car)
-    if (level && kit.stock[0] && car.speed > 12 && !car.glued) {
-      const approaching = onDeck ? Math.abs(bend) > 0.017 : lap.goal.turn && toGate < 48 && toGate > 18
-      if (approaching && (!sprint || level === 2)) field.use(car, 0, kit)
+    if (kit.stock[0] && car.speed > 12 && !car.glued) {
+      const approaching = onDeck
+        ? Math.abs(onDeck.point.sideBend) > 0.017
+        : lap.circuit.corners[lap.next] &&
+          toGate < (level === 2 ? clamp(car.speed * 3.25, 63, 148) : 55) &&
+          toGate > 22
+      if (approaching) field.use(car, 0, kit)
     }
-    // Use the production tank and recharge cycle. Avoid boosting onto a
-    // stunt, into a traffic jam or too close to the next braking zone.
     const visibility = field.visibility(car)
     const dodge = visibility === 1 ? this.avoidOil(field, level) : undefined
-    // Sumi saves the Boba's 7.5-second tank for a straight long enough
-    // to plan a pass at 64 m/s. Tora prefers shorter, clear sprints.
-    const longRun = tactical && car.spec.id === 'boba' && toGate > 64 * car.spec.nitro.duration
-    const clear = !near || (longRun && distance(car, near) > 23)
-    if (
-      (sprint || longRun) &&
-      dodge === undefined &&
-      level > 0 &&
-      nitro.ready &&
-      clear &&
-      !onDeck &&
-      !bend &&
-      !car.oil &&
-      car.speed > 7 &&
-      car.speed < (tactical ? 24 : 29) &&
-      toGate > (level === 2 ? 250 : 314) &&
-      (!lap.circuit.track || lap.s > lap.circuit.track.exit)
-    )
-      nitro.fire(car)
+    if (!bend && dodge === undefined && visibility === 1 && this.canBoost(near, level)) nitro.fire(car)
     nitro.tick(car, dt)
-    const boostTarget = tactical ? 1.68 : 1.18
-    this.straight = profile.straight[level] * visibility * (car.nitro > 0 ? boostTarget : 1)
-    this.braking = profile.braking[level]
+    // The real transmission multiplies longitudinal acceleration as well
+    // as speed. Leave a little margin to steer on uneven, wet streets.
+    this.straight = (car.spec.top / 3.6) * profile.top[level] * visibility * car.driveRatio
+    this.braking = profile.braking[level] * (onDeck ? car.driveRatio : Math.min(2.24, car.driveRatio))
     const gridLine = gridLanes[this.slot] * smooth((56 - lap.s) / 38)
-    this.line =
-      lap.round === 1 && lap.s < 56 ? gridLine : tactical && !bend ? this.seekBottle(field, time) : 0
-    let corner = profile.corner[level] * visibility
+    this.line = lap.round === 1 && lap.s < 56 ? gridLine : !bend ? this.seekBottle(field, time) : 0
+    let corner = (onDeck ? profile.deck : profile.corner)[level] * visibility
     this.evading = dodge !== undefined
     if (dodge !== undefined) {
       this.line = dodge
-      this.straight = Math.min(this.straight, 0.52)
+      this.straight = Math.min(this.straight, 23)
       corner *= 0.83
     } else if (car.oil && !onDeck) {
-      this.straight = 0.25
+      this.straight = 11
       corner *= 0.6
     }
     const input = this.pilot.drive(car, near, wet, corner, dt, this)

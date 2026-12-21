@@ -66,9 +66,12 @@ try {
       const input = game.mode === 'race' ? pilot.drive(car, game.rival, game.weather.water, 0.966) : idle
       if (fall && !lost && car.ride?.jump && car.ride.track.dive) {
         input.turn = 1
-      } else if (fall && !lost && car.ride && !car.ride.track.dive && car.ride.s > 727) {
-        input.gas = 0
-        input.brake = car.ride.s < 818 ? 1 : 0
+      } else if (fall && !lost && car.ride && !car.ride.track.dive && car.ride.s > 644) {
+        // Approach too slowly to clear the loop, even if a rival bumps
+        // the car from behind. Coasting on the climb lets gravity win.
+        const approach = car.ride.s < 790
+        input.gas = approach && car.ride.v < 20 ? 0.78 : 0
+        input.brake = car.ride.v > 22 ? 1 : 0
         input.turn = 0
       }
       drive(input)

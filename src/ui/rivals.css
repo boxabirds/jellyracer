@@ -127,8 +127,17 @@
   width: 1.65em;
   height: 1.65em;
 }
-#soloOrder em {
+#soloOrder .peak {
   margin-left: auto;
+  font-size: 0.9em;
+  white-space: nowrap;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+#soloOrder em {
+  text-align: right;
+  min-width: 5.3em;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
   color: white;
   font-style: normal;
@@ -173,7 +182,7 @@
     height: 1.65em;
   }
 }
-@media (max-width: 360px), (max-width: 695px) and (orientation: landscape) {
+@media (max-width: 460px), (max-width: 728px) and (orientation: landscape) {
   #soloOrder small {
     display: none;
   }

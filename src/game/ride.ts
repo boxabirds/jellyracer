@@ -30,32 +30,38 @@ export const gripLimit = (p: TrackPoint, v: number, wet: number, grip: number) =
   const load = clamp(gLoad(p, v) / gravity, 0.4, 1.82)
   return gravity * grip * (1 - 0.125 * wet) * Math.sqrt(load)
 }
-export function speedPlan(s: number, pace: number, track: Skyway = skyway, straight = pace) {
-  let desired = clamp(66 * straight, 44, 66)
+export function speedPlan(s: number, pace: number, track: Skyway = skyway, plan?: RacingLine) {
+  let desired = plan ? Math.max(44, plan.straight) : clamp(66 * pace, 44, 66)
+  const braking = plan ? plan.braking / 9 : 1
+  if (plan && track.gap && !track.dive && s < track.gap.end) desired = Math.min(desired, 66)
   // Match the street driver's target before the downhill deck ends.
   // Waiting for the handover meant full braking across uneven puddles,
   // leaving very little lateral grip for steering on the return straight.
   const toStreet = Math.max(0, track.exit - s - 24)
-  desired = Math.min(desired, Math.sqrt((44 * pace) ** 2 + 2 * 6.7 * toStreet))
+  desired = Math.min(desired, Math.sqrt((plan ? 79 : 44 * pace) ** 2 + 2 * braking * 6.7 * toStreet))
   for (const sec of track.sections) {
-    if (!sec.radius || sec.end < s || sec.start > s + (track.alpine ? 400 : 260)) continue
+    if (!sec.radius || sec.end < s || (!plan && sec.start > s + (track.alpine ? 400 : 260))) continue
+    if (plan && (sec.kind === 'roll' || sec.kind === 'loop')) {
+      // Both inversions twist sideways as the banking flattens.
+      desired = Math.min(desired, Math.sqrt(64 ** 2 + 2 * braking * 8 * Math.max(0, sec.start - s - 23)))
+    }
     if (track.alpine) {
       const limit = (hairpin(sec) ? driftSpeed(sec.radius) * 0.967 : Math.sqrt(9.3 * sec.radius)) * pace
-      desired = Math.min(desired, Math.sqrt(limit ** 2 + 13 * Math.max(0, sec.start - s - 23)))
+      desired = Math.min(desired, Math.sqrt(limit ** 2 + braking * 13 * Math.max(0, sec.start - s - 23)))
       continue
     }
     if (track.country) {
       const limit = valleySpeed(sec.radius) * pace
-      desired = Math.min(desired, Math.sqrt(limit ** 2 + 15.5 * Math.max(0, sec.start - s - 22)))
+      desired = Math.min(desired, Math.sqrt(limit ** 2 + braking * 15.5 * Math.max(0, sec.start - s - 22)))
       continue
     }
     if (sec.kind === 'spiral') {
-      const limit = clamp(36 * pace, 29, 37)
-      desired = Math.min(desired, Math.sqrt(limit ** 2 + 15 * Math.max(0, sec.start - s - 21)))
+      const limit = clamp(36 * pace, 29, plan ? 39 : 37)
+      desired = Math.min(desired, Math.sqrt(limit ** 2 + braking * 15 * Math.max(0, sec.start - s - 21)))
     }
     if (sec.kind === 'turn' || sec.kind === 'tunnel') {
-      const limit = clamp(44 * pace, 31, 45) * (sec.radius > 140 ? 1.077 : 1)
-      desired = Math.min(desired, Math.sqrt(limit ** 2 + 2 * 8.9 * Math.max(0, sec.start - s - 28)))
+      const limit = clamp(44 * pace, 31, plan ? 47 : 45) * (sec.radius > 140 ? 1.077 : 1)
+      desired = Math.min(desired, Math.sqrt(limit ** 2 + 2 * braking * 8.9 * Math.max(0, sec.start - s - 28)))
     }
   }
   if (track.dive && s > track.gap!.start - 126 && s <= track.gap!.start) desired = 52
@@ -478,12 +484,19 @@ export function attach(car: Car, s: number, offset: number, speed: number, track
 
 export function skyPilot(car: Car, other: Car | null, pace: number, plan?: RacingLine): Controls {
   const r = car.ride!
-  const target = speedPlan(r.s, pace, r.track, plan?.straight)
+  const target = speedPlan(r.s, pace, r.track, plan)
   const bend = r.point.sideBend
   let aim = r.track.alpine ? clamp(bend * 103, -1.1, 1.1) : -clamp(bend * 224, -2.6, 2.6)
-  if (plan && !bend && !r.jump && r.up.y > 0.92) aim = plan.line
-  if (other?.ride && Math.abs(other.ride.s - r.s) < 42) {
-    aim = other.ride.u > r.u ? -2.44 : 2.44
+  if (plan && Math.abs(bend) < 0.0001 && !r.jump && r.up.y > 0.92) aim = plan.line
+  if (other?.ride) {
+    // At 500 km/h a closing car may need to start changing lanes over
+    // 100 metres out. Leave space before drawing alongside a slower car.
+    const ahead = Math.abs(other.ride.s - r.s)
+    const closing = r.v - other.ride.v
+    if (ahead < (plan ? clamp(15 + closing * 1.7, 42, 170) : 42)) {
+      const clear = plan && closing > 20 ? 3.65 : 2.44
+      aim = other.ride.u > r.u ? -clear : clear
+    }
   }
   if (r.track.dive && r.jump) {
     const projection = r.intercept()

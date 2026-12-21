@@ -76,11 +76,11 @@ Every solo race has four drivers. Look for the portraits above the cars and the 
 
 | Rival | Usual car | Watch for |
 | --- | --- | --- |
-| **Mochi** · mint rabbit | Ramune RS | Brakes early and carries speed through tight turns. Save a boost for the exit. |
+| **Mochi** · mint rabbit | Ramune RS | Looks for glue and carries speed through tight turns. Save a boost for the exit. |
 | **Tora** · amber tiger | Yuzu R | First to launch. Uses nitro on clear straights and can drop smoke when you close in. |
 | **Sumi** · violet cat | Boba Jet | Changes lanes to chase bottles and saves the Boba’s long boost for a pass. Can use smoke on Sport and Pro, and oil on Pro. |
 
-Start on **Cruise** to learn the course. The three rivals take longer to react at the lights and leave their boosts and bottles unused. **Sport** brings quicker starts, later braking and active use of nitro, glue and smoke. On **Pro**, expect higher corner speeds, fewer bottles and drivers who look farther ahead for oil slicks.
+All three drivers collect their own bottles and use nitro on every difficulty. **Cruise** gives you time to recover from missed turns. Rivals brake early and leave their oil and smoke unused. **Sport** brings later braking and defensive smoke. On **Pro**, expect nitro launches on longer straights, faster turns, fewer bottles and drivers who look farther ahead for oil slicks. The standings show the highest speed each driver reached during the race.
 
 On Pro, a driver who falls over an open edge is out of the race. Retired rivals appear as **DNF** below the active drivers. Keep going to the finish even if you’re the only one left.
 

@@ -12,7 +12,7 @@ assert.ok(cars[selected], 'Choose a car with CAR=1 through CAR=4')
 assert.ok([0, 1, 2, 3].includes(preset), 'Choose a weather preset with WEATHER=0 through WEATHER=3')
 console.log(cars[selected].name, 'reserved · times in seconds for', rivals.map((r) => r.name).join(' / '))
 console.log(
-  'Each driver column shows recoveries, airborne seconds, peak m/s and nitro (N), glue (G), oil (O), smoke (S)',
+  'Columns show recoveries, airborne seconds, unboosted/peak km/h, seconds at 200+, pickups, nitro tanks and items used (G/O/S)',
 )
 const times = []
 for (const [course, { name }] of courses.entries()) {
@@ -27,7 +27,19 @@ for (const [course, { name }] of courses.entries()) {
     g.start(true)
     g.player.place(-2.18, 36, 0)
     const stats = g.soloRivals.map((bot) => {
-      const stat = { save: 0, air: 0, peak: 0, boost: false, glue: false, oil: false, smoke: false }
+      const stat = {
+        save: 0,
+        air: 0,
+        base: 0,
+        peak: 0,
+        fast: 0,
+        boost: 0,
+        active: false,
+        pickups: 0,
+        glue: false,
+        oil: false,
+        smoke: false,
+      }
       const restore = bot.lap.restore.bind(bot.lap)
       bot.lap.restore = (c) => {
         if (process.env.TRACE)
@@ -45,6 +57,12 @@ for (const [course, { name }] of courses.entries()) {
       }
       return stat
     })
+    const pickup = g.powers.pickup.bind(g.powers)
+    g.powers.pickup = (car, ...args) => {
+      const item = pickup(car, ...args)
+      if (item && car !== g.player) stats[g.soloRivals.findIndex((r) => r.car === car)].pickups++
+      return item
+    }
     const idle = neutral()
     const max = g.circuit.length / 8 + 30
     for (
@@ -56,8 +74,12 @@ for (const [course, { name }] of courses.entries()) {
       g.soloRivals.forEach(({ car }, j) => {
         const s = stats[j]
         if (car.ride?.air) s.air++
-        s.peak = Math.max(s.peak, car.speed)
-        s.boost ||= car.nitro > 0
+        const kmh = 3.6 * car.groundSpeed
+        if (!car.nitro) s.base = Math.max(s.base, kmh)
+        if (kmh >= 200) s.fast += STEP
+        s.peak = Math.max(s.peak, kmh)
+        if (car.nitro && !s.active) s.boost++
+        s.active = car.nitro > 0
         s.glue ||= car.glue > 0
         s.oil ||= g.powers.slicks.some((o) => o.owner === car)
         s.smoke ||= car.smoke > 0
@@ -75,8 +97,11 @@ for (const [course, { name }] of courses.entries()) {
           [
             s.save,
             Math.ceil(s.air * STEP),
-            s.peak.toFixed(),
-            (s.boost ? 'N' : '') + (s.glue ? 'G' : '') + (s.oil ? 'O' : '') + (s.smoke ? 'S' : ''),
+            s.base.toFixed() + '/' + s.peak.toFixed(),
+            s.fast.toFixed(1),
+            s.pickups,
+            'N' + s.boost,
+            (s.glue ? 'G' : '') + (s.oil ? 'O' : '') + (s.smoke ? 'S' : ''),
           ].join(':'),
         )
         .join(' '),

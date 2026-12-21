@@ -27,7 +27,7 @@ The modelling language is [Sculta](https://github.com/wrong-nebula/sculta). The 
 - **Contact.** A spatial index narrows the city to nearby obstacles. Rounded footprints and three overlapping circles on each car supply contact points. A spring and damper act on the compressed region over time. The force falls to zero as the cars separate. Car-to-car impulses include rotational leverage and conserve total linear momentum. A coupled 3 × 5 lattice transports the local displacement across each shell. The wheel hubs follow the arch displacement.
 - **Residents.** The 780 residents follow pavement and crossing routes. Nearby walkers steer around one another, parked cars and scenery. Bumps drive an impulse, squash, spin, damped bounces and a return to walking. The city uses six character meshes with varied colours, scale and gestures.
 - **Solo races.** [Three drivers](../src/game/rivals.ts) each have a car, steering controller, gate history, nitro tank and independent power-up inventory. They use the player’s tyre, engine and collision models. Difficulty sets launch delay, throttle, braking and target speeds on straights and bends. Each driver measures traffic ahead and behind independently, taking the road level into account. A stranded rival can only recover to previously verified progress.
-- **Driving styles.** Mochi saves glue for the approach to a corner. Tora uses nitro when the braking distance and traffic allow it. Sumi looks for uncollected bottles, saves the Boba’s 7.5-second nitro tank for straights over 480 metres and checks the speed and distance of a pursuer before spending smoke or oil. On Sport and Pro, rivals slow for visible slicks and can follow one another around them. The same oil and smoke effects apply to the other AI cars.
+- **Driving styles.** Every rival looks for glue, steers toward bottles and uses the same nitro tank as the player. Tora also seeks smoke and Sumi chases all three types. They look ahead for a bend, jump or inversion and check braking distance before committing a tank. On Sport and Pro, they avoid visible slicks and can deploy smoke. Sumi checks for a closing driver before dropping oil on Pro.
 - **Shared destinations.** In free roam, selecting a star dispatches Mochi from their current position. The driver chooses wide approaches, checks turning clearance on departure and replans after braking for a U-turn. If the destination appears inside the stopping distance, the driver can reverse through a clear gap. Mochi leaves room for you to collect the star, then merges back onto the circuit. The rival cannot take a star from the player.
 - **Race and tour.** Gates only count in order in the intended direction. A recovery cannot award a missed gate. The free-roam guide computes shortest paths over junctions and plaza entrances, checks line segments against the actual street geometry and updates the connection as you drive. In a race, `src/game/rejoin.ts` uses the same graph to approach the next gate from the correct side. If the next gate is over the harbour, it routes to the ramp entrance. One path drives the HUD instructions, road arrows and both maps.
 - **Circuit picker.** Play opens a swipeable carousel with a route drawn from the same centreline and gates that the scorer uses. The game stores best splits and the highest trophy separately. The next-circuit button looks for the next unclaimed trophy and wraps around the list. Run `npm run covers` to render the circuit posters from fixed game cameras. Rebuild to include the updated JPEGs in the production bundle.
@@ -38,7 +38,7 @@ The modelling language is [Sculta](https://github.com/wrong-nebula/sculta). The 
 
 `src/game/ride.ts` runs the tyre, engine and suspension step on the local road plane. The chassis gains or loses speed on grades. Curvature, gravity, tyre grip and bank angle determine lateral acceleration and whether the road can keep supporting the car. Open edges rise on a rounded chamfer. On Sport and Pro, a sufficiently fast sideways slide can leave the track. A Pro edge departure ends a race. Insufficient speed in a loop instead releases the car into a gravity-driven fall. The jelly cushion deforms around the impact and the car tumbles, rebounds and rights itself.
 
-On the last descent, each rival plans to reach street speed 24 metres before the elevated road ends. Each driver works backwards from that point using 6.7 m/s² of deceleration. This leaves steering grip for the uneven standing water on the first street. Player inputs stay in control throughout the descent.
+On the last descent each rival checks the return bends and works backwards from the street handover. The driver budgets braking distance from the current drive ratio and difficulty. This leaves steering grip for uneven standing water on the first street.
 
 ## Mall Chase and Spire Dive
 
@@ -163,7 +163,7 @@ Use Node.js 24. Browser tests use the installed Google Chrome through `playwrigh
 | `npm run test:all` | Unit and browser suites, including traffic and real-time races |
 | `node scripts/nitro.mjs` | Four cars, both boost profiles, camera response, cooldown, pause, held keys, both Shift keys and release of one while holding the other |
 | `node scripts/rivals.mjs` | Race all three AI drivers through eight circuits in rain, then compare their finish times on Cruise, Sport and Pro. Set `CAR=1` through `CAR=4` to reserve a car, `WEATHER=3` for clear weather or `COURSE=0` through `COURSE=7` to run one circuit. |
-| `PACE=0.91 node scripts/competition.mjs` | Run the same scripted driver against the field with every car on the three original street circuits at all difficulties |
+| `PACE=1.68 node scripts/competition.mjs` | Test a driver using nitro and collected glue in every car on all three original street circuits at all difficulties |
 | `node scripts/solo-grid.mjs` | Four unique cars, seven viewport sizes, live placings, a two-lap AI win, results order and a clean rematch and Pro eliminations |
 | `node scripts/rounds.mjs` | Three continuous laps, split times, a single podium and the saved lap selector |
 | `node scripts/mirror.mjs` | Compare rear-view pixels for bottles, slicks, glue and smoke on desktop and touch layouts |
@@ -256,6 +256,18 @@ The rally recording starts on the grid with Jelly FM and switches to the dashboa
 The 22.6-second detour recording follows a Ramune RS from the garage through circuit selection and the first gate of Neon Loop. It uses the Pro setting, plays **Lounge** by Julian Harris, changes the weather to Rain and switches to the cockpit before operating the wipers. The driver deliberately misses the turn. The recording checks that the cyan recovery prompt appears, resets through the R key and crosses the correct gate. The output is `captures/detour/detour.mp4` at 1920 × 1080 and 60 fps.
 
 ## Measurements
+
+### Solo pace in 1.15.1
+
+`CAR=1 WEATHER=2 COURSE=0 node scripts/rivals.mjs` parks the Sakura GT clear of the grid. Each line shows race times in seconds and three telemetry columns. Each column lists recoveries, seconds in a fall, peak km/h without and with boost, seconds at 200 km/h or more, bottles collected, nitro tanks spent and the kinds of power-up used. The simulation runs the real suspension, collisions, weather, crowd and controller for each rival.
+
+| Wet Neon Loop | Cruise | Sport | Pro |
+| --- | ---: | ---: | ---: |
+| Mochi | 88.18 s | 70.77 s | 47.41 s |
+| Tora | 83.81 s | 75.05 s | 46.93 s |
+| Sumi | 87.22 s | 77.18 s | 52.31 s |
+
+In this Sport run, the three drivers collected seven, seven and five bottles and spent two tanks each. Peak speeds were 260, 243 and 265 km/h. On Skyline Rush in Pro, Sumi reached 595 km/h in the Boba Jet. The results screen measures each car’s peak from its simulated velocity, including the player’s car. Traffic and conditions affect these results.
 
 ### Solo field in 1.15.0
 

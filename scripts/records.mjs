@@ -1,5 +1,6 @@
 // Simulate at the normal physics step, omitting intermediate video frames.
 import { courses, Circuit } from '../src/game/circuit.ts'
+import { paceDriver } from './pace-driver.mjs'
 import { chromium } from 'playwright-core'
 import { strict as assert } from 'node:assert'
 import { mkdirSync } from 'node:fs'
@@ -25,17 +26,13 @@ try {
     else assert.equal(await page.evaluate(() => game.course), i)
     await click('course' + i)
     await click('startRace')
+    await page.evaluate(paceDriver, 2.04)
     const result = await page.evaluate(() => {
       const g = game
-      const pilot = new g.pilot.constructor(g.circuit)
       let guard = 0
       const timeout = 120 * Math.max(191, g.circuit.length / 25)
       while (g.mode !== 'results' && guard++ < timeout) {
-        g.tick(
-          g.mode === 'race'
-            ? pilot.drive(car, g.rival, g.weather.water, 0.972)
-            : { gas: 0, brake: 0, turn: 0, drift: false },
-        )
+        g.tick(window.driveLap())
       }
       return [g.leading, g.mode, g.lap.splits.length, g.timer]
     })
