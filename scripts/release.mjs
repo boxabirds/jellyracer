@@ -20,5 +20,10 @@ export function release() {
   for (const file of ['worker/wrangler.toml', ...worker, 'src/net/protocol.ts', ...files]) {
     hash.update(file).update('\0').update(readFileSync(file)).update('\0')
   }
-  return { files, version, sha: hash.digest('hex').slice(0, 16) }
+  // Wrangler reads _headers as configuration. Hash it, but don't request it as a public asset.
+  return {
+    files: files.filter((file) => file !== 'dist/_headers'),
+    version,
+    sha: hash.digest('hex').slice(0, 16),
+  }
 }

@@ -39,7 +39,7 @@ async function verify(host) {
       await verifyEntry(origin, version, sha)
       break
     } catch (error) {
-      if (attempt >= 3 || error.name === 'TimeoutError') throw error
+      if (attempt >= 6 || error.name === 'TimeoutError') throw error
       console.warn(`${host} entry check failed. Retrying after ${attempt + 1}s. ${error.message}`)
       await delay((attempt + 1) * 1000)
     }
@@ -67,6 +67,8 @@ async function verify(host) {
         const timeout = 20000 + Math.ceil(expected.length / 131072) * 1000
         try {
           const response = await request(url, 200, timeout)
+          if (file.endsWith('.txt'))
+            assert.match(response.headers.get('content-type') || '', /^text\/plain;\s*charset=utf-8$/i, url)
           const bytes = Buffer.from(await response.arrayBuffer())
           assert.ok(bytes.equals(expected), `${url} differs from ${file}`)
         } catch (error) {

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import pkg from '../package.json' with { type: 'json' }
 
 const stage = mkdtempSync(join(tmpdir(), 'jellyracer-export-'))
@@ -9,7 +9,10 @@ const title = join(stage, 'Jellyracer')
 const file = resolve('captures/Jellyracer.zip')
 try {
   mkdirSync('captures', { recursive: true })
-  cpSync('dist', join(title, 'web'), { recursive: true })
+  cpSync('dist', join(title, 'web'), {
+    recursive: true,
+    filter: (path) => !['_headers', '.DS_Store'].includes(basename(path)),
+  })
   copyFileSync('scripts/play-local.mjs', join(title, 'play.mjs'))
   writeFileSync(
     join(title, 'Play Jellyracer.txt'),

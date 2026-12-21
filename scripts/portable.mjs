@@ -8,6 +8,7 @@ import { mkdtempSync, readdirSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import pkg from '../package.json' with { type: 'json' }
+import { release } from './release.mjs'
 
 async function verify(origin) {
   const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal'] })
@@ -181,11 +182,10 @@ try {
       `https://github.com/boxabirds/jellyracer/tree/v${pkg.version}`,
     ),
   )
-  for (const f of readdirSync('dist', { recursive: true, withFileTypes: true })) {
-    if (!f.isFile()) continue
-    const path = join(f.parentPath, f.name)
-    match(path, join('web', relative('dist', path)))
-  }
+  const assets = release().files
+  const exported = readdirSync(join(game, 'web'), { recursive: true, withFileTypes: true })
+  assert.equal(exported.filter((entry) => entry.isFile()).length, assets.length)
+  for (const path of assets) match(path, join('web', relative('dist', path)))
   const server = spawn(process.execPath, ['play.mjs'], { cwd: game, stdio: ['ignore', 'pipe', 'inherit'] })
   const closed = once(server, 'close')
   try {

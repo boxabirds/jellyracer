@@ -1,20 +1,31 @@
 import { cpSync, readFileSync } from 'node:fs'
-import { basename } from 'node:path'
-import { defineConfig } from 'vite'
+import { basename, join } from 'node:path'
+import { defineConfig, type PreviewServer, type ViteDevServer } from 'vite'
 
 const notices = { 'LICENSE.txt': 'LICENSE', 'NOTICE.txt': 'NOTICE.md' }
+
+// Vite doesn't apply Cloudflare's _headers to plain text during development or preview.
+function serveNotices(server: ViteDevServer | PreviewServer, dir?: string) {
+  const files = {
+    ...notices,
+    'three-LICENSE.txt': 'public/three-LICENSE.txt',
+    'octicons-LICENSE.txt': 'public/octicons-LICENSE.txt',
+  }
+  for (const [fileName, path] of Object.entries(files)) {
+    server.middlewares.use('/' + fileName, (_request, response) => {
+      response.setHeader('Content-Type', 'text/plain; charset=utf-8')
+      response.end(readFileSync(dir ? join(dir, fileName) : path))
+    })
+  }
+}
 
 export default defineConfig({
   plugins: [
     {
       name: 'game-notices',
-      configureServer(server) {
-        for (const [fileName, path] of Object.entries(notices)) {
-          server.middlewares.use('/' + fileName, (_request, response) => {
-            response.setHeader('Content-Type', 'text/plain; charset=utf-8')
-            response.end(readFileSync(path))
-          })
-        }
+      configureServer: serveNotices,
+      configurePreviewServer(server) {
+        serveNotices(server, server.config.build.outDir)
       },
       generateBundle() {
         for (const [fileName, path] of Object.entries(notices)) {
