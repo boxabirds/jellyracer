@@ -48,14 +48,51 @@ export const vatX = 930,
   discharge = vatX + offset
 // The west goods door and the south dispatch door are the two ends of
 // one room. The return crosses the same footprint *above* the roof.
-export const factory = { west: 720, east: 1200, north: 1144, south: vatZ + 120, floor: 18, roof: 56 }
-export const inFactory = ({ x, y, z }: Axis) =>
-  x >= factory.west &&
-  x <= factory.east &&
-  z >= factory.north &&
-  z <= factory.south &&
-  y > factory.floor &&
-  y < factory.roof
+export const factory = {
+  west: 720,
+  east: 1200,
+  north: 1144,
+  south: vatZ + 120,
+  floor: 18,
+  roof: 56,
+  roofThickness: 2.595,
+  doorHalf: 14.4,
+  doorBottom: 24,
+  doorTop: 42,
+}
+const footprint = ({ x, z }: Axis) =>
+  x >= factory.west && x <= factory.east && z >= factory.north && z <= factory.south
+export const inFactory = (p: Axis) => footprint(p) && p.y > factory.floor && p.y < factory.roof
+
+// A car can fall from either conveyor or from the open road high above
+// the same hall. Resolve the swept crossing before selecting the floor.
+export function factoryLanding(from: Axis, to: Axis, velocity: Axis) {
+  const { west, east, south, roof, roofThickness, floor, doorHalf, doorBottom, doorTop } = factory
+  const top = roof + roofThickness
+  if (from.y >= top) return footprint(to) ? top : -0.3
+  const inside = footprint(from)
+  if (inside !== footprint(to)) {
+    const door = to.y >= doorBottom && to.y + 1.5 <= doorTop
+    const wall = inside ? to : from
+    const across = wall.x < west || wall.x > east
+    const through =
+      door &&
+      (across
+        ? wall.x < west && Math.abs(to.z - feed) < doorHalf - 1
+        : wall.z > south && Math.abs(to.x - discharge) < doorHalf - 1)
+    if (!through) {
+      const axis = across ? 'x' : 'z'
+      velocity[axis] *= -0.39
+      to[axis] = from[axis]
+    }
+  }
+  if (!footprint(to)) return -0.3
+  if (to.y > roof - 1.5 && velocity.y > 0) {
+    velocity.y *= -0.39
+    to.y = roof - 1.5
+  }
+  return floor
+}
 const cubic = (a: number, b: number, c: number, d: number, t: number) =>
   (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * d
 type Sample = { pos: Axis; s: number; section: Section; bank: number }

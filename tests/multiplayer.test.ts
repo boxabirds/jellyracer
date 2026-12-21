@@ -404,6 +404,45 @@ test('The room validates the outer conveyor, including travel on it during a det
   }
 })
 
+test('Falling off either Sugar Rush belt is relayed in world space and cannot advance a gate', () => {
+  for (const outside of [false, true]) {
+    const group = session({ ...lobby(2), course: candyId, pace: 2 })
+    group.ready(0)
+    group.ready(1)
+    const start = group.advance(45)
+    const send = (pose: Pose) => group.tell(0, { type: 'pose', start, pose })
+    const noop = () => {}
+    const owner = new Duel(0, group.room, Date.now, send, noop)
+    const g = new Game()
+    g.start(true, owner)
+    const r = attach(g.player, candyTrack.fork!.belt + 120, 0, 58, candyTrack, outside)
+    r.u = outside ? -8.205 : 8.205
+    r.du = outside ? -6 : 6
+    for (let i = 0; i < 24; i++) r.drive(g.player, neutral(), 0, 2, 1 / 120)
+    assert.ok(r.air)
+    owner.publish(g.player, g.lap, neutral(), true)
+    const update = group.sockets[1].latest
+    assert.ok(update?.type === 'pose')
+    assert.equal(update.pose[23], 2)
+    const viewer = new Duel(1, group.room, () => update.now, noop, noop)
+    viewer.receive(update.pose, update.now)
+    viewer.predict(g.rival, g.aiLap, 0, 1 / 120, false)
+    assert.ok(g.rival.ride?.air)
+    assert.ok(Math.hypot(g.rival.x - g.player.x, g.rival.z - g.player.z, g.rival.elevation - r.height) < 0.01)
+    const falseGate = update.pose.slice() as Pose
+    const gate = g.circuit.gates[0]
+    falseGate[0] = gate.x
+    falseGate[1] = gate.z
+    falseGate[3] = 40
+    falseGate[12] = 1
+    send(falseGate)
+    assert.equal(group.room.gates[0], 0)
+    group.tell(0, { type: 'offTrack', start })
+    assert.deepEqual(group.room.retired, [0])
+    assert.equal(group.room.winner, 1)
+  }
+})
+
 test('A remote detour shows the right mountain and cannot earn gates or bottles on a different course', () => {
   const group = session({ ...lobby(2), course: towerId })
   group.ready(0)

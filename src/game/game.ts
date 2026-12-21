@@ -351,8 +351,12 @@ export class Game {
     const r = car.ride
     const falling = r.air
     const landed = r.drive(car, input, wet, this.difficulty, dt)
-    if (!falling && r.air && human)
-      this.onEvent('fall', r.air.cause === 'edge' ? 1 : r.air.cause === 'short' ? 2 : 0)
+    if (!falling && r.air) {
+      // A difficulty change during the tumble must not change the result.
+      r.air.eliminated =
+        r.air.cause === 'edge' && this.difficulty === 2 && this.racing && this.onCourse(car, lap)
+      if (human) this.onEvent('fall', r.air.cause === 'edge' ? 1 : r.air.cause === 'short' ? 2 : 0)
+    }
     if (r.impact > 1.75 && (human || distance(this.player, car) < 21)) {
       car.contact.x = car.x
       car.contact.z = car.z
@@ -360,7 +364,7 @@ export class Game {
       this.onEvent('impact', r.impact, car)
     }
     if (landed) {
-      const out = this.racing && this.onCourse(car, lap) && this.difficulty === 2 && r.air?.cause === 'edge'
+      const out = r.air?.eliminated
       bot?.nitro.interrupt(car)
       if (bot && out) {
         bot.retired = this.timer

@@ -127,6 +127,12 @@ Gate messages show your gap to the leading rival until you set a personal best. 
 
 [Start at Sugar Pier](https://jellyracer.away.software/?view=city&map=candyworks&rounds=1). Climb the ramp and save a tank of nitro for the **600 m straight**. Brake for the left turn through Candyworks’ striped loading door. The presses on each side stamp out gummy bears. Steer towards your belt before you reach the big mixer. You can choose again every lap.
 
+The edge rules apply to the whole raised road, including both belts inside the factory.
+
+- **Cruise** has full rails. You’ll bounce back onto the road if you run wide.
+- **Sport** has low kerbs. They catch glancing hits. If you go over at speed, you’ll bounce and rejoin a short distance back.
+- **Pro** leaves the edges open. Brake before the turn and steer with the bank. Nothing pulls you back to the centre. A fall ends your race.
+
 | Belt | Distance | Surface motion | Bank | When to take it |
 | --- | ---: | ---: | ---: | --- |
 | **Left · Mint** | 320 m | +9 m/s | 49° | Recover speed after a bump or a slow corner |
@@ -207,7 +213,7 @@ The clock keeps running in multiplayer. The gear opens **Settings**. Your car br
 
 Coming back another day? Open **Recent games** in the garage. This browser keeps the last six rooms with your name and car. The × removes an entry from this device. Anyone with the original link or code can reopen the same circuit, lap count, difficulty, weather and lighting.
 
-The map, name tags and results use the same colour for each driver. The room decides the order, keeping the previous positions for gaps under 30 cm between gates. The first valid finish wins. On Skyline Rush in Pro, leaving an open edge eliminates that driver. In a multi-lap race the last driver still has to finish all the laps. In a one-lap race the last driver left on the track wins when every other driver falls off. Choosing **Leave race** with just two drivers returns the other driver to the lobby. Switching tabs keeps the race live.
+The map, name tags and results use the same colour for each driver. The room decides the order, keeping the previous positions for gaps under 30 cm between gates. The first valid finish wins. On Sugar Rush and Skyline Rush in Pro, leaving an open edge eliminates that driver. In a multi-lap race the last driver still has to finish all the laps. In a one-lap race the last driver left on the track wins when every other driver falls off. Choosing **Leave race** with just two drivers returns the other driver to the lobby. Switching tabs keeps the race live.
 
 Five seconds into a live Skyline Rush race, Sora edges ahead on the way to the harbour jump.
 

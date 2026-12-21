@@ -7,6 +7,8 @@ import { powerBar } from './power-bar.ts'
 import brand from './brand.svg?raw'
 import { version } from '../../package.json'
 
+export const candyEdges = ['Full rails', 'Low kerbs', 'Open edges']
+
 export function nitroStats({ nitro }: CarSpec) {
   return `${nitro.multiplier}× nitro · ${nitro.duration}s · ${nitro.recharge}s recharge`
 }

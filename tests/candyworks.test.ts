@@ -15,11 +15,12 @@ import {
 import { Circuit, courseKm, Progress } from '../src/game/circuit.ts'
 import { cars } from '../src/game/cars.ts'
 import { Car, neutral, STEP } from '../src/game/physics.ts'
+import { Game } from '../src/game/game.ts'
 import { PowerField } from '../src/game/powers.ts'
 import { Nitro } from '../src/game/nitro.ts'
 import { Records } from '../src/game/records.ts'
 import { attach, skyContact, recoverSky } from '../src/game/ride.ts'
-import { candyTrack as track, onTrack, dot3, Skyway } from '../src/game/skyway.ts'
+import { candyTrack as track, deckHalfWidth, onTrack, dot3, Skyway } from '../src/game/skyway.ts'
 import { mountain } from '../src/render/mountain.ts'
 import { district } from '../src/ui/map.ts'
 import { distance } from '../src/game/math.ts'
@@ -27,6 +28,156 @@ const f = track.fork!
 const beltMid = (f.belt + f.coast) * 0.5
 const close = (a: number, b: number, tolerance = 1e-5) =>
   assert.ok(Math.abs(a - b) < tolerance, a + ' vs ' + b)
+
+const lip = deckHalfWidth - 0.492
+test('Cruise holds, Sport catches a glancing hit and Pro has no barrier on either belt or the open deck', () => {
+  for (const s of [650, beltMid, 2533]) {
+    for (const wide of [false, true]) {
+      for (const side of [-1, 1]) {
+        for (const [v, du, firstFall] of [
+          [32, 1.4, 2],
+          [59, 3.3, 2],
+          [59, 5.8, 1],
+        ]) {
+          for (const level of [0, 1, 2]) {
+            const car = new Car(cars[0])
+            const r = attach(car, s, 0, v, track, wide)
+            r.u = side * lip
+            r.du = side * du
+            r.drive(car, neutral(), 1, level, STEP)
+            assert.equal(r.tube, +(s === beltMid))
+            if (level >= firstFall) {
+              assert.equal(r.air?.cause, 'edge')
+              assert.ok(r.du * side > 0 && r.impact === 0)
+            } else {
+              assert.ok(!r.air && r.impact > 0 && r.du * side < 0)
+            }
+          }
+        }
+      }
+    }
+  }
+})
+
+test('Pro steering balances the camber without an invisible pull to the middle', () => {
+  const car = new Car(cars[0])
+  const straight = attach(car, 470, 4, 42, track)
+  for (let i = 0; i < 120; i++) straight.drive(car, neutral(), 0, 2, STEP)
+  close(straight.u, 4)
+  const r = attach(car, 470, 6.5, 42, track)
+  r.u = 7.9
+  r.du = 0.5
+  for (let i = 0; i < 120; i++) r.drive(car, neutral(), 0, 2, STEP)
+  assert.ok(r.u < 7.9 && r.du < 0 && !r.air)
+  // Stay on the curved part of each bank. At the design speed the
+  // horizontal component of the normal force carries the turn unaided.
+  for (const wide of [false, true]) {
+    const p = track.at(beltMid, wide)
+    const v = Math.sqrt((-9.81 * p.right.y) / p.sideBend)
+    const belt = attach(car, beltMid - 28, 0, v, track, wide)
+    for (let i = 0; i < 120; i++) {
+      belt.v = v
+      belt.drive(car, neutral(), 1, 2, STEP)
+    }
+    assert.ok(Math.abs(belt.u) < 0.01)
+  }
+})
+
+test('At 155 km/h on wet Sherbet Quay, Pro needs steering while Sport and Cruise can carry a straight input', () => {
+  const run = (level: number, steer: boolean) => {
+    const car = new Car(cars[0])
+    const r = attach(car, 170, 0, 43, track)
+    const input = neutral()
+    for (let step = 0; step < 950 && !r.air && r.s < 375; step++) {
+      r.v = 43
+      // Use only digital steering, sampled every 150 ms.
+      if (steer && step % 18 === 0) input.turn = r.u + r.du * 0.85 < -0.6 ? 1 : 0
+      r.drive(car, input, 1, level, STEP)
+    }
+    return r
+  }
+  for (const level of [0, 1]) assert.ok(run(level, false).s >= 375)
+  assert.equal(run(2, false).air?.cause, 'edge')
+  const steered = run(2, true)
+  assert.ok(steered.s >= 375 && !steered.air)
+})
+
+test('Pro rivals all finish a wet Sugar Rush lap using the same exposed edges', () => {
+  const game = new Game()
+  game.route(candyId)
+  game.difficulty = 2
+  game.weather.preset = 2
+  game.start(true)
+  game.player.place(331, 425, Math.PI / 2)
+  const coast = neutral()
+  const belts = new Set<number>()
+  for (let i = 0; i < 120 / STEP && game.soloRivals.some((bot) => !bot.lap.finish); i++) {
+    game.tick(coast)
+    for (const bot of game.soloRivals) {
+      const r = bot.car.ride
+      if (r && Math.abs(r.s - beltMid) < 1) belts.add(r.belt)
+    }
+  }
+  assert.deepEqual(belts, new Set([9, -6]))
+  for (const rival of game.soloRivals) {
+    assert.equal(rival.retired, 0, rival.profile.name)
+    assert.equal(rival.lap.next, track.gates.length)
+    assert.ok(rival.lap.finish > 0)
+  }
+})
+
+test('The Y joints allow a slide onto the adjoining deck only while the two roads meet', () => {
+  for (const wide of [false, true]) {
+    for (const s of [f.start + 25, f.end - 25, f.start + 60, f.end - 60]) {
+      const car = new Car(cars[0])
+      const side = wide ? 1 : -1
+      const r = attach(car, s, 0, 43, track, wide)
+      r.u = side * lip
+      r.du = side * 3
+      r.pose(car)
+      const { x, z, vx, vz } = car
+      r.drive(car, neutral(), 1, 2, STEP)
+      const joined = Math.min(s - f.start, f.end - s) < 30
+      assert.equal(!!r.air, !joined)
+      assert.equal(r.outside, joined ? !wide : wide)
+      assert.ok(Math.hypot(x + vx * STEP - car.x, z + vz * STEP - car.z) < 0.08)
+      assert.ok(Math.hypot(vx - car.vx, vz - car.vz) < 0.5)
+    }
+  }
+})
+
+test('Falling inside Candyworks hits the floor, falling above it hits the roof, and no fall earns a gate', () => {
+  for (const s of [beltMid, 2533]) {
+    for (const level of [1, 2]) {
+      const game = new Game()
+      game.route(candyId)
+      game.difficulty = level
+      game.start(true)
+      game.mode = 'race'
+      const gate = track.gates.findIndex((g) => g > s)
+      game.lap.next = gate
+      const r = attach(game.player, s, 0, 58, track, true)
+      r.u = -lip
+      r.du = -6
+      game.tick(neutral())
+      const a = r.air!
+      assert.equal(a.cause, 'edge')
+      assert.equal(a.eliminated, level === 2)
+      // The rule is fixed at departure even if the driver opens Settings.
+      game.difficulty = 3 - level
+      const floor = s === beltMid ? factory.floor : factory.roof + factory.roofThickness
+      for (let i = 0; i < 1200 && game.player.ride === r; i++) {
+        game.tick(neutral())
+        assert.ok(r.height >= floor)
+      }
+      assert.ok(a.bounces >= 2)
+      assert.equal(game.lap.next, gate)
+      assert.equal(game.player.ride?.outside, s === beltMid)
+      assert.equal(game.out, level === 2)
+      assert.equal(game.mode, level === 2 ? 'results' : 'race')
+    }
+  }
+})
 
 test('One dry factory covers both conveyors, with an open-air crossing on the way back', () => {
   assert.equal(track.covers.length, 1)

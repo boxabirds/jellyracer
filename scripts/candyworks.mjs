@@ -7,6 +7,7 @@ import { candyTrack as track } from '../src/game/skyway.ts'
 const out = process.env.OUT || 'captures/candyworks'
 const touch = process.env.TOUCH === '1'
 const cockpit = process.env.COCKPIT === '1'
+const difficulty = process.env.DIFFICULTY || 'Cruise'
 mkdirSync(out, { recursive: true })
 const browser = await launchBrowser()
 try {
@@ -26,7 +27,7 @@ try {
     const url = new URL('/?map=candyworks&view=city&rounds=1', process.env.URL || 'http://127.0.0.1:5173/')
     await page.goto(url.href)
     await page.waitForFunction(() => window.game && document.getElementById('boot').hidden)
-    await page.selectOption('#atlasPace', 'Cruise')
+    await page.selectOption('#atlasPace', difficulty)
     await page.evaluate(
       ({ light, rain }) => {
         game.weather.lighting = light
@@ -42,6 +43,7 @@ try {
     await page.click('#atlasRace')
     await page.waitForFunction(() => game.mode === 'countdown')
     assert.equal(await page.evaluate(() => game.course), candyId)
+    assert.equal(await page.evaluate(() => game.difficulty), ['Cruise', 'Sport', 'Pro'].indexOf(difficulty))
     await page.waitForFunction(() => document.getElementById('district').textContent === 'Sugar Pier')
     const grid = await page.evaluate(() => game.drivers.map((c) => [c.x, c.z, c.heading]))
     assert.equal(grid.length, 4)
@@ -104,6 +106,10 @@ try {
           wiping: game.wipers.active,
           wet: game.wipers.film,
           planar: stage.planar,
+          edges: stage.scene
+            .getObjectByName('Candyworks')
+            .children.filter((m) => m.visible && ['Sugar ribbon lights', 'Sugar kerb'].includes(m.name))
+            .map((m) => m.name),
           paths,
           resets,
           mode: game.mode,
@@ -193,6 +199,10 @@ try {
       )
         continue
       result = await page.evaluate((d) => window.runCandy(d), s)
+      if (['bank', 'split', 'belt', 'taffy', 'vista'].includes(id)) {
+        const expected = { Cruise: ['Sugar ribbon lights'], Sport: ['Sugar kerb'], Pro: [] }
+        assert.deepEqual([...new Set(result.edges)], expected[difficulty])
+      }
       if (s > track.covers[0][0] + 9 && s < track.covers[0][1] - 9) {
         assert.equal(result.shelter, 1)
         assert.equal(result.rain, 0)
@@ -205,7 +215,8 @@ try {
         assert.equal(result.reverb, 0)
         assert.equal(result.planar, true)
         if (process.env.RAIN === '2') {
-          assert.ok(result.wiping && result.rain > 0.5)
+          assert.equal(result.wiping, difficulty !== 'Pro')
+          assert.ok(result.rain > 0.5)
           if (id !== 'taffy') assert.ok(result.wet > 0.5)
         }
       }

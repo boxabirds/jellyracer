@@ -18,9 +18,7 @@ const navy = 0x211735,
   aqua = belts.outside.colour,
   rose = belts.inside.colour
 const sides = [-1, 1]
-const half = 14.4
-const doorBottom = 24,
-  doorTop = 42
+const { doorHalf: half, doorBottom, doorTop } = factory
 
 // In facade coordinates the eye approaches from positive Z. Leave real
 // openings through the walls, including the space under the chamfered lip.
@@ -107,7 +105,7 @@ function shell(add: Builder) {
   base.box(0, floor * 0.5 - 0.84, 0, width + 3, floor + 0.48, depth + 3, plum, -3)
   base.box(0, floor - 0.41, 0, width, 0.82, depth, 0x614287, -10)
   base.box(0, roof + 1.2, 0, width + 4.24, 2.4, depth + 4.24, grape, -2)
-  base.box(0, roof + 2.48, 0, width + 2.16, 0.23, depth + 2.16, rose, -2)
+  base.box(0, roof + factory.roofThickness - 0.115, 0, width + 2.16, 0.23, depth + 2.16, rose, -2)
   add(base, 'Candyworks roof and production floor')
   const westWall = new District().at(west, feed, -Math.PI / 2)
   wall(westWall, north - feed, -half)

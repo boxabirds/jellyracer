@@ -70,6 +70,8 @@ The shop fronts and the vehicle and pedestrian collision fields use the same ais
 
 The tyres, clutch and nitro operate relative to the moving surface. The suspension, centripetal force, odometer and speed display use ground velocity. The WebGPU shader moves the treads at the same signed speeds as the two belts. Mode 3 in a deck packet means the outside line and is valid only within the fork. Prediction, contact, recovery and oil slicks all use the selected line.
 
+Cruise keeps the full rails. Sport uses the same speed and side-slip limits as Skyline Rush. Pro removes centring and automatic cornering once the car is moving. The bank, tyres, steering and rounded lip determine whether the car stays on the road. The rivals steer against the same forces and brake before the reverse bends. Across an overlapping fork or merge the car transfers to the other road with its world velocity preserved. Off the road, mode 2 reports the fall in world space and cannot earn a gate.
+
 The [factory shell](../src/render/factory.ts) encloses the west loading door, both bends and the merge at the south dispatch door. The roof is 56 m above the water. The covered stations control rain, tyre grip, automatic wipers and engine reflections. On the return the road passes over the same footprint in open air. The renderer checks the camera height separately so a driver can see inside through either doorway and look down at the roof from above.
 
 The chef, wrapped sweets and gummy bear are [Sculta models](../models/candyworks.mjs). Regenerate them with `npm run models -- bonbon confectioner gummy`. [Four moulding lines](../src/game/moulds.ts) share a 1.72 second cycle with staggered starts. Each tray catches a drop and moves through a press. The audio worklet receives the level at each ear after the travel time from each press to the car. The glassy syrup domes and rising bubbles share instanced geometry by flavour. The city chart, guide and minimap use the same branch points as the road.
@@ -225,6 +227,7 @@ Use Node.js 24. Browser tests use the installed Google Chrome through `playwrigh
 | `node scripts/friends-touch.mjs` | Pair 568 × 320 and 320 × 568 touch browsers in a room. Check the countdown, cockpit, wipers and both position displays as the drivers pass one another twice |
 | `COURSE=3 LAP=1 node scripts/friends.mjs` | Two WebGPU clients, live room, name checks, start, gates, inversions, results, rematch and disconnect |
 | `COURSE=3 OFF=1 node scripts/friends.mjs` | A Pro driver leaves the track and both clients receive the result |
+| `COURSE=2 OFF=1 node scripts/friends.mjs` | Both players see a fall on the first unguarded Sugar Rush bend, agree on the DNF and start a rematch |
 | `FALL=1 node scripts/skyline.mjs` | Deliberate loss of loop speed, impact, bounce and automatic righting |
 | `npm run reel` | [Render the two social edits](showreel.md) |
 | `npm run test:reel` | Validate the shots, audio, dimensions, timecodes and covers of both exports |

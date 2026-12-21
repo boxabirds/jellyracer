@@ -1015,7 +1015,8 @@ export class Interface {
     const s = r?.s ?? lap.s
     let goal = skyway.sections.find((p) => p.end > s && p.start < skyway.exit && p.kind !== 'road')
     if (r?.air) {
-      this.direction('reset', false, 'RECOVERING', 0, false)
+      if (r.air.eliminated) this.direction('flag', false, 'OFF TRACK', 'DNF', true)
+      else this.direction('reset', false, 'RECOVERING', 0, false)
       return
     }
     if (r?.jump) {

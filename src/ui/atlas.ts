@@ -5,7 +5,7 @@ import { clamp, mod, smooth } from '../game/math.ts'
 import type { Records } from '../game/records.ts'
 import { icon } from './icons.ts'
 import { paintChart, pickCourse } from './chart.ts'
-import { roundPicker } from './view.ts'
+import { candyEdges, roundPicker } from './view.ts'
 
 type Fit = 'world' | 'city' | 'course' | 'custom'
 type Finger = { x: number; y: number }
@@ -112,6 +112,7 @@ export class CourseBrowser {
     const pace = byId<HTMLSelectElement>('atlasPace')
     pace.onchange = () => {
       game.difficulty = pace.selectedIndex
+      this.details()
       save()
     }
     const rounds = byId<HTMLSelectElement>('atlasRounds')
@@ -172,7 +173,7 @@ export class CourseBrowser {
     const laps = game.mode === 'garage' ? game.rounds : game.viewLap.rounds
     const best = personal.time < Infinity ? ' · Best ' + this.time(personal.time) : ''
     byId('atlasName').textContent = r.name
-    byId('atlasDesc').textContent = r.feature
+    byId('atlasDesc').textContent = r.belts ? r.feature + ' · ' + candyEdges[game.difficulty] : r.feature
     byId('atlasLength').textContent =
       r.district +
       ' grid · ' +

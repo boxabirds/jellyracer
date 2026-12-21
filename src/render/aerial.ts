@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu'
 import { clamp, smooth } from '../game/math.ts'
+import { factory, inFactory } from '../game/candy.ts'
 import type { Car } from '../game/physics.ts'
 import type { Axis } from '../game/skyway.ts'
 import { quay } from '../game/skyway.ts'
@@ -102,6 +103,18 @@ export function followSky(
       .addScaledVector(normal, 1.34 + (r.air ? -0.15 : clamp(r.point.normalBend * 31, -0.49, 1.25)))
     focus.addScaledVector(normal, -aiming * 1.57)
     focus.addScaledVector(normal, -panorama * 0.67)
+    if (r.track.candy && r.air) {
+      // The high side of the bank and the deck underside can obscure a
+      // falling car. Swing out with it and keep the lens inside the hall.
+      const swing = smooth(r.air.age / 0.48)
+      camera.position.addScaledVector(side, Math.sign(r.u) * swing * 7.1)
+      if (inFactory(p) || r.air.floor === factory.floor) {
+        camera.position.x = clamp(camera.position.x, factory.west + 4, factory.east - 4)
+        camera.position.z = clamp(camera.position.z, factory.north + 4, factory.south - 4)
+        camera.position.y = Math.min(camera.position.y, factory.roof - 1.5)
+      }
+      focus.lerp(p, swing * 0.85)
+    }
     camera.lookAt(focus)
     camera.rotateZ(car.ay * 0.00158 + shock * 0.009)
     camera.fov = (wide ? 54 : 60) + speed * 10 + portrait * 20 + spiral * 6

@@ -55,7 +55,7 @@ try {
     await a.click('#course' + course)
   }
   if (off) {
-    assert.equal(course, 3)
+    assert.ok(course === 2 || course === 3)
     if (viaPicker) await a.selectOption('#coursePace', { index: 2 })
     else {
       await a.click('#settings')
@@ -141,11 +141,14 @@ try {
   if (off) {
     await wait('race')
     await a.keyboard.down('w')
-    await a.waitForFunction(() => car.ride?.s > 639)
-    await a.keyboard.down('a')
+    // Without steering, the first bank on Sugar Rush runs out of road.
+    if (course === 3) {
+      await a.waitForFunction(() => car.ride?.s > 639)
+      await a.keyboard.down('a')
+    }
     await a.waitForFunction(() => car.ride?.air?.cause === 'edge')
     await a.keyboard.up('w')
-    await a.keyboard.up('a')
+    if (course === 3) await a.keyboard.up('a')
     await b.waitForFunction(() => !!game.rival.ride?.air)
     await shot(a, 'slide')
     await wait('results')

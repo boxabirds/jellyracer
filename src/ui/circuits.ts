@@ -1,10 +1,11 @@
 import { Circuit, courses, courseKm } from '../game/circuit.ts'
+import { candyId } from '../game/candy.ts'
 import { difficulties, type Game } from '../game/game.ts'
 import { mod } from '../game/math.ts'
 import type { Records } from '../game/records.ts'
 import { icon } from './icons.ts'
 import { roster } from './rivals.ts'
-import { roundPicker } from './view.ts'
+import { candyEdges, roundPicker } from './view.ts'
 
 const count = courses.length
 const number = (i: number) => String(i + 1).padStart(2, '0')
@@ -47,7 +48,7 @@ function poster(i: number) {
   const c = new Circuit(i)
   return `<article class="coursePoster" aria-roledescription="slide" aria-label="${i + 1} of ${count}">
     <img alt="" draggable="false" data-src="/circuits/${courses[i].key}.jpg">
-    <div class="posterType"><b>${number(i)}</b> ${courses[i].feature}</div>
+    <div class="posterType"><b>${number(i)}</b> <span>${courses[i].feature}</span></div>
     <div class="trackTime" id="best${i}" hidden></div>
     <div class="posterCopy"><h3>${c.name}</h3><div data-length="${c.length}" data-fork="${!!c.track?.fork}" data-gates="${c.gates.length}"></div></div>
     ${outline(c)}
@@ -86,6 +87,7 @@ export class CircuitPicker {
     this.pace = el('coursePace') as HTMLSelectElement
     this.pace.onchange = () => {
       game.difficulty = this.pace.selectedIndex
+      this.showEdges()
       onRules()
     }
     this.rounds = el('courseRounds') as HTMLSelectElement
@@ -142,6 +144,10 @@ export class CircuitPicker {
     }
     rail.onpointerup = rail.onpointercancel = rail.onlostpointercapture = end
   }
+  private showEdges() {
+    this.cards[candyId].querySelector('.posterType span')!.textContent =
+      'Candyworks · ' + candyEdges[this.game.difficulty]
+  }
   private showDistance() {
     const laps = this.game.rounds
     for (const card of this.cards) {
@@ -172,6 +178,7 @@ export class CircuitPicker {
       icon('trophy') +
       `<strong>${won} / ${count}</strong> <span class="roster">${won === count ? 'All circuits won' : roster}</span>`
     this.pace.selectedIndex = this.game.difficulty
+    this.showEdges()
     this.rounds.value = String(this.game.rounds)
     this.showDistance()
     this.select(this.game.course, true)

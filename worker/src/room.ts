@@ -107,7 +107,7 @@ function validPose(p: unknown, circuit: Circuit, car: number, nitro = 0): p is P
       Math.abs(p[21]) > 50 ||
       Math.abs(p[22]) > limit ||
       (skyway.candy
-        ? p[23] !== 0 && !(p[23] === 3 && onFork(skyway.fork, p[14]))
+        ? p[23] !== 0 && p[23] !== 2 && !(p[23] === 3 && onFork(skyway.fork, p[14]))
         : ![0, 1, 2].includes(p[23]))
     )
       return false
@@ -141,6 +141,7 @@ function validPose(p: unknown, circuit: Circuit, car: number, nitro = 0): p is P
 // Only the room advances the shared score and decides the winner.
 export function crosses(route: Circuit, next: number, pose: Pose, elapsed: number, rounds = 1) {
   const count = route.gates.length
+  if (pose[23] === 2) return false
   if (pose.length === 25 || next < 0 || next >= count * rounds || pose[12] !== next + 1) return false
   const gate = route.gates[next % count]
   if (!gate || elapsed * 105 < Math.floor(next / count) * route.length + gate.s) return false

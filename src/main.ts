@@ -232,7 +232,7 @@ async function main() {
       stage.camera.updateProjectionMatrix()
     }
     for (const draw of districts) draw(game)
-    candyworks(game.time, chase.inside)
+    candyworks(game.time, chase.inside, game.difficulty)
     const inValley = !!track?.rural && localZ < -526
     const inAlps = !!track?.alpine && inValley
     stage.panoramic = inAlps

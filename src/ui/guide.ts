@@ -133,7 +133,12 @@ export function guide(game: Game) {
                   ' Rejoin the yellow route and cross each gate in order.'
                 : 'Drive back to the yellow route and cross the pink gate.'
               : game.circuit.track?.candy
-                ? 'Use nitro on the 600 m straight. Turn left into Candyworks factory. Inside, take mint on the left (+9 m/s) or pink on the right (−6 m/s, 80 m shorter). Merge under the wrapped sweets.'
+                ? 'Boost on the 600 m straight. Turn left into Candyworks. Choose mint on the left (+9 m/s) or pink on the right (−6 m/s, 80 m shorter). ' +
+                  [
+                    'Cruise rails keep you on the track.',
+                    'Sport kerbs catch glancing hits. Go over and you’ll rejoin a little further back.',
+                    'Pro has open edges. Brake early and steer with the bank. A fall ends your race.',
+                  ][game.difficulty]
                 : game.circuit.track?.alpine
                   ? 'Climb to 448 m and drift through ten hairpins. Brake before the bend, steer in and hold either Shift key or Drift. Release as the road opens up. White snow patches cut grip.'
                   : game.circuit.track?.country

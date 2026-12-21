@@ -91,6 +91,9 @@ In Sugar Rush, use nitro on the 600 m straight. Turn left through the
 Candyworks loading door. Take mint on the left for a boost or pink on
 the right for the shorter line. Merge under the wrapped sweets and
 watch for rain on the way out. You can choose again each lap.
+Cruise rails catch you. Sport has low kerbs and lets you recover from a fall.
+On Pro, brake early and steer with the bank. The edges are open and a
+fall ends your race, even inside the factory.
 Choose Skyline Rush to race through the towers. Stay on the throttle
 up the jump and vertical loops. Follow the cyan arrows if you miss a turn.
 In Mall Chase, watch out for stacks of shoppers. In Spire Dive, aim

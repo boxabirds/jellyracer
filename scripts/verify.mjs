@@ -44,7 +44,18 @@ try {
     await run('atlas')
     await run('mall')
     await run('candyworks')
-    await run('candyworks', { TOUCH: '1', ONLY: 'choice,belt,merge', OUT: 'captures/candy-touch' })
+    await run('candyworks', {
+      DIFFICULTY: 'Sport',
+      TOUCH: '1',
+      ONLY: 'choice,belt,merge',
+      OUT: 'captures/candy-touch',
+    })
+    await run('candyworks', {
+      DIFFICULTY: 'Pro',
+      RAIN: '2',
+      ONLY: 'bank,belt,taffy,vista',
+      OUT: 'captures/candy-pro',
+    })
     await run('shared-city')
     await run('play', { TOUCH: '' })
     await run('play', { TOUCH: '1' })

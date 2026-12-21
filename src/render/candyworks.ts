@@ -162,9 +162,9 @@ function piers(add: Builder) {
   add(footings, 'Sugar Pier foundations')
 }
 
-function ribbonLights(add: Builder) {
-  // Candy cane guide lights follow the banked normal, including the inside
-  // of the two S bends. Only the outer edges get posts through the fork.
+function ribbonLights(add: Builder, low: boolean) {
+  // Cruise gets a full rail, Sport a low, segmented jelly kerb. On Pro
+  // the illuminated chamfer in the road mesh is the only edge.
   for (const [from, to, outside] of [
     [102, fork.start, 0],
     [fork.start, fork.end, 0],
@@ -183,12 +183,18 @@ function ribbonLights(add: Builder) {
           const s = begin + ((end - begin) * i) / count
           const p = track.at(s, !!outside)
           const edge = (u: number, h: number) => onTrack(p, u * side, h)
-          const a = edge(8.83, 1.27)
+          const a = low ? edge(8.66, 0.61) : edge(8.83, 1.27)
           if (split && (outside ? 1 : -1) === side && (s - from < 58 || to - s < 58)) {
             prev = undefined
             continue
           }
-          if (prev) {
+          if (prev && low) {
+            // The short gaps keep the top of the kerb distinct from a
+            // continuous barrier in the distance and in the rear mirror.
+            const end = onTrack(track.at(s - 0.66, !!outside), side * 8.66, 0.61)
+            d.rod(point(prev), point(end), 0.185, c, 1.65)
+            if (i % 3 === 1) d.ball(...point(prev), 0.21, 0.21, 0.21, cream, 1.84)
+          } else if (prev) {
             d.rod(point(prev), point(a), 0.105, c, 1.44)
             if (i % 3 === 1) {
               const t = i % 6 === 1 ? 2.98 : 1.52
@@ -203,7 +209,7 @@ function ribbonLights(add: Builder) {
           prev = a
         }
       }
-      add(d, 'Sugar ribbon lights', DETAILS)
+      add(d, low ? 'Sugar kerb' : 'Sugar ribbon lights', DETAILS)
     }
   }
 }
@@ -568,9 +574,9 @@ export async function buildCandyworks(stage: Stage, city: T.Material, jelly: T.M
   const [bonbon, chef, gummy] = await Promise.all(['bonbon', 'confectioner', 'gummy'].map(sculta))
   const root = new T.Group()
   root.name = 'Candyworks'
-  const scenery: { mesh: T.Mesh; bounds: T.Sphere; interior: boolean }[] = []
+  const scenery: { mesh: T.Mesh; bounds: T.Sphere; interior: boolean; level?: number }[] = []
   const batch =
-    (interior: boolean): Builder =>
+    (interior: boolean, level?: number): Builder =>
     (d, name, layer = CITY, frame) => {
       const geometry = d.geometry()
       if (frame) geometry.applyMatrix4(frame)
@@ -579,13 +585,14 @@ export async function buildCandyworks(stage: Stage, city: T.Material, jelly: T.M
       mesh.name = name
       mesh.layers.set(layer)
       root.add(mesh)
-      scenery.push({ mesh, bounds: mesh.geometry.boundingSphere!, interior })
+      scenery.push({ mesh, bounds: mesh.geometry.boundingSphere!, interior, level })
     }
   const add = batch(false),
     indoor = batch(true)
   arches(add, tiles)
   piers(add)
-  ribbonLights(add)
+  ribbonLights(batch(false, 0), false)
+  ribbonLights(batch(false, 1), true)
   plant(add, tiles, indoor)
   buildFactory(add, tiles.works, indoor)
   const mould = production(indoor, root, city, jelly, gummy)
@@ -602,7 +609,7 @@ export async function buildCandyworks(stage: Stage, city: T.Material, jelly: T.M
   }
   const all = () => true
   stage.scene.add(root)
-  return (time: number, mirror = false) => {
+  return (time: number, mirror = false, difficulty = 0) => {
     const eye = stage.camera.position
     root.visible = eye.x > -380 && eye.z > -380
     if (!root.visible) return
@@ -622,9 +629,12 @@ export async function buildCandyworks(stage: Stage, city: T.Material, jelly: T.M
       (eye.y < factory.roof &&
         ((eye.x <= factory.west && (eye.x - factory.west) ** 2 + (eye.z - feed) ** 2 < 206 ** 2) ||
           (eye.z >= factory.south && (eye.x - discharge) ** 2 + (eye.z - factory.south) ** 2 < 206 ** 2)))
-    for (const { mesh, bounds, interior } of scenery) {
+    for (const { mesh, bounds, interior, level } of scenery) {
       const range = (mesh.layers.isEnabled(CITY) ? 549 : 321) + bounds.radius
-      mesh.visible = (!interior || open) && eye.distanceToSquared(bounds.center) < range * range
+      mesh.visible =
+        (level === undefined || difficulty === level) &&
+        (!interior || open) &&
+        eye.distanceToSquared(bounds.center) < range * range
     }
     boil(time, eye, inside, open, visible)
     mould(time, eye, open, visible)

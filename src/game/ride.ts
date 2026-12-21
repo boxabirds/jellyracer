@@ -15,7 +15,7 @@ import {
   type TrackPoint,
 } from './skyway.ts'
 import { angle, clamp, damp, smooth } from './math.ts'
-import { advanceStation, beltVelocity, onFork, roadMetres } from './candy.ts'
+import { advanceStation, beltVelocity, factoryLanding, onFork, roadMetres, type Fork } from './candy.ts'
 import { driftSpeed, hairpin, snowAt, snowLine } from './snow.ts'
 
 const gravity = 9.81
@@ -48,9 +48,13 @@ export function speedPlan(s: number, pace: number, track: Skyway = skyway, plan?
     }
     if (track.candy) {
       // The bends on the street after the downhill have no banking.
-      const limit =
+      const target =
         Math.sqrt((sec.start >= track.exit ? 9.1 : sec.start === track.fork?.belt ? 27 : 20.7) * sec.radius) *
         pace
+      // The short reverse bends either side of the conveyors lose the
+      // banking before the car changes direction. Brake before the seam.
+      const split = sec.start === track.fork?.start || sec.start === track.fork?.coast
+      const limit = split ? Math.min(target, 43) : target
       desired = Math.min(desired, Math.sqrt(limit ** 2 + braking * 16 * Math.max(0, sec.start - s - 21)))
       continue
     }
@@ -96,6 +100,7 @@ function releaseFrame(r: Ride) {
 }
 export type Departure = {
   cause: Cause
+  eliminated?: boolean
   age: number
   velocity: Axis
   floor: number
@@ -132,6 +137,9 @@ export class Ride {
   snow = 0
   grass = 0
   driftAngle = 0
+  // Steering needed to balance the bank without lane assist. The pilot
+  // uses the same tyre load and available grip as the driver.
+  bankSteer = 0
   // Individual contacts are also used by the renderer, including remote
   // cars whose poses arrive over the wire rather than through drive().
   loose(car: Car, corner: number) {
@@ -208,7 +216,8 @@ export class Ride {
     if (this.jump) velocity.y = this.vertical
     this.jump = false
     const platform = p.section.kind === 'loop' || p.section.kind === 'roll'
-    const floor = platform ? this.track.at(p.section.start).pos.y - 5.3 : Math.min(-0.3, p.pos.y - 3)
+    let floor = platform ? this.track.at(p.section.start).pos.y - 5.3 : Math.min(-0.3, p.pos.y - 3)
+    if (this.track.candy) floor = factoryLanding(this.pos, this.pos, velocity)
     this.air = { cause, velocity, age: 0, floor, bounces: 0, settled: 0, initial: releaseFrame(this) }
     this.freeYaw = this.yaw
     this.impact = 0
@@ -222,7 +231,9 @@ export class Ride {
     const drag = Math.exp(-dt * (a.bounces ? 2.37 : 0.48))
     v.x *= drag
     v.z *= drag
-    this.pos = advance(this.pos, v, dt)
+    const before = this.pos
+    this.pos = advance(before, v, dt)
+    if (this.track.candy) a.floor = factoryLanding(before, this.pos, v)
     if (this.pos.y <= a.floor) {
       this.pos.y = a.floor
       if (v.y < -1.24) {
@@ -345,6 +356,34 @@ export class Ride {
     }
   }
 
+  // The two road meshes overlap at the Y joints. Sliding across their
+  // common seam is safe while the other road is actually under the car.
+  private crossSeam(f: Fork, edge: number) {
+    const inward = this.outside ? this.u > 0 : this.u < 0
+    if (!inward || !onFork(f, this.s)) return
+    if (this.s - f.start > 58 && f.end - this.s > 58) return
+    const p = this.point
+    const pos = onTrack(p, this.u)
+    const wide = !this.outside
+    const other = this.track.at(this.s, wide)
+    const project = (origin: Axis, axis: Axis) => (pos.x - origin.x) * axis.x + (pos.z - origin.z) * axis.z
+    const s = clamp(this.s + project(other.pos, other.forward), f.start, f.end)
+    const next = this.track.at(s, wide)
+    const u = project(next.pos, next.right)
+    // Change frames before climbing a lip that is flush in the mesh.
+    if (Math.abs(u) >= Math.min(edge, Math.abs(this.u))) return
+    // Preserve the heading and momentum in world space as the local axes
+    // diverge. There is no belt speed or banking this close to a joint.
+    const velocity = advance(advance({ x: 0, y: 0, z: 0 }, p.forward, this.v), p.right, this.du)
+    this.v = dot3(velocity, next.forward)
+    this.du = dot3(velocity, next.right)
+    this.yaw = angle(this.yaw + roadYaw(p) - roadYaw(next))
+    this.point = next
+    this.u = u
+    this.s = s
+    this.outside = wide
+  }
+
   // Run the car's clutch, tyres, differential, roll and dampers on the
   // tangent plane. Resolve weight and the acceleration of that plane in
   // its local basis. A positive normal load is required for contact.
@@ -412,8 +451,12 @@ export class Ride {
     const steerGain = smooth(Math.abs(speed) / 9)
     const drift = input.drift && !slide ? 0.48 : 1 + 0.92 * driftLock
     const traction = grip * drift
-    const demand = curveDemand * (level === 0 ? 1 : level === 1 ? 0.939 : 0.827)
-    const restoring = (level === 0 ? 2.81 : level === 1 ? 1.11 : 0.48) * this.u
+    // On the unguarded ribbon the driver has to follow the bend. Static
+    // friction still holds a stopped car across the slope of a bank.
+    const open = this.track.candy && level === 2
+    const demand = curveDemand * (open ? 1 - steerGain : level === 0 ? 1 : level === 1 ? 0.939 : 0.827)
+    const restoring = (open ? 0 : level === 0 ? 2.81 : level === 1 ? 1.11 : 0.48) * this.u
+    this.bankSteer = open && !glued ? clamp((curveDemand - demand) / (grip * 1.42), -0.73, 0.73) : 0
     const bias = input.turn ? 0.09 + 0.91 * driftLock : 1
     // Glue supplies all the cornering force, even through a boosted
     // hairpin. Steering still chooses a lane across the deck.
@@ -477,13 +520,18 @@ export class Ride {
       const left = this.track.gap!.end + 110 - this.s
       this.shiftZ *= left <= 0 ? 0 : smooth(left / 110) / smooth((left + Math.max(0, this.v) * dt) / 110)
     }
+    const edge = deckHalfWidth - 0.49
+    if (fork && level && Math.abs(this.u) > inner) this.crossSeam(fork, edge)
     const side = Math.sign(this.u)
-    const wall = this.track.candy || this.track.rural || kind === 'tower' || this.tube > 0.12
-    if (Math.abs(this.u) > deckHalfWidth - 0.49) {
+    if (Math.abs(this.u) > edge) {
+      // Candyworks shelters the belts from rain, but its walls are well
+      // beyond the edge of the deck. Only a real tunnel contains a car.
+      const wall = this.track.rural || kind === 'tower' || (!this.track.candy && this.tube > 0.12)
       const lost =
-        !wall &&
-        ((level === 2 && speed > 36 && side * this.du > 2.05) ||
-          (level === 1 && speed > 52 && side * this.du > 4.3))
+        open ||
+        (!wall &&
+          ((level === 2 && speed > 36 && side * this.du > 2.05) ||
+            (level === 1 && speed > 52 && side * this.du > 4.3)))
       if (lost) {
         this.pose(car)
         this.leave(car, 'edge')
@@ -553,7 +601,7 @@ export function skyPilot(car: Car, other: Car | null, pace: number, plan?: Racin
   }
   const fork = r.track.fork
   if (fork && r.s < fork.start && r.s > fork.start - 98) aim = (plan?.outside ?? r.v < 51) ? -3.35 : 3.35
-  const turn = clamp((aim - r.u) * 0.176 - r.du * 0.112 + bend * 6, -1, 1)
+  const turn = clamp((aim - r.u) * 0.176 - r.du * 0.112 + bend * 6 + r.bankSteer, -1, 1)
   const diff = target - r.v
   if (r.track.alpine) {
     const pin = r.track.sections.find((a) => hairpin(a) && a.start < r.s + 13 && a.end > r.s)
