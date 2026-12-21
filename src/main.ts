@@ -211,7 +211,7 @@ async function main() {
     // Its planar reflection is only used by the lower city and open sea.
     const emerging = !!track?.dive && !!car.ride && car.ride.s > track.exit - 230
     stage.planar = surface.visible =
-      emerging || !car.ride || !!track?.candy || (cover < 0.64 && (localZ > -838 || photo.active))
+      emerging || !car.ride || (cover < 0.64 && (!!track?.candy || localZ > -838 || photo.active))
     stage.probeHeight = car.elevation
     chase.rear = ui.input.held('KeyV') || ui.pad.rear
     const results = game.mode === 'results'
@@ -232,7 +232,7 @@ async function main() {
       stage.camera.updateProjectionMatrix()
     }
     for (const draw of districts) draw(game)
-    candyworks(game.time)
+    candyworks(game.time, chase.inside)
     const inValley = !!track?.rural && localZ < -526
     const inAlps = !!track?.alpine && inValley
     stage.panoramic = inAlps
@@ -310,7 +310,7 @@ async function main() {
     }
     if (photo.active) stage.light.tone.value.multiplyScalar(2 ** photo.exposure)
     sound.cabin = inside
-    sound.tunnel = cover * (car.ride ? 1 : 0.56)
+    sound.tunnel = cover * (track?.candy ? 0.76 : car.ride ? 1 : 0.56)
     sound.wipe = game.wipers.phase > 0 ? Math.sin(2 * Math.PI * game.wipers.phase) : 0
     sound.update(
       car,

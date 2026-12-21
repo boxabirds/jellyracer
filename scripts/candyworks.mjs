@@ -98,6 +98,12 @@ try {
           z: Math.round(car.z),
           outside: car.ride?.outside,
           belt: car.ride?.belt,
+          shelter: game.roof(car),
+          rain: stage.light.weather.value.y,
+          reverb: sound.tunnel,
+          wiping: game.wipers.active,
+          wet: game.wipers.film,
+          planar: stage.planar,
           paths,
           resets,
           mode: game.mode,
@@ -146,16 +152,23 @@ try {
       inlet: 761,
       channel: 838,
       works: 1026,
+      doors: 1086,
+      approach: 1101,
+      entry: 1125,
       choice: 1145,
       split: track.fork.start - 25,
       commit: track.fork.start + 5,
       lead: 1298,
+      mixer: 1315,
       vat: 1373,
       belt: 1472,
       pour: 1506,
       outer: 1544,
       end: 1582,
+      wrapLine: 1630,
+      outfeed: 1662,
       merge: 1689,
+      dispatch: 1717,
       taffy: 1802,
       south: 1988,
       whip: 2197,
@@ -180,10 +193,24 @@ try {
       )
         continue
       result = await page.evaluate((d) => window.runCandy(d), s)
+      if (s > track.covers[0][0] + 9 && s < track.covers[0][1] - 9) {
+        assert.equal(result.shelter, 1)
+        assert.equal(result.rain, 0)
+        assert.ok(result.reverb > 0.5)
+        assert.equal(result.planar, false)
+        assert.equal(result.wiping, false)
+      }
+      if (['approach', 'taffy', 'wrap'].includes(id)) {
+        assert.equal(result.shelter, 0)
+        assert.equal(result.reverb, 0)
+        assert.equal(result.planar, true)
+        if (process.env.RAIN === '2') {
+          assert.ok(result.wiping && result.rain > 0.5)
+          if (id !== 'taffy') assert.ok(result.wet > 0.5)
+        }
+      }
       if (id === 'split') {
         assert.equal(await page.getAttribute('#navigation', 'data-belt'), 'fork')
-        if (cockpit && process.env.RAIN === '2')
-          assert.ok(await page.evaluate(() => game.wipers.active && game.wipers.film > 0.5))
         await hold(true)
       }
       console.log(name, id, result.s, result.speed, result.belt || 0, result.paths)

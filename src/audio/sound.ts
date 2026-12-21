@@ -1,4 +1,5 @@
 import { nearbyTrain } from '../game/rail.ts'
+import { presses } from '../game/moulds.ts'
 import motorUrl from './motor.js?url'
 import type { Car } from '../game/physics.ts'
 import { wallDistance } from '../game/collision.ts'
@@ -131,6 +132,10 @@ export class Sound {
       player: state(car, 1),
       other,
       rail: nearbyTrain(car.x, car.z, car.heading, time),
+      factory:
+        car.ride?.track.candy && car.ride.tube > 0
+          ? presses(car.x, car.elevation + 1.2, car.z, car.heading, time, car.ride.tube)
+          : undefined,
       rain,
       wet,
       left: left * (1 - this.tunnel) + this.tunnel * 7.1,

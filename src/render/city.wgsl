@@ -21,7 +21,20 @@ fn district(p:vec3f,eye:vec3f,normal:vec3f,dye:vec4f,uv:vec2f,sun:vec3f,wx:vec4f
   let gradientY=dpdy(uv);
   let pixel=clamp(length(fwidth(p.xz))*.42,.002,.52);
   var rgb=c*(lit+baseAmbient*(.64+.56*n.y));
-  if(k< -8.5){
+  if(k< -9.5){
+    // Glazed tiles on the factory floor. Expansion joints and task
+    // lights align with the 24 metre roof bays, well below the racers.
+    let q=p.xz-vec2f(720.,1144.);
+    let cell=abs(fract(q/3.)-.5);
+    let seam=smoothstep(.455-pixel*.21,.484+pixel*.24,max(cell.x,cell.y));
+    let light=abs(fract(q/24.)-.5)*24.;
+    let row=min(light.x,light.y);
+    let pool=exp(-.017*dot(light,light));
+    let tile=hashCell(floor(q/3.));
+    let strip=1.-smoothstep(.16,.32+pixel,row);
+    rgb=c*(.26+tile*.33+.98*pool)*(1.-seam*.54);
+    rgb+=vec3f(.78,.32,.11)*strip*.45+vec3f(.126,.166,.391)*pow(1.-nv,3.);
+  }else if(k< -8.5){
     // Trace a ray in shop coordinates. The painted counter is 1.44 m
     // behind the door and the back of the room lies 3.72 m behind it.
     let start=vec2f(0.,2432.);

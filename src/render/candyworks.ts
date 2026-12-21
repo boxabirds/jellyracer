@@ -1,10 +1,12 @@
 import * as T from 'three/webgpu'
-import { belts, vatX, vatZ } from '../game/candy.ts'
+import { belts, discharge, factory, feed, inFactory, vatX, vatZ } from '../game/candy.ts'
 import { random, TAU } from '../game/math.ts'
 import { roadYaw } from '../game/ride.ts'
 import { candyTrack as track, onTrack, type Axis } from '../game/skyway.ts'
 import { District } from './district.ts'
-import { Batch, sculta, type Part } from './mesh.ts'
+import { buildFactory } from './factory.ts'
+import { mixer, production } from './production.ts'
+import { Batch, DynamicMesh, sculta, type Part } from './mesh.ts'
 import { ACTORS, CITY, DETAILS } from './gpu.ts'
 import type { makeSigns } from './signs.ts'
 import type { Stage } from './stage.ts'
@@ -20,12 +22,13 @@ const ink = 0x262045,
   lavender = 0xb085ff
 const flavours = [pink, mint, orange, lavender, lemon]
 const sides = [-1, 1]
-const ring = new T.TorusGeometry(1, 0.046, 8, 48).rotateX(Math.PI / 2)
+const ring = new T.TorusGeometry(1, 0.046, 6, 40).rotateX(Math.PI / 2)
 const cylinder = new T.CylinderGeometry(1, 1, 1, 48)
-const sphere = new T.SphereGeometry(1, 24, 16)
+const sphere = new T.SphereGeometry(1, 16, 11)
 const fork = track.fork!
 type Tiles = ReturnType<typeof makeSigns>['tiles']
-type Builder = (d: District, name: string, layer?: number, frame?: T.Matrix4) => void
+export type Builder = (d: District, name: string, layer?: number, frame?: T.Matrix4) => void
+export type InSight = (x: number, y: number, z: number, radius: number) => boolean
 type Vec = [number, number, number]
 const point = (p: Axis): Vec => [p.x, p.y, p.z]
 const rod = (d: District, points: Vec[], r: number, c: number, k = 0) => {
@@ -215,8 +218,9 @@ const pour = [
 // gap between the two lines so drivers can see the boiling surface.
 const vats = [
   ...pour,
-  { x: 1040, z: 1268, r: 11, h: 24, c: pink },
-  { x: 1101, z: 1359, r: 11, h: 31, c: lemon },
+  { ...mixer, c: orange },
+  { x: 1037, z: 1271, r: 9, h: 24, c: pink },
+  { x: 1097.5, z: 1361, r: 9, h: 31, c: lemon },
   { x: 1166, z: 1446, r: 18, h: 43, c: lavender },
   { x: 862, z: 1398, r: 40, h: 65, c: mint },
   { x: 954, z: 1374, r: 46, h: 86, c: pink },
@@ -263,7 +267,7 @@ function chimney(d: District, x: number, z: number, h: number, r: number, c: num
   drum(d, x, h + 1, z, r * 0.828, 0.426, c, 2.21)
 }
 
-function plant(add: Builder, t: Tiles) {
+function plant(add: Builder, t: Tiles, indoor: Builder) {
   const d = new District().at(936, 1428)
   d.slab(0, 1, 0, 312, 5, 357, 67, 1.68, ink, -2, 9)
   d.slab(0, 3.2, 0, 314, 0.84, 358, 68, 0.218, cream, 1.04, 9)
@@ -272,7 +276,7 @@ function plant(add: Builder, t: Tiles) {
     [859, 1360, 102, 180, 21],
     [934, 1422, 229, 167, 26],
     [933, 1540, 193, 98, 20],
-    [1019, 1407, 81, 117, 33],
+    [1005, 1407, 78, 117, 33],
   ]) {
     d.at(x, z)
     d.slab(0, h / 2, 0, w, h, l, 19, 2.6, plum, -3, 6)
@@ -367,12 +371,13 @@ function plant(add: Builder, t: Tiles) {
     }
     drum(pipe, 0, y - 10, 0, 3.31, 2, ink)
     crown(pipe, 0, y - 11, 0, 3.27, c, 2.36)
-    add(pipe, 'Syrup pipe')
+    indoor(pipe, 'Syrup pipe')
   }
   for (const { x, z, r, h, c } of vats) {
     const tank = new District().at(x, z)
     vat(tank, r, h, c)
-    add(tank, 'Fruit syrup kettle')
+    const place = inFactory({ x, y: h + 1, z }) ? indoor : add
+    place(tank, 'Fruit syrup kettle')
   }
 }
 
@@ -391,20 +396,21 @@ function simmer(root: T.Group, jelly: T.Material) {
   const groups = flavours.map((c) => {
     const tanks = vats.filter((v) => v.c === c)
     const body = new Batch().part(sphere, c, 4).geometry()
-    const mesh = new T.InstancedMesh(body, jelly, tanks.length * (1 + bubbles.length) + 8)
+    const mesh = new DynamicMesh(body, jelly, tanks.length * (1 + bubbles.length) + 8)
     mesh.name = 'Boiling jelly'
     mesh.layers.set(ACTORS)
-    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    mesh.frustumCulled = false
     root.add(mesh)
     return { tanks, mesh }
   })
-  return (time: number, eye: T.Vector3) => {
+  return (time: number, eye: T.Vector3, inside: boolean, open: boolean, see: InSight) => {
     for (const { tanks, mesh } of groups) {
       let n = 0
       for (const tank of tanks) {
         const { x, z, h, r } = tank
-        if ((eye.x - x) ** 2 + (eye.z - z) ** 2 > 521 ** 2) continue
+        const dist = (eye.x - x) ** 2 + (eye.z - z) ** 2
+        if (dist > 521 ** 2 || !see(x, h + r * 0.4, z, r * 1.51 + 7)) continue
+        const under = inFactory({ x, y: h + 1, z })
+        if ((under && !open) || (inside && !under && h > factory.roof)) continue
         const b = time * 1.96 + x
         const height = r * (0.303 + 0.062 * Math.cos(b) + 0.021 * Math.cos(b * 2.18))
         mesh.setMatrixAt(n++, matrix.makeScale(0.983 * r, height, 0.983 * r).setPosition(x, h + 0.56, z))
@@ -417,6 +423,7 @@ function simmer(root: T.Group, jelly: T.Material) {
           }
         }
         for (const q of bubbles) {
+          if (dist > 180 ** 2 && q.size < 0.124) continue
           const t = (time * q.rise + q.phase + x * 0.113) % 1
           const a = q.a + 0.125 * time
           const u = Math.cos(a) * r * q.k,
@@ -424,7 +431,8 @@ function simmer(root: T.Group, jelly: T.Material) {
           const bounce = Math.sin(t * Math.PI)
           const rad = q.size * r * (0.3 + 0.72 * bounce)
           const y = h + Math.sqrt(1 - q.k ** 2) * height + (1.03 * t - 0.19) * r * q.rise * 1.95
-          const s = Math.max(0.02, Math.min(1, (1 - t) * 5))
+          const s = Math.max(0.02, Math.min(1, (1 - t) * 5, under ? (factory.roof - y) / rad : 1))
+          if (under && y > factory.roof) continue
           mesh.setMatrixAt(
             n++,
             matrix
@@ -433,7 +441,7 @@ function simmer(root: T.Group, jelly: T.Material) {
           )
         }
       }
-      mesh.count = n
+      mesh.active = n
       mesh.visible = n > 0
       if (n) mesh.instanceMatrix.needsUpdate = true
     }
@@ -447,7 +455,7 @@ function packingLine(add: Builder, root: T.Group, jelly: T.Material, parts: Part
     [590, 704, 42, 0, orange, 88],
     [590, 1038, 44, 0, mint, 86],
     [966, 1227, 47, Math.PI / 2, pink, 123],
-    [1107, 1555, 48, 0, lemon, 110],
+    [discharge, 1487, 43.2, 0, lemon, 110],
     [760, 1680, 62, Math.PI / 2, lavender, 87],
   ]
   const matrix = new T.Matrix4(),
@@ -488,11 +496,13 @@ function packingLine(add: Builder, root: T.Group, jelly: T.Material, parts: Part
     const mesh = new T.InstancedMesh(geo, jelly, n)
     mesh.layers.set(ACTORS)
     mesh.name = 'Twisted bonbons'
-    mesh.frustumCulled = false
+    // The occupied interval is fixed, even when sweets wrap at an end.
+    mesh.boundingSphere = new T.Sphere(new T.Vector3(x, y + 2, z), w * 0.5 + 5)
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     root.add(mesh)
-    return (time: number, eye: T.Vector3) => {
-      mesh.visible = (eye.x - x) ** 2 + (eye.z - z) ** 2 < 276 ** 2
+    const enclosed = inFactory({ x, y, z })
+    return (time: number, eye: T.Vector3, open: boolean) => {
+      mesh.visible = (!enclosed || open) && (eye.x - x) ** 2 + (eye.z - z) ** 2 < 276 ** 2
       if (!mesh.visible) return
       for (let k = 0; k < n; k++) {
         const u = (((k / n + (time * 8) / w) % 1) - 0.5) * w * (i % 2 ? -1 : 1)
@@ -503,8 +513,8 @@ function packingLine(add: Builder, root: T.Group, jelly: T.Material, parts: Part
       mesh.instanceMatrix.needsUpdate = true
     }
   })
-  return (time: number, eye: T.Vector3) => {
-    for (const draw of runs) draw(time, eye)
+  return (time: number, eye: T.Vector3, open: boolean) => {
+    for (const draw of runs) draw(time, eye, open)
   }
 }
 
@@ -513,8 +523,8 @@ function crew(root: T.Group, add: Builder, t: Tiles, jelly: T.Material, parts: P
   for (const [x, z, yaw, size, height, c] of [
     [497, 377, -Math.PI * 0.44, 9, 19, pink],
     [605, 1265, -Math.PI * 0.9, 13, 27, mint],
-    [864, 1178, -Math.PI * 0.241, 9, 27, lemon],
-    [1068, 1188, -Math.PI * 0.58, 13, 30, pink],
+    [864, 1178, -Math.PI * 0.241, 8.32, 27, lemon],
+    [1068, 1188, -Math.PI * 0.58, 7.6, 30, pink],
     [1109, 1653, Math.PI, 13, 31, lavender],
     [714, 1608, 0.6, 11, 30, orange],
   ]) {
@@ -555,38 +565,70 @@ function crew(root: T.Group, add: Builder, t: Tiles, jelly: T.Material, parts: P
 }
 
 export async function buildCandyworks(stage: Stage, city: T.Material, jelly: T.Material, tiles: Tiles) {
-  const [bonbon, chef] = await Promise.all(['bonbon', 'confectioner'].map(sculta))
+  const [bonbon, chef, gummy] = await Promise.all(['bonbon', 'confectioner', 'gummy'].map(sculta))
   const root = new T.Group()
   root.name = 'Candyworks'
-  const scenery: { mesh: T.Mesh; bounds: T.Sphere }[] = []
-  const add: Builder = (d, name, layer = CITY, frame) => {
-    const geometry = d.geometry()
-    if (frame) geometry.applyMatrix4(frame)
-    const mesh = new T.Mesh(geometry, city)
-    mesh.matrixAutoUpdate = false
-    mesh.name = name
-    mesh.layers.set(layer)
-    root.add(mesh)
-    scenery.push({ mesh, bounds: mesh.geometry.boundingSphere! })
-  }
+  const scenery: { mesh: T.Mesh; bounds: T.Sphere; interior: boolean }[] = []
+  const batch =
+    (interior: boolean): Builder =>
+    (d, name, layer = CITY, frame) => {
+      const geometry = d.geometry()
+      if (frame) geometry.applyMatrix4(frame)
+      const mesh = new T.Mesh(geometry, city)
+      mesh.matrixAutoUpdate = false
+      mesh.name = name
+      mesh.layers.set(layer)
+      root.add(mesh)
+      scenery.push({ mesh, bounds: mesh.geometry.boundingSphere!, interior })
+    }
+  const add = batch(false),
+    indoor = batch(true)
   arches(add, tiles)
   piers(add)
   ribbonLights(add)
-  plant(add, tiles)
+  plant(add, tiles, indoor)
+  buildFactory(add, tiles.works, indoor)
+  const mould = production(indoor, root, city, jelly, gummy)
   const boil = simmer(root, jelly)
   const wrap = packingLine(add, root, jelly, bonbon)
   const greet = crew(root, add, tiles, jelly, chef)
+  const clip = new T.Frustum(),
+    view = new T.Matrix4(),
+    bound = new T.Sphere()
+  const see: InSight = (x, y, z, radius) => {
+    bound.center.set(x, y, z)
+    bound.radius = radius
+    return clip.intersectsSphere(bound)
+  }
+  const all = () => true
   stage.scene.add(root)
-  return (time: number) => {
+  return (time: number, mirror = false) => {
     const eye = stage.camera.position
     root.visible = eye.x > -380 && eye.z > -380
     if (!root.visible) return
-    for (const { mesh, bounds } of scenery) {
-      const range = (mesh.layers.isEnabled(CITY) ? 549 : 321) + bounds.radius
-      mesh.visible = eye.distanceToSquared(bounds.center) < range * range
+    // Only the transparent actors lack automatic per-object culling.
+    // In the cockpit they may also appear in the rear-facing camera.
+    const visible = mirror ? all : see
+    if (!mirror) {
+      stage.camera.updateMatrixWorld()
+      view.multiplyMatrices(stage.camera.projectionMatrix, stage.camera.matrixWorldInverse)
+      clip.setFromProjectionMatrix(view, stage.camera.coordinateSystem)
     }
-    boil(time, eye)
-    wrap(time, eye)
+    // Allow for the entire sight line through both open shutters, but
+    // hide the contents of the building when driving over the roof.
+    const inside = inFactory(eye)
+    const open =
+      inside ||
+      (eye.y < factory.roof &&
+        ((eye.x <= factory.west && (eye.x - factory.west) ** 2 + (eye.z - feed) ** 2 < 206 ** 2) ||
+          (eye.z >= factory.south && (eye.x - discharge) ** 2 + (eye.z - factory.south) ** 2 < 206 ** 2)))
+    for (const { mesh, bounds, interior } of scenery) {
+      const range = (mesh.layers.isEnabled(CITY) ? 549 : 321) + bounds.radius
+      mesh.visible = (!interior || open) && eye.distanceToSquared(bounds.center) < range * range
+    }
+    boil(time, eye, inside, open, visible)
+    mould(time, eye, open, visible)
+    wrap(time, eye, open)
     greet(time)
   }
 }

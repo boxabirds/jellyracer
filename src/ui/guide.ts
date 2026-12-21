@@ -133,7 +133,7 @@ export function guide(game: Game) {
                   ' Rejoin the yellow route and cross each gate in order.'
                 : 'Drive back to the yellow route and cross the pink gate.'
               : game.circuit.track?.candy
-                ? 'Use nitro on the 600 m straight. At Candyworks, steer left for mint (+9 m/s) or right for pink (−6 m/s). Pink cuts 80 m off the lap. Brake for the two left turns back at Sugar Pier.'
+                ? 'Use nitro on the 600 m straight. Turn left into Candyworks factory. Inside, take mint on the left (+9 m/s) or pink on the right (−6 m/s, 80 m shorter). Merge under the wrapped sweets.'
                 : game.circuit.track?.alpine
                   ? 'Climb to 448 m and drift through ten hairpins. Brake before the bend, steer in and hold either Shift key or Drift. Release as the road opens up. White snow patches cut grip.'
                   : game.circuit.track?.country

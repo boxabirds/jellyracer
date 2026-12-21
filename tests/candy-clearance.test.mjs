@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import * as T from 'three/webgpu'
 import { candyTrack as track } from '../src/game/skyway.ts'
+import { discharge, factory as hall, feed } from '../src/game/candy.ts'
 import { buildCandyworks } from '../src/render/candyworks.ts'
 
 // Mount the shipped Sculta models for Three's loader without a web server.
@@ -19,7 +20,7 @@ async function factory(t, stage) {
     return 'data:model/gltf-binary;base64,' + file.toString('base64')
   })
   t.after(() => T.DefaultLoadingManager.setURLModifier(undefined))
-  const tiles = { works: Array.from({ length: 7 }, () => [0, 0, 1, 1]) }
+  const tiles = { works: Array.from({ length: 8 }, () => [0, 0, 1, 1]) }
   return buildCandyworks(stage, material, material, tiles)
 }
 
@@ -42,6 +43,45 @@ test('The factory, signs, ramp foundations and animated models clear both banked
   const stage = { scene: new T.Scene(), camera: new T.PerspectiveCamera() }
   const tick = await factory(t, stage)
   const meshes = stage.scene.getObjectByName('Candyworks').children
+  // Cast against the actual solids. A shelter flag or a floating sign
+  // over the split must not be enough for this test to pass.
+  const roof = stage.scene.getObjectByName('Candyworks roof and production floor')
+  const ray = new T.Raycaster()
+  ray.ray.direction.set(0, 1, 0)
+  const [[entry, exit]] = track.covers
+  for (const wide of [false, true]) {
+    for (let s = entry + 1; s < exit - 1; s += 2) {
+      const { pos: p } = track.at(s, wide)
+      ray.ray.origin.copy(p)
+      const hit = ray.intersectObject(roof)[0]
+      assert.ok(hit && Math.abs(hit.point.y - hall.roof) < 0.01, 'Open ceiling at ' + s)
+      ray.ray.direction.y = -1
+      const below = ray.intersectObject(roof)[0]
+      assert.ok(below && Math.abs(below.point.y - hall.floor) < 0.01, 'Missing floor at ' + s)
+      ray.ray.direction.y = 1
+    }
+  }
+  for (const [wall, door, west] of [
+    ['Receiving hall', 'Candyworks goods door', true],
+    ['Dispatch hall', 'Dispatch door', false],
+  ]) {
+    const solids = [wall, door].map((name) => stage.scene.getObjectByName(name))
+    ray.ray.direction.set(+west, 0, +!west)
+    ray.far = 24
+    for (const [offset, y, clear] of [
+      [0, 32, true],
+      [10, 32, true],
+      [-10, 32, true],
+      [0, 47, false],
+      [0, 21, false],
+      [23, 32, false],
+      [-23, 32, false],
+    ]) {
+      if (west) ray.ray.origin.set(hall.west - 12, y, feed + offset)
+      else ray.ray.origin.set(discharge + offset, y, hall.south - 12)
+      assert.equal(ray.intersectObjects(solids).length === 0, clear, door + ' at ' + offset + ' ' + y)
+    }
+  }
   const spans = [...road(0, track.length, false), ...road(track.fork.start, track.fork.end, true)]
   const face = new T.Triangle(),
     bounds = new T.Box3(),
@@ -80,16 +120,19 @@ test('The factory, signs, ramp foundations and animated models clear both banked
   const matrix = new T.Matrix4()
   const cameras = [
     [590, 700],
+    [805, 1230],
     [915, 1300],
+    [1088, 1300],
+    [1100, 1440],
     [1120, 1564],
   ]
   for (const [i, [x, z]] of cameras.entries()) {
     stage.camera.position.set(x, 32, z)
-    tick(7 + x / 350)
+    tick(7 + x / 350, true)
     stage.scene.updateMatrixWorld(true)
     for (const mesh of meshes) {
       if (mesh.isInstancedMesh) {
-        for (let j = 0; j < mesh.count; j++) {
+        for (let j = 0; j < (mesh.active ?? mesh.count); j++) {
           mesh.getMatrixAt(j, matrix)
           check(mesh, matrix.premultiply(mesh.matrixWorld))
         }

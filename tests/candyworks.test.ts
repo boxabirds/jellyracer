@@ -1,7 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { atlas } from '../src/game/atlas.ts'
-import { advanceStation, belts, beltVelocity, candyId, roadMetres } from '../src/game/candy.ts'
+import {
+  advanceStation,
+  belts,
+  beltVelocity,
+  candyId,
+  discharge,
+  factory,
+  feed,
+  inFactory,
+  roadMetres,
+} from '../src/game/candy.ts'
 import { Circuit, courseKm, Progress } from '../src/game/circuit.ts'
 import { cars } from '../src/game/cars.ts'
 import { Car, neutral, STEP } from '../src/game/physics.ts'
@@ -17,6 +27,42 @@ const f = track.fork!
 const beltMid = (f.belt + f.coast) * 0.5
 const close = (a: number, b: number, tolerance = 1e-5) =>
   assert.ok(Math.abs(a - b) < tolerance, a + ' vs ' + b)
+
+test('One dry factory covers both conveyors, with an open-air crossing on the way back', () => {
+  assert.equal(track.covers.length, 1)
+  const [[entry, exit]] = track.covers
+  assert.ok(entry < f.start)
+  close(exit, f.end)
+  const start = track.at(entry).pos,
+    end = track.at(exit).pos
+  close(start.x, factory.west)
+  close(start.z, feed)
+  close(end.x, discharge)
+  close(end.z, factory.south)
+  close(track.enclosure(entry - 8), 0)
+  close(track.enclosure(exit + 8), 0)
+  for (const wide of [false, true]) {
+    for (let s = entry + 8; s < exit - 8; s += 0.5) {
+      close(track.enclosure(s), 1)
+      const p = track.at(s, wide)
+      for (const u of [-8.7, 0, 8.7]) assert.ok(inFactory(onTrack(p, u)), s + ' at ' + u)
+    }
+  }
+  const crossing = track.points.filter(
+    ({ s, pos: p }) =>
+      s > exit + 90 &&
+      p.x >= factory.west &&
+      p.x <= factory.east &&
+      p.z >= factory.north &&
+      p.z <= factory.south,
+  )
+  assert.ok(crossing.length > 100)
+  for (const p of crossing) {
+    assert.ok(p.pos.y > factory.roof)
+    close(track.enclosure(p.s), 0)
+    assert.ok(!inFactory(p.pos))
+  }
+})
 
 test('Sugar Pier runs east onto a 600 m straight, over the outbound road and back home', () => {
   const c = new Circuit(candyId)

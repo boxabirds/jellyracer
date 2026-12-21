@@ -3,6 +3,7 @@ import { plazas } from '../game/places.ts'
 import { bankZ } from '../game/valley.ts'
 import { approaches } from '../game/world.ts'
 import { arcade } from '../game/mall.ts'
+import { factory, discharge, feed } from '../game/candy.ts'
 
 type Brush = CanvasRenderingContext2D
 type Paint = string | CanvasGradient
@@ -214,6 +215,19 @@ export function landscape(g: Brush, scale: number) {
   buildings(g, spire, -418, 441, -1691, -516, 82)
   buildings(g, nova, -392, 594, 542, 1680, 82)
   island(g, rect(783, 1256, 305, 354, 68), gradient(g, 1256, 1610, '#5f346e', '#472451'), '#ff86b6')
+  const mill = rect(
+    factory.west,
+    factory.north,
+    factory.east - factory.west,
+    factory.south - factory.north,
+    18,
+  )
+  fill(g, mill, gradient(g, factory.north, factory.south, '#763556', '#40245e'))
+  stroke(g, mill, '#ffa1c2b2', 5)
+  for (let x = factory.west + 24; x < factory.east; x += 48)
+    fill(g, rect(x - 6, factory.north + 13, 12, factory.south - factory.north - 26, 5), '#ffca9b22')
+  fill(g, rect(factory.west - 6, feed - 26, 12, 52, 5), '#ffd973')
+  fill(g, rect(discharge - 26, factory.south - 6, 52, 12, 5), '#81fff1')
   for (const [x, z, r, c] of [
     [862, 1398, 40, '#49ffe4'],
     [954, 1374, 46, '#ff4382'],

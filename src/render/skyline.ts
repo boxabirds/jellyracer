@@ -30,7 +30,7 @@ import {
   type Axis,
   type TrackPoint,
 } from '../game/skyway.ts'
-import { belts, discharge, feed, roadMetres, type Fork } from '../game/candy.ts'
+import { belts, discharge, feed, inFactory, roadMetres, type Fork } from '../game/candy.ts'
 import { chamfer } from '../game/ride.ts'
 import type { Game } from '../game/game.ts'
 import { clamp, random } from '../game/math.ts'
@@ -866,6 +866,12 @@ export function buildSkyline(
   return (game: Game) => {
     traffic?.(game.time)
     const eye = stage.camera
+    // Both factory openings face away from the eastern mountains. Do
+    // not submit the pass, trees and detailed foothills behind the wall.
+    if (track.alpine) {
+      group.visible = !inFactory(eye.position)
+      if (!group.visible) return
+    }
     const pos = frame.toLocal(eye.position)
     local.position.set(pos.x, eye.position.y, pos.z)
     buildings?.(local.position)

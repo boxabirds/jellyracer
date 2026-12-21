@@ -69,7 +69,7 @@ function survey() {
     for (let i = 0; i < samples.length; i++) {
       const p = samples[i]
       const deck = track && p.s >= track.entry && p.s <= track.exit
-      const bore = !!(deck && track.covers.some(([a, b]) => p.s >= a && p.s <= b))
+      const bore = !!(deck && !track.candy && track.covers.some(([a, b]) => p.s >= a && p.s <= b))
       if (i !== samples.length - 1 && p.s - previous < (deck ? 6 : 3.7) && points.at(-1)?.bore === bore)
         continue
       previous = p.s

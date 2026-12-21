@@ -125,7 +125,7 @@ Gate messages show your gap to the leading rival until you set a personal best. 
 
 ### Sugar Rush at Candyworks
 
-[Start at Sugar Pier](https://jellyracer.away.software/?map=candyworks). Climb the ramp and save a tank of nitro for the **600 m straight**. Brake for the left turn at the factory. Steer towards your belt as you pass the two signs. You can choose again every lap.
+[Start at Sugar Pier](https://jellyracer.away.software/?view=city&map=candyworks&rounds=1). Climb the ramp and save a tank of nitro for the **600 m straight**. Brake for the left turn through Candyworks’ striped loading door. The presses on each side stamp out gummy bears. Steer towards your belt before you reach the big mixer. You can choose again every lap.
 
 | Belt | Distance | Surface motion | Bank | When to take it |
 | --- | ---: | ---: | ---: | --- |
@@ -134,9 +134,9 @@ Gate messages show your gap to the leading rival until you set a personal best. 
 
 At a steady 120 km/h relative to the belt, mint saves about 1.2 seconds. At 240 km/h, pink saves about a quarter of a second. They break even near 184 km/h. That comparison assumes a clear road and constant wheel speed. Your speedometer shows speed over the ground. Oil moves with the belt, and cars on the other belt stay clear of it.
 
-[![A Yuzu R approaching the split beside Candyworks’ bubbling jelly vats](../public/circuits/sugar.jpg)](https://jellyracer.away.software/?view=city&map=candyworks)
+[![A Yuzu R between rows of freshly moulded gummy bears inside Candyworks](../public/circuits/sugar.jpg)](https://jellyracer.away.software/?view=city&map=candyworks)
 
-Watch the other lane as you merge into Taffy Bend. The return climbs over the outbound track and reaches 100 m above Nova City. Brake before the ramp meets the street and take **two left turns** back to the finish at Sugar Pier. Medals from the original street layout stay in your collection. Times and splits start fresh.
+Both belts stay indoors and dry. Watch the other lane as the wrapped sweets pass overhead. Merge at the dispatch door and be ready for a wet Taffy Bend if it’s raining. The return climbs over the factory roof and reaches 100 m above Nova City. Brake before the ramp meets the street and take **two left turns** back to the finish at Sugar Pier. Medals from the original street layout stay in your collection. The conveyor layout has its own times and splits.
 
 ### Mall Chase
 

@@ -525,6 +525,10 @@ export class Soundscape {
     this.glass = new Mode(rate, 2864, 0.00184)
     this.rival = new AirPath(rate)
     this.rail = new RailSound(rate)
+    this.rollers = new Mode(rate, 89, 0.024)
+    this.press = new Mode(rate, 194, 0.012)
+    this.hiss = new Mode(rate, 1710, 0.00067)
+    this.mill = this.millL = this.millR = 0
     this.crash = 0
     this.pop = 0
     this.popPhase = 0
@@ -573,6 +577,7 @@ export class Soundscape {
     this.nearby = data.other ? this.internal(1, data.other) : null
     if (data.other) this.rival.set(data.other.metres ?? 5, data.other.pan || 0, data.other.blocked)
     this.rail.update(data.rail)
+    this.factory = data.factory
     this.wallL.set(data.left ?? 14.7)
     this.wallR.set(data.right ?? 20.2)
     this.rain = data.rain
@@ -664,6 +669,17 @@ export class Soundscape {
       this.gain += (this.master - this.gain) * dt * 14
       let outL = a + common + this.sprayL + drop + echoL * 0.86 + echoR * 0.23
       let outR = b + common + this.sprayR + drop * 0.8 + echoR * 0.86 + echoL * 0.23
+      if (this.factory || this.mill > 0.0001) {
+        // Low roller resonance under the race. Each press excites the
+        // steel frame and exhaust valve on its own side of the listener.
+        this.mill += ((this.factory?.cover ?? 0) - this.mill) * dt * 16
+        this.millL += ((this.factory?.left ?? 0) - this.millL) * dt * 148
+        this.millR += ((this.factory?.right ?? 0) - this.millR) * dt * 148
+        const roller = this.rollers.tick(diffuse) * this.mill * 0.021
+        const puff = this.press.tick(noise) * 0.209 + this.hiss.tick(diffuse) * 0.084
+        outL += roller + this.millL * puff
+        outR += roller + this.millR * puff
+      }
       // Soil shakes the suspension. Small clods knock against the wheel
       // arch on the side that left the road, more often at higher speed.
       this.grassL += ((driver.control.leftGrass || 0) - this.grassL) * dt * 38

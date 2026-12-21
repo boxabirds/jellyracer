@@ -83,4 +83,31 @@ function confectioner() {
   return m.code()
 }
 
-export const candyworks = { bonbon, confectioner }
+// A single mould for the two production lines. Keep the soles on the
+// tray at height zero while the warm candy wobbles out of the press.
+function gummy() {
+  const m = drawing()
+  const drop = (id, p, size, n = 10, rot) => m.egg(id, p, size, rot, n, Math.ceil(n * 0.68))
+  drop('gel', [0, 0.917, 0], [0.834, 0.898, 0.653], 16)
+  drop('gel', [0, 1.944, 0], [1.078, 0.976, 0.825], 20)
+  drop('fruit', [0, 1.653, 0.705], [0.506, 0.342, 0.162], 14)
+  drop('nose', [0, 1.751, 0.876], [0.154, 0.102, 0.057])
+  for (const s of both) {
+    drop('gel', [0.756 * s, 2.659, -0.077], [0.429, 0.409, 0.358], 14)
+    drop('fruit', [0.756 * s, 2.679, 0.173], [0.269, 0.25, 0.131])
+    drop('gel', [0.813 * s, 1.001, 0.291], [0.314, 0.496, 0.37], 12, [0, 29 * s, 0])
+    drop('gel', [0.478 * s, 0.358, 0.288], [0.475, 0.359, 0.565], 14)
+    drop('nose', [s * 0.438, 2.074, 0.742], [0.105, 0.157, 0.081])
+    drop('shine', [s * 0.438 - 0.019, 2.122, 0.814], [0.042, 0.053, 0.032], 7)
+    drop('blush', [s * 0.671, 1.868, 0.647], [0.167, 0.076, 0.034], 10, [0, 0, s * 26])
+    m.line(
+      'nose',
+      arc(4, (t) => [s * 0.217 * t, 1.666 - 0.082 * Math.sin(t * Math.PI), 0.87 - t * t * 0.024]),
+      0.022,
+    )
+  }
+  drop('shine', [-0.409, 2.547, 0.58], [0.19, 0.065, 0.035], 9, [-18, -18, -15])
+  return m.code()
+}
+
+export const candyworks = { bonbon, confectioner, gummy }

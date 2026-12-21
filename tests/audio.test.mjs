@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Motor, Soundscape, AirPath, Tunnel } from '../src/audio/motor.js'
+import { die, lines, presses, shaft } from '../src/game/moulds.ts'
 
 test('tunnel paths arrive after the correct delay, diffuse in stereo and decay', () => {
   for (const rate of [44100, 48000]) {
@@ -35,6 +36,42 @@ function amplitude(samples, frequency, rate) {
 }
 const rpm = 3300
 const state = { rpm, load: 0.87, gear: 2, boost: 0.73, speed: 29, slip: 0, volume: 1 }
+
+test('Candyworks press sounds follow the moving moulds, reach the nearer ear and fade after the doors', () => {
+  const { x, z } = lines[0].at(die),
+    y = lines[0].y + 4
+  const turn = 1 / shaft(1, 0)
+  const t = turn * 0.5 + 17 / 343
+  const mix = presses(x, y, z + 17, Math.PI / 2, t, 1)
+  assert.ok(mix.left > mix.right * 4)
+  assert.ok(mix.left > presses(x, y, z + 17, Math.PI / 2, t - 0.06, 1).left * 4)
+  const back = presses(x, y, z + 17, -Math.PI / 2, t, 1)
+  assert.ok(Math.abs(back.right - mix.left) < 0.00001)
+  assert.deepEqual(presses(x, y, z + 17, Math.PI / 2, t, 0), { left: 0, right: 0, cover: 0 })
+  const rate = 48000
+  const room = new Soundscape(rate),
+    dry = new Soundscape(rate)
+  const gains = { player: { ...state, cylinders: 4, outlets: 1 }, rain: 0, wet: 0, gain: 0.74 }
+  const [a, b, c, d] = Array.from({ length: 4 }, () => new Float32Array(128))
+  let left = 0,
+    right = 0,
+    tail = 0
+  dry.update(gains)
+  for (let i = 0; i < 500; i++) {
+    room.update(i < 60 ? { ...gains, factory: mix } : gains)
+    room.render(a, b)
+    dry.render(c, d)
+    for (let j = 0; j < a.length; j++) {
+      if (i < 60) {
+        left += (a[j] - c[j]) ** 2
+        right += (b[j] - d[j]) ** 2
+      }
+      if (i >= 480) tail += (a[j] - c[j]) ** 2 + (b[j] - d[j]) ** 2
+    }
+  }
+  assert.ok(left > 0.04 && left > right * 2)
+  assert.ok(tail < 0.000001)
+})
 
 test('Boba Jet and Ramune fire at the same frequency with distinct exhaust pressure waves', () => {
   const rate = 48000

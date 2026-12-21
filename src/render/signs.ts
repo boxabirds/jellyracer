@@ -460,7 +460,7 @@ export function makeSigns() {
     )
   })
   series('works', 2304, 480, 128, 8, 8, (g, i) => {
-    const title = ['CANDYWORKS', 'FAST', 'SHORT', 'SUGAR PIER', 'TAFFY BEND', 'THE WRAP', '600 M', 'MERGE'][i]
+    const title = ['CANDYWORKS', 'FAST', 'SHORT', 'SUGAR PIER', 'TAFFY BEND', 'THE WRAP', '600 M', 'EXIT'][i]
     const accent = ['#ffdf4c', '#48ffe9', '#ff4b8d', '#ffd64d', '#fd6ba7', '#fbbe61', '#fff072', '#ffe388'][i]
     const belt = i === 1 || i === 2
     fade(g, 480, 128, belt ? '#100f37' : '#43068e', i === 1 ? '#03556c' : '#bd155d')

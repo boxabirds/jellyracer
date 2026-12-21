@@ -70,7 +70,9 @@ The shop fronts and the vehicle and pedestrian collision fields use the same ais
 
 The tyres, clutch and nitro operate relative to the moving surface. The suspension, centripetal force, odometer and speed display use ground velocity. The WebGPU shader moves the treads at the same signed speeds as the two belts. Mode 3 in a deck packet means the outside line and is valid only within the fork. Prediction, contact, recovery and oil slicks all use the selected line.
 
-The chef and wrapped sweets are [Sculta models](../models/candyworks.mjs). Regenerate them with `npm run models -- bonbon confectioner`. The glassy syrup domes and rising bubbles share instanced geometry by flavour. The city chart, guide and minimap use the same branch points as the road.
+The [factory shell](../src/render/factory.ts) encloses the west loading door, both bends and the merge at the south dispatch door. The roof is 56 m above the water. The covered stations control rain, tyre grip, automatic wipers and engine reflections. On the return the road passes over the same footprint in open air. The renderer checks the camera height separately so a driver can see inside through either doorway and look down at the roof from above.
+
+The chef, wrapped sweets and gummy bear are [Sculta models](../models/candyworks.mjs). Regenerate them with `npm run models -- bonbon confectioner gummy`. [Four moulding lines](../src/game/moulds.ts) share a 1.72 second cycle with staggered starts. Each tray catches a drop and moves through a press. The audio worklet receives the level at each ear after the travel time from each press to the car. The glassy syrup domes and rising bubbles share instanced geometry by flavour. The city chart, guide and minimap use the same branch points as the road.
 
 ## Elevated roads and Spire Dive
 

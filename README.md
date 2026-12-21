@@ -30,7 +30,7 @@ Click a circuit to open it in the garage. Press **Space** to race or **F** to ex
 | --- | ---: | --- |
 | [Neon Loop](https://jellyracer.away.software/?map=neon) | 1.82 km | A short city sprint with a sharp first right |
 | [Harbour Run](https://jellyracer.away.software/?map=harbour) | 3.02 km | Long straights by the waterfront |
-| [Sugar Rush](https://jellyracer.away.software/?map=sugar) | 4.52–4.60 km | The [Candyworks](docs/drivers-guide.md#sugar-rush-at-candyworks) conveyor fork and a 100 m flyover above Nova City |
+| [Sugar Rush](https://jellyracer.away.software/?map=sugar) | 4.52–4.60 km | Race through [Candyworks factory](docs/drivers-guide.md#sugar-rush-at-candyworks) on one of two conveyor belts, then climb 100 m above Nova City |
 | [Skyline Rush](https://jellyracer.away.software/?map=skyline) | 4.85 km | Vertical loops, barrel rolls and a tunnel through a hotel |
 | [Mall Chase](https://jellyracer.away.software/?map=mall) | 2.52 km | The only race through Mochi Mall, with stacks of shoppers to dodge |
 | [Spire Dive](https://jellyracer.away.software/?map=spire) | 4.74 km | A spiral climb and a rooftop jump into a tunnel |

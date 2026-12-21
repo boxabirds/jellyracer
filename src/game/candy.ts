@@ -46,6 +46,16 @@ export const vatX = 930,
   feed = 1230,
   vatZ = feed + offset,
   discharge = vatX + offset
+// The west goods door and the south dispatch door are the two ends of
+// one room. The return crosses the same footprint *above* the roof.
+export const factory = { west: 720, east: 1200, north: 1144, south: vatZ + 120, floor: 18, roof: 56 }
+export const inFactory = ({ x, y, z }: Axis) =>
+  x >= factory.west &&
+  x <= factory.east &&
+  z >= factory.north &&
+  z <= factory.south &&
+  y > factory.floor &&
+  y < factory.roof
 const cubic = (a: number, b: number, c: number, d: number, t: number) =>
   (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * d
 type Sample = { pos: Axis; s: number; section: Section; bank: number }
@@ -159,6 +169,7 @@ export function buildCandy() {
   line('The Kiln · 600 m', 590, 1124)
   gate()
   curve('Candyworks', 590, 1197, 640, 1230, 714, 1230, -87, -37)
+  const doors = s + factory.west - origin.x
   line('Choose a belt', 810, feed)
   fork.start = s
   draw(
@@ -196,7 +207,7 @@ export function buildCandy() {
     29,
     (t, wide) => {
       const x = vatX + (wide ? outer : inner)
-      return [mix(x, discharge, smooth(t)), cubic(vatZ, vatZ + 45, vatZ + 75, vatZ + 120, t)]
+      return [mix(x, discharge, smooth(t)), cubic(vatZ, vatZ + 45, vatZ + 75, factory.south, t)]
     },
     116,
     0,
@@ -294,5 +305,6 @@ export function buildCandy() {
     if (other)
       curvature(other, fork.outside.get(i - 1) ?? points[i - 1], fork.outside.get(i + 1) ?? points[i + 1])
   }
-  return { points, sections, gates, entry, exit, length: s, fork }
+  const covers: [number, number][] = [[doors, fork.end]]
+  return { points, sections, gates, entry, exit, length: s, fork, covers }
 }

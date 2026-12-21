@@ -457,8 +457,9 @@ export class Skyway {
   constructor(variant: Skyway['variant'] = 'skyline', local = false) {
     this.variant = variant
     if (this.candy) {
-      Object.assign(this, buildCandy())
-      this.covers = []
+      const { covers, ...works } = buildCandy()
+      Object.assign(this, works)
+      this.covers = covers
       return
     }
     const gate = () => this.gates.push(this.length)
