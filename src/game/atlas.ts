@@ -81,7 +81,14 @@ function survey() {
       }
       points.push({ x: p.x, z: p.z, heading: p.heading, s: p.s, street, bore, dx: 0, dz: 0 })
     }
-    const bounds = extent(samples)
+    const fork = track?.fork
+    const belts = fork && {
+      inside: points.filter((p) => p.s >= fork.start && p.s <= fork.end),
+      outside: Array.from(fork.outside.values())
+        .filter((_, i) => i % 3 === 0)
+        .map((p) => p.pos),
+    }
+    const bounds = extent(belts ? [...samples, ...belts.outside] : samples)
     const district = track?.approach.direction ?? (circuit.mall ? 'Northwest' : 'City')
     return {
       id,
@@ -90,6 +97,7 @@ function survey() {
       feature: course.feature,
       district,
       points,
+      belts,
       bounds,
       grid: points[0],
       gates: circuit.gates,

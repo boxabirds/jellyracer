@@ -20,9 +20,9 @@ Choose one of four cars and race [**Mochi, Tora and Sumi**](docs/drivers-guide.m
 
 All eight courses share one city. Open [**City & surrounds**](https://jellyracer.away.software/?view=city) or press **G** in the garage to see where they overlap. Choose a numbered route, zoom into **City** or select **Fit course**. The chequered flag marks the grid and broken lines trace tunnels.
 
-[![The eight courses around Sakura City, with Pearl Spire to the north, Nova City to the south, Meadow Run to the west and Alpine Escape to the east](docs/city-and-surrounds.jpg)](https://jellyracer.away.software/?view=city)
+[![The eight courses around Sakura City, with Pearl Spire to the north, Nova City to the south, Candyworks to the southeast, Meadow Run to the west and Alpine Escape to the east](docs/city-and-surrounds.jpg)](https://jellyracer.away.software/?view=city)
 
-Try a road trip in **Free roam**. Head northwest to [Mochi Mall](https://jellyracer.away.software/?view=city&map=mall) and drive under the giant shopkeeper. The middle exit takes you back towards Mint Station. Head east to the boulevard and turn north for Pearl Spire. After the tunnel, turn east towards Glacier Bridge for Alpine Escape. Come back down, keep going west to Meadow Run, then head south for the loops in Nova City. Press **G**, select **City map**, choose a course and press **Drive there** for directions from your current position.
+Try a road trip in **Free roam**. Head northwest to [Mochi Mall](https://jellyracer.away.software/?view=city&map=mall) and drive under the giant shopkeeper. The middle exit takes you back towards Mint Station. Head east to the boulevard and turn north for Pearl Spire. After the tunnel, turn east towards Glacier Bridge for Alpine Escape. Come back down, keep going west to Meadow Run, then head south for the loops in Nova City. From there, head to Sugar Pier and follow the striped gantry to Candyworks. Press **G**, select **City map**, choose a course and press **Drive there** for directions from your current position.
 
 Click a circuit to open it in the garage. Press **Space** to race or **F** to explore. Use a browser with WebGPU and hardware acceleration enabled.
 
@@ -30,7 +30,7 @@ Click a circuit to open it in the garage. Press **Space** to race or **F** to ex
 | --- | ---: | --- |
 | [Neon Loop](https://jellyracer.away.software/?map=neon) | 1.82 km | A short city sprint with a sharp first right |
 | [Harbour Run](https://jellyracer.away.software/?map=harbour) | 3.02 km | Long straights by the waterfront |
-| [Sugar Rush](https://jellyracer.away.software/?map=sugar) | 2.01 km | Thirteen gates through the city grid |
+| [Sugar Rush](https://jellyracer.away.software/?map=sugar) | 4.52–4.60 km | The [Candyworks](docs/drivers-guide.md#sugar-rush-at-candyworks) conveyor fork and a 100 m flyover above Nova City |
 | [Skyline Rush](https://jellyracer.away.software/?map=skyline) | 4.85 km | Vertical loops, barrel rolls and a tunnel through a hotel |
 | [Mall Chase](https://jellyracer.away.software/?map=mall) | 2.52 km | The only race through Mochi Mall, with stacks of shoppers to dodge |
 | [Spire Dive](https://jellyracer.away.software/?map=spire) | 4.74 km | A spiral climb and a rooftop jump into a tunnel |

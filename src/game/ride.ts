@@ -15,6 +15,7 @@ import {
   type TrackPoint,
 } from './skyway.ts'
 import { angle, clamp, damp, smooth } from './math.ts'
+import { advanceStation, beltVelocity, onFork, roadMetres } from './candy.ts'
 import { driftSpeed, hairpin, snowAt, snowLine } from './snow.ts'
 
 const gravity = 9.81
@@ -44,6 +45,14 @@ export function speedPlan(s: number, pace: number, track: Skyway = skyway, plan?
     if (plan && (sec.kind === 'roll' || sec.kind === 'loop')) {
       // Both inversions twist sideways as the banking flattens.
       desired = Math.min(desired, Math.sqrt(64 ** 2 + 2 * braking * 8 * Math.max(0, sec.start - s - 23)))
+    }
+    if (track.candy) {
+      // The bends on the street after the downhill have no banking.
+      const limit =
+        Math.sqrt((sec.start >= track.exit ? 9.1 : sec.start === track.fork?.belt ? 27 : 20.7) * sec.radius) *
+        pace
+      desired = Math.min(desired, Math.sqrt(limit ** 2 + braking * 16 * Math.max(0, sec.start - s - 21)))
+      continue
     }
     if (track.alpine) {
       const limit = (hairpin(sec) ? driftSpeed(sec.radius) * 0.967 : Math.sqrt(9.3 * sec.radius)) * pace
@@ -98,6 +107,13 @@ export class Ride {
   s: number
   u: number
   du = 0
+  outside = false
+  get metres() {
+    return roadMetres(this.track.fork, this.s, this.outside)
+  }
+  get belt() {
+    return beltVelocity(this.track.fork, this.s, this.outside)
+  }
   v: number
   yaw = 0
   pitch = 0
@@ -134,12 +150,13 @@ export class Ride {
   track: Skyway
   // Displacement along the north axis from the nominal flight path.
   shiftZ = 0
-  constructor(s: number, u: number, v: number, track: Skyway = skyway) {
+  constructor(s: number, u: number, v: number, track: Skyway = skyway, outside = false) {
     this.track = track
     this.s = s
     this.u = u
     this.v = v
-    this.point = track.at(s)
+    this.outside = outside && onFork(track.fork, s)
+    this.point = track.at(s, this.outside)
     this.pos = onTrack(this.point, this.u)
     this.forward = this.point.forward
     this.up = this.point.up
@@ -381,7 +398,10 @@ export class Ride {
     car.z = -this.s
     car.heading = glued ? 0 : this.yaw - this.driftAngle
     car.vx = glued ? 0 : this.du
-    car.vz = -speed
+    // The engine and tyres see belt-relative velocity. The normal load,
+    // cornering force, collisions and HUD all see speed over the ground.
+    const belt = this.belt
+    car.vz = belt - speed
     car.yaw = 0
     car.step(
       { ...input, drift: input.drift && !slide, turn: glued ? 0 : input.turn * 0.59 * (1 - driftLock) },
@@ -418,7 +438,9 @@ export class Ride {
       turf +
       this.snow * Math.abs(speed) * 0.058 +
       driftLock * 0.89
-    this.v = clamp(-car.vz - (grade + roadDrag * Math.sign(speed)) * dt, -11, deckSpeedLimit * car.driveRatio)
+    this.v =
+      belt +
+      clamp(-car.vz - (grade + roadDrag * Math.sign(speed - belt)) * dt, -11, deckSpeedLimit * car.driveRatio)
     this.yaw = damp(
       this.yaw,
       clamp(
@@ -436,14 +458,27 @@ export class Ride {
       ? 0
       : Math.max(car.slip, clamp((Math.abs(this.du) - 3) * 0.063 + (input.drift ? 0.45 : 0)))
     this.u += this.du * dt
-    this.s += (this.v * dt) / clamp(1 - this.u * p.sideBend, 0.87, 1.13)
-    this.point = this.track.at(this.s)
+    const fork = this.track.fork
+    const wasSplit = onFork(fork, this.s)
+    this.s = advanceStation(
+      fork,
+      this.s,
+      (this.v * dt) / clamp(1 - this.u * p.sideBend, 0.87, 1.13),
+      this.outside,
+    )
+    if (fork) {
+      if (!onFork(fork, this.s)) this.outside = false
+      else if (!wasSplit)
+        this.outside = Math.abs(input.turn) > 0.28 ? input.turn < 0 : this.u + this.du * 0.23 < 0
+      this.v += this.belt - belt
+    }
+    this.point = this.track.at(this.s, this.outside)
     if (this.shiftZ) {
       const left = this.track.gap!.end + 110 - this.s
       this.shiftZ *= left <= 0 ? 0 : smooth(left / 110) / smooth((left + Math.max(0, this.v) * dt) / 110)
     }
     const side = Math.sign(this.u)
-    const wall = this.track.rural || kind === 'tower' || this.tube > 0.12
+    const wall = this.track.candy || this.track.rural || kind === 'tower' || this.tube > 0.12
     if (Math.abs(this.u) > deckHalfWidth - 0.49) {
       const lost =
         !wall &&
@@ -477,8 +512,15 @@ export class Ride {
     return false
   }
 }
-export function attach(car: Car, s: number, offset: number, speed: number, track: Skyway = skyway) {
-  const ride = new Ride(s, clamp(offset, -7.2, 7.2), speed, track)
+export function attach(
+  car: Car,
+  s: number,
+  offset: number,
+  speed: number,
+  track: Skyway = skyway,
+  outside = false,
+) {
+  const ride = new Ride(s, clamp(offset, -7.2, 7.2), speed, track, outside)
   car.ride = ride
   ride.pose(car)
   return ride
@@ -490,10 +532,10 @@ export function skyPilot(car: Car, other: Car | null, pace: number, plan?: Racin
   const bend = r.point.sideBend
   let aim = r.track.alpine ? clamp(bend * 103, -1.1, 1.1) : -clamp(bend * 224, -2.6, 2.6)
   if (plan && Math.abs(bend) < 0.0001 && !r.jump && r.up.y > 0.92) aim = plan.line
-  if (other?.ride?.track === r.track) {
+  if (other?.ride?.track === r.track && other.ride.outside === r.outside) {
     // At 500 km/h a closing car may need to start changing lanes over
     // 100 metres out. Leave space before drawing alongside a slower car.
-    const ahead = Math.abs(other.ride.s - r.s)
+    const ahead = Math.abs(other.ride.metres - r.metres)
     const closing = r.v - other.ride.v
     if (ahead < (plan ? clamp(15 + closing * 1.7, 42, 170) : 42)) {
       const clear = plan && closing > 20 ? 3.65 : 2.44
@@ -509,6 +551,8 @@ export function skyPilot(car: Car, other: Car | null, pace: number, plan?: Racin
       drift: false,
     }
   }
+  const fork = r.track.fork
+  if (fork && r.s < fork.start && r.s > fork.start - 98) aim = (plan?.outside ?? r.v < 51) ? -3.35 : 3.35
   const turn = clamp((aim - r.u) * 0.176 - r.du * 0.112 + bend * 6, -1, 1)
   const diff = target - r.v
   if (r.track.alpine) {
@@ -547,9 +591,9 @@ export function recoverSky(car: Car, lap?: Progress) {
   if (skyway.dive && safe > skyway.gap!.start && safe < skyway.gap!.end + 141) safe = skyway.gap!.start - 116
   if (part.kind === 'loop' || part.kind === 'roll') safe = part.start - 122
   safe = clamp(safe, skyway.entry + 6, skyway.exit - 12)
-  const point = skyway.at(safe)
+  const point = skyway.at(safe, r.outside)
   car.place(point.pos.x, point.pos.z, roadYaw(point))
-  attach(car, safe, r.u < 0 ? -1.8 : 1.8, launch ? (skyway.dive ? 43 : 33) : 30, skyway)
+  attach(car, safe, r.u < 0 ? -1.8 : 1.8, launch ? (skyway.dive ? 43 : 33) : 30, skyway, r.outside)
   if (!lap) return
   lap.s = lap.safe = safe
   lap.off = 0
@@ -562,8 +606,11 @@ export function skyContact(a: Car, b: Car) {
   if (!first || !second || first.track !== second.track || first.air || second.air) return 0
   if ((first.shiftZ || second.shiftZ) && Math.hypot(a.x - b.x, a.z - b.z, first.height - second.height) > 4.7)
     return 0
-  const ds = first.s - second.s,
-    du = first.u - second.u
+  const crossing = first.outside !== second.outside
+  const separation = crossing ? { x: a.x - b.x, y: first.height - second.height, z: a.z - b.z } : undefined
+  const ds = separation ? dot3(separation, first.forward) : first.metres - second.metres,
+    du = separation ? dot3(separation, first.right) : first.u - second.u
+  if (separation && Math.abs(dot3(separation, first.up)) > 1.14) return 0
   if (Math.abs(ds) > 4.3 || Math.abs(du) > 2.04 || Math.abs(first.lift - second.lift) > 1.14) return 0
   const along = 4.3 - Math.abs(ds) < 2.04 - Math.abs(du)
   const axis = along ? Math.sign(ds) || 1 : Math.sign(du) || 1
@@ -573,8 +620,8 @@ export function skyContact(a: Car, b: Car) {
   if (along) {
     first.v += impulse
     second.v -= impulse
-    first.s += push
-    second.s -= push
+    first.s = advanceStation(first.track.fork, first.s, push, first.outside)
+    second.s = advanceStation(second.track.fork, second.s, -push, second.outside)
   } else {
     first.du += impulse
     second.du -= impulse

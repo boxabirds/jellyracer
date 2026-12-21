@@ -125,7 +125,7 @@ export class Tour {
   driveTo(course: number, circuit: Circuit) {
     this.pick(-1)
     this.course = course
-    // The three street races share a start. Use their first turn so
+    // The two street races share a start. Use their first turn so
     // setting directions at the garage doesn't count as an arrival.
     const street = !circuit.track && !circuit.mall
     const station =

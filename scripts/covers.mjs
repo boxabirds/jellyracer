@@ -28,10 +28,13 @@ const shots = [
     name: 'sugar',
     course: 2,
     car: 2,
-    pose: [-14.7, -59.5, -1.39],
-    other: [-9, -62, -1.08],
-    t: 0.67,
-    eye: [-20.1, 1.5, -54, -13.59, 0.25, -59, 41, -0.066],
+    sky: [1182, -3],
+    eye: [750, 30.49, 1224.2, 776, 30.76, 1230.8, 44, 0.068],
+    sun: -1.2,
+    high: 0.419,
+    night: 1,
+    wet: 0.52,
+    t: 4.51,
   },
   {
     name: 'skyline',
@@ -149,13 +152,15 @@ try {
         g.circuit.place(c, -2, track.entry - 0.03)
         c.vx = 60 * frame.sin
         c.vz = -60 * frame.cos
-        const from = frame.point(eye[0], eye[2]),
-          target = frame.point(eye[3], eye[5])
-        eye = [from.x, eye[1], from.z, target.x, eye[4], target.z, eye[6], eye[7]]
-        sun += frame.heading
+        if (!track.candy) {
+          const from = frame.point(eye[0], eye[2]),
+            target = frame.point(eye[3], eye[5])
+          eye = [from.x, eye[1], from.z, target.x, eye[4], target.z, eye[6], eye[7]]
+          sun += frame.heading
+        }
         go({ turn: 0, gas: 0, brake: 0, drift: false })
         const Ride = c.ride.constructor
-        c.ride = new Ride(sky[0], sky[1], 0, g.circuit.track)
+        c.ride = new Ride(sky[0], sky[1], 0, g.circuit.track, sky[2])
         c.ride.pose(c)
       } else {
         c.place(...pose)
@@ -165,10 +170,6 @@ try {
           for (let i = 0; i < 30; i++) g.crowd.tick(1 / 60, c, g.rival, false, () => {}, g.obstacles)
         }
         g.crowd.tick(1 / 60, c, g.rival, false, () => {}, g.obstacles)
-        if (course === 2) {
-          for (const p of g.crowd.active)
-            if (Math.hypot(p.x - c.x, p.z - c.z) < 8) p.yaw = Math.atan2(eye[0] - p.x, eye[2] - p.z)
-        }
       }
       g.rival.place(...(other || [300, 300, 0]))
       Object.assign(g.weather, {

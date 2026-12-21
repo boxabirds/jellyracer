@@ -1,5 +1,5 @@
 import { atlas, centerAt, cityBounds, contain, frame, key, type MapView } from '../game/atlas.ts'
-import { courses } from '../game/circuit.ts'
+import { courses, courseKm } from '../game/circuit.ts'
 import { difficulties, type Game } from '../game/game.ts'
 import { clamp, mod, smooth } from '../game/math.ts'
 import type { Records } from '../game/records.ts'
@@ -41,8 +41,8 @@ function markup() {
           .routes.map(
             (
               r,
-            ) => `<button type="button" data-course="${r.id}" style="--route:${r.colour}" aria-label="${r.name} · ${km(r.length)} per lap">
-          <b>${key(r.id)}</b><span>${r.name}</span><small>${km(r.length)}</small>
+            ) => `<button type="button" data-course="${r.id}" style="--route:${r.colour}" aria-label="${r.name} · ${courseKm(r.length, 1, !!r.belts)} per lap">
+          <b>${key(r.id)}</b><span>${r.name}</span><small>${km(r.length)}${r.belts ? '+' : ''}</small>
         </button>`,
           )
           .join('')}
@@ -176,7 +176,7 @@ export class CourseBrowser {
     byId('atlasLength').textContent =
       r.district +
       ' grid · ' +
-      km(r.length * laps) +
+      courseKm(r.length, laps, !!r.belts) +
       (laps > 1 ? ' · ' + laps + ' laps' : ' · ' + r.gates.length + ' gates') +
       best
     const photo = byId<HTMLImageElement>('atlasPhoto')

@@ -2058,6 +2058,37 @@ body:has(.photographing) #world:active {
 #navigation.detour #nextTurn {
   font-size: clamp(14px, 1.4vw, 20px);
 }
+#navigation[data-belt] {
+  --belt-mint: #56ffe1;
+  --belt-pink: #ff89ba;
+  --belt: var(--belt-mint);
+  background: #141035f5;
+  border-color: var(--belt);
+}
+#navigation[data-belt='pink'] {
+  --belt: var(--belt-pink);
+}
+#navigation[data-belt='fork'] {
+  --belt: #fff7ed;
+}
+#navigation[data-belt] #guidance {
+  background: var(--belt);
+}
+#navigation[data-belt='fork'] #guidance {
+  background: linear-gradient(100deg, var(--belt-mint) 35%, var(--belt-pink) 65%);
+}
+#navigation[data-belt] small {
+  color: var(--belt);
+}
+.beltOptions {
+  display: flex;
+  gap: 0.85em;
+  color: var(--belt-mint);
+  font-size: clamp(14px, 1.35vw, 20px);
+}
+.beltOptions b:last-child {
+  color: var(--belt-pink);
+}
 #hud.spectating #nitro,
 #hud.spectating #drift,
 #hud.spectating #touch .row,

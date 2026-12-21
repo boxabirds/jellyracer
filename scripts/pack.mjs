@@ -82,10 +82,14 @@ All eight courses run through one city. In free roam, press G, open
 City map, choose a course and select Drive there for directions.
 Head northwest to visit Mochi Mall or north to climb Pearl Spire.
 Drive south for Nova City, west for Meadow Run or east for Alpine Escape.
+At Sugar Pier in the southeast, the eastbound ramp leads to Candyworks.
 
 For a first run try the Ramune RS on Neon Loop. Pin Central Line in free roam
 and drive straight ahead. Mochi will meet you beside the star.
 For a slide, tap either Shift key while steering, then feed in the gas.
+In Sugar Rush, use nitro on the 600 m straight. Steer left onto the
+mint belt for a boost or right onto pink for the shorter line. Both
+lead to Taffy Bend. You can choose again each lap.
 Choose Skyline Rush to race through the towers. Stay on the throttle
 up the jump and vertical loops. Follow the cyan arrows if you miss a turn.
 In Mall Chase, watch out for stacks of shoppers. In Spire Dive, aim

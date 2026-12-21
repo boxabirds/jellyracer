@@ -53,8 +53,9 @@ function countryside(east: boolean) {
     coast.lineTo(p.x, p.z)
   }
   if (east) {
-    coast.bezierCurveTo(484, 702, 624, 1050, 875, 1186)
-    coast.bezierCurveTo(950, 1420, 1430, 1650, 1760, 1570)
+    coast.bezierCurveTo(651, 527, 597, 931, 741, 1030)
+    coast.bezierCurveTo(926, 1120, 1111, 1083, 1235, 1316)
+    coast.bezierCurveTo(1346, 1606, 1595, 1609, 1760, 1570)
     coast.bezierCurveTo(1970, 1550, 2100, 1200, 2160, 1000)
     coast.bezierCurveTo(2330, 874, 2650, 625, 2850, 160)
     coast.bezierCurveTo(3160, -476, 2660, -772, 2190, -1240)
@@ -212,6 +213,17 @@ export function landscape(g: Brush, scale: number) {
   island(g, nova, gradient(g, 536, 1573, '#212047', '#472461'), '#c678d3')
   buildings(g, spire, -418, 441, -1691, -516, 82)
   buildings(g, nova, -392, 594, 542, 1680, 82)
+  island(g, rect(783, 1256, 305, 354, 68), gradient(g, 1256, 1610, '#5f346e', '#472451'), '#ff86b6')
+  for (const [x, z, r, c] of [
+    [862, 1398, 40, '#49ffe4'],
+    [954, 1374, 46, '#ff4382'],
+    [925, 1460, 31, '#ffaf53'],
+  ] as const) {
+    oval(g, x, z, r + 7, r + 7, '#debdff')
+    oval(g, x, z, r, r, c)
+    oval(g, x - r * 0.29, z - r * 0.45, r * 0.36, r * 0.19, '#ffffffb2')
+  }
+  for (let i = 0; i < 3; i++) fill(g, rect(857 + 53 * i, 1525, 36, 53, 7), i % 2 ? '#f975a5' : '#ffe3a8')
   island(g, downtown, '#261a47', '#afaffe')
   buildings(g, downtown, -360, 360, -420, 420, 120, true)
   buildings(g, downtown, arcade.west, arcade.east, arcade.north, arcade.cross, 120, true)

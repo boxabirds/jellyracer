@@ -3,6 +3,7 @@ import type { Progress } from '../game/circuit.ts'
 import type { Action } from '../game/pickups.ts'
 import { angle, clamp } from '../game/math.ts'
 import { Ride, chamfer } from '../game/ride.ts'
+import { advanceStation, onFork } from '../game/candy.ts'
 import { trackFor, trackId } from '../game/skyway.ts'
 import { mallRoof } from '../game/mall.ts'
 import { MAX_DRIVERS, type Pose, type SkyPose, type Room } from './protocol.ts'
@@ -90,7 +91,7 @@ export class Duel {
       compact(r.roll),
       compact(r.pitch),
       compact(r.air?.velocity.y ?? r.vertical),
-      r.air ? 2 : +r.jump,
+      r.air ? 2 : r.outside && onFork(r.track.fork, compact(r.s)) ? 3 : +r.jump,
     ]
     this.transmit(
       r.track === lap.circuit.track ? deck : [...deck, trackId(r.track)],
@@ -104,10 +105,11 @@ export class Duel {
   private sky(car: Car, p: SkyPose, wet: number, dt: number, lag: number, input: Controls) {
     const air = p[23] === 2
     const jump = p[23] === 1
-    const s = p[14] + (air ? 0 : p[16] * lag)
     const u = p[15] + (air ? 0 : p[17] * lag)
     const track = trackFor(p[24] ?? this.room.course)
     if (!track) return
+    const s = advanceStation(track.fork, p[14], air ? 0 : p[16] * lag, p[23] === 3)
+    const outside = p[23] === 3 && onFork(track.fork, s)
     let r = car.ride?.track === track ? car.ride : undefined
     if (r) r.drive(car, input, wet, this.room.pace, dt)
     const snap = !r || Math.abs(r.s - s) > 6 || !!r.air !== air || r.jump !== jump
@@ -120,7 +122,8 @@ export class Duel {
     r.yaw += (p[19] - r.yaw) * t
     r.roll += angle(p[20] - r.roll) * t
     r.pitch += angle(p[21] - r.pitch) * t
-    r.point = r.track.at(r.s)
+    r.outside = outside
+    r.point = r.track.at(r.s, r.outside)
     r.jump = jump
     if (r.track.dive && !air && (jump || (r.s >= r.track.gap!.end && r.s < r.track.gap!.end + 110))) {
       const expected = p[1] + p[4] * lag

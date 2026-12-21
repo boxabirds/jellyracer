@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Circuit } from '../src/game/circuit.ts'
 import { Game } from '../src/game/game.ts'
-import { skyway, towerId, towerTrack, alpineId, alpineTrack } from '../src/game/skyway.ts'
+import { candyId } from '../src/game/candy.ts'
+import { skyway, towerId, towerTrack, alpineId, alpineTrack, candyTrack } from '../src/game/skyway.ts'
 import { attach } from '../src/game/ride.ts'
 import { neutral } from '../src/game/physics.ts'
 import { layout, type Action } from '../src/game/pickups.ts'
@@ -354,6 +355,54 @@ function session(room: Room) {
     },
   }
 }
+
+test('The room validates the outer conveyor, including travel on it during a detour', () => {
+  const f = candyTrack.fork!
+  for (const course of [candyId, 0]) {
+    const group = session({ ...lobby(2), course })
+    group.ready(0)
+    group.ready(1)
+    const start = group.advance(41)
+    let outgoing: Pose | undefined
+    const noop = () => {}
+    const owner = new Duel(
+      0,
+      group.room,
+      Date.now,
+      (p) => {
+        outgoing = p
+      },
+      noop,
+    )
+    const g = new Game()
+    g.start(true, owner)
+    attach(g.player, f.belt + 85, -1, 60, candyTrack, true)
+    owner.publish(g.player, g.lap, neutral(), true)
+    assert.ok(outgoing)
+    const pose: Pose = outgoing
+    assert.equal(pose.length, course === candyId ? 24 : 25)
+    assert.equal(pose[23], 3)
+    const peer = group.sockets[1]
+    const send = (p: Pose) => group.tell(0, { type: 'pose', start, pose: p })
+    const previous = peer.latest
+    send(pose.with(14, f.end + 8) as Pose)
+    send(pose.with(23, 4) as Pose)
+    assert.equal(peer.latest, previous)
+    send(pose)
+    const update = peer.latest
+    assert.ok(update?.type === 'pose')
+    assert.deepEqual(update.pose, pose)
+    const viewer = new Duel(1, group.room, () => update.now + 100, noop, noop)
+    viewer.receive(update.pose, update.now)
+    const remote = g.opponents[0]
+    viewer.predict(remote.car, remote.lap, 0, 1 / 120, false)
+    const ride = remote.car.ride
+    assert.equal(ride?.track, candyTrack)
+    assert.equal(ride?.outside, true)
+    assert.ok(Math.abs(ride!.s - pose[14]! - 4.5) < 0.01)
+    assert.ok(Math.hypot(remote.car.x - g.player.x, remote.car.z - g.player.z) < 6.2)
+  }
+})
 
 test('A remote detour shows the right mountain and cannot earn gates or bottles on a different course', () => {
   const group = session({ ...lobby(2), course: towerId })

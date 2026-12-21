@@ -1,4 +1,5 @@
 import { Showroom } from './render/showroom.ts'
+import { buildCandyworks } from './render/candyworks.ts'
 import { buildMall } from './render/mall.ts'
 import { buildSkyline } from './render/skyline.ts'
 import { loadValley } from './render/valley.ts'
@@ -49,7 +50,11 @@ async function main() {
   const world = await metropolis(stage)
   const mall = buildMall(stage, world.mat, world.tiles)
   const jelly = jellyMaterial(stage)
-  const [displayTour, displayPowers] = await Promise.all([makeTour(stage, jelly), makePowers(stage, jelly)])
+  const [displayTour, displayPowers, candyworks] = await Promise.all([
+    makeTour(stage, jelly),
+    makePowers(stage, jelly),
+    buildCandyworks(stage, world.mat, jelly, world.tiles),
+  ])
   const cabin = await cabinReady
   const valley = await landscape
   const districts = highways.map((road) => buildSkyline(stage, world.mat, world.tiles, road, valley))
@@ -63,7 +68,9 @@ async function main() {
   const game = new Game()
   const params = new URL(location.href).searchParams
   const map = params.get('map')
-  const mapIndex = courses.findIndex((course) => course.key === (map === 'spire' ? 'tower' : map))
+  const mapIndex = courses.findIndex(
+    (course) => course.key === (map === 'spire' ? 'tower' : map === 'candyworks' ? 'sugar' : map),
+  )
   if (mapIndex >= 0) game.route(mapIndex)
   const carId = params.get('car')
   const selected = cars.findIndex((spec) => spec.id === carId)
@@ -204,7 +211,7 @@ async function main() {
     // Its planar reflection is only used by the lower city and open sea.
     const emerging = !!track?.dive && !!car.ride && car.ride.s > track.exit - 230
     stage.planar = surface.visible =
-      emerging || !car.ride || (cover < 0.64 && (localZ > -838 || photo.active))
+      emerging || !car.ride || !!track?.candy || (cover < 0.64 && (localZ > -838 || photo.active))
     stage.probeHeight = car.elevation
     chase.rear = ui.input.held('KeyV') || ui.pad.rear
     const results = game.mode === 'results'
@@ -225,6 +232,7 @@ async function main() {
       stage.camera.updateProjectionMatrix()
     }
     for (const draw of districts) draw(game)
+    candyworks(game.time)
     const inValley = !!track?.rural && localZ < -526
     const inAlps = !!track?.alpine && inValley
     stage.panoramic = inAlps

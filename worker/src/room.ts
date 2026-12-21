@@ -10,6 +10,7 @@ import {
   type Loadout,
   type Pickup,
 } from '../../src/game/pickups.ts'
+import { onFork, beltVelocity } from '../../src/game/candy.ts'
 import { deckHalfWidth, deckSpeedLimit, trackFor } from '../../src/game/skyway.ts'
 import { climates, lightingModes } from '../../src/game/weather.ts'
 import { validRounds } from '../../src/game/rounds.ts'
@@ -91,7 +92,8 @@ function validPose(p: unknown, circuit: Circuit, car: number, nitro = 0): p is P
   // The deck can carry up to 91 m/s through each car's nitro drive
   // ratio on descents. Street driving stays below 190 m/s for all cars.
   const boosted = skyline ? deckSpeedLimit * cars[car].nitro.multiplier + 8 : 190
-  const limit = 125 + (boosted - 125) * nitro
+  const flow = skyway?.fork && p.length >= 24 ? beltVelocity(skyway.fork, p[14], p[23] === 3) : 0
+  const limit = 125 + (boosted - 125) * nitro + Math.max(0, flow)
   if ((p.length === 24 || p.length === 25) && skyway) {
     if (
       p[14] < skyway.entry - 2 ||
@@ -104,14 +106,16 @@ function validPose(p: unknown, circuit: Circuit, car: number, nitro = 0): p is P
       Math.abs(p[20]) > 50 ||
       Math.abs(p[21]) > 50 ||
       Math.abs(p[22]) > limit ||
-      ![0, 1, 2].includes(p[23])
+      (skyway.candy
+        ? p[23] !== 0 && !(p[23] === 3 && onFork(skyway.fork, p[14]))
+        : ![0, 1, 2].includes(p[23]))
     )
       return false
   } else if (p.length !== 14) return false
   const position = { x: p[0], z: p[1] }
   const local = p.length !== 14 && skyway ? skyway.approach.toLocal(position) : position
   return (
-    Math.abs(local.x) < (skyway?.alpine ? 1650 : skyline ? 755 : 600) &&
+    Math.abs(local.x) < (skyway?.alpine ? 1650 : skyway?.candy ? 1320 : skyline ? 755 : 600) &&
     Math.abs(local.z) < (skyway?.alpine ? 2800 : skyline ? 1750 : 650) &&
     Math.abs(p[2]) < 100000 &&
     Math.hypot(p[3], p[4]) < limit &&
@@ -146,7 +150,7 @@ export function crosses(route: Circuit, next: number, pose: Pose, elapsed: numbe
   if (skyway && gate.s > skyway.entry && gate.s < skyway.exit) {
     return (
       pose.length === 24 &&
-      pose[23] === 0 &&
+      (pose[23] === 0 || (pose[23] === 3 && gate.s === skyway.fork?.end)) &&
       pose[16] > 0 &&
       pose[14] >= gate.s - 0.02 &&
       pose[14] <= gate.s + 3.8 &&
@@ -394,7 +398,8 @@ export class RaceRoom {
     // Power events bypass the pose throttle. They never advance gates or
     // change the room order. Only spending a charge is visible to peers.
     if (data.type === 'power') {
-      if (now < room.start || pose[12] !== passed || (pose.length !== 14 && pose[23] !== 0)) return
+      if (now < room.start || pose[12] !== passed || (pose.length !== 14 && pose[23] !== 0 && pose[23] !== 3))
+        return
       const kit = this.kits[slot]
       const { use, take } = data.action ?? {}
       if (isPower(use) && take === undefined) {

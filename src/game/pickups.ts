@@ -1,3 +1,4 @@
+import { advanceStation, onFork } from './candy.ts'
 import type { Circuit } from './circuit.ts'
 import { onTrack, trackId, type Axis, type Skyway } from './skyway.ts'
 import type { Pose } from '../net/protocol.ts'
@@ -12,9 +13,25 @@ export const slickDuration = 12
 export const skidDuration = 2.25
 
 export type Action = { use: Power } | { take: number }
-export type Location = { x: number; z: number; heading: number; s?: number; u?: number; road?: number }
+export type Location = {
+  x: number
+  z: number
+  heading: number
+  s?: number
+  u?: number
+  road?: number
+  outside?: boolean
+}
 export function location(pose: Pose): Location {
-  return { x: pose[0], z: pose[1], heading: pose[2], s: pose[14], u: pose[15], road: pose[24] }
+  return {
+    x: pose[0],
+    z: pose[1],
+    heading: pose[2],
+    s: pose[14],
+    u: pose[15],
+    road: pose[24],
+    ...(pose[23] === 3 ? { outside: true } : {}),
+  }
 }
 
 export type Pickup = Axis & {
@@ -39,6 +56,7 @@ export function layout(circuit: Circuit, difficulty: number) {
   const spacing = [130, 220, 365][difficulty]
   for (let s = 100; s < circuit.length - 42; s += spacing) {
     const deck = !!track && s >= track.entry && s < track.exit
+    if (track?.fork && s > track.fork.start - 60 && s < track.fork.end + 15) continue
     const p = deck ? track.at(s) : undefined
     // Don't put refills out of reach on a jump or inside a stunt.
     if (p && (p.up.y < 0.83 || p.section.kind === 'roll' || p.section.kind === 'loop')) continue
@@ -103,9 +121,9 @@ export function oilHasRoad(s?: number, track?: Skyway) {
 
 export function behind(at: Location, track?: Skyway): Location {
   if (at.s !== undefined && track) {
-    const s = at.s - setback
+    const s = advanceStation(track.fork, at.s, -setback, !!at.outside)
     if (s >= track.entry) {
-      const frame = track.at(s)
+      const frame = track.at(s, at.outside)
       const { x, z } = onTrack(frame, at.u!)
       return {
         x,
@@ -113,6 +131,7 @@ export function behind(at: Location, track?: Skyway): Location {
         s,
         u: at.u,
         road: trackId(track),
+        ...(at.outside && onFork(track.fork, s) ? { outside: true } : {}),
         heading: Math.atan2(frame.forward.x, -frame.forward.z),
       }
     }

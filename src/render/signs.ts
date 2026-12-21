@@ -427,9 +427,15 @@ export function makeSigns() {
   }
   series('poster', 0, 512, 768, 8, 8, poster)
   series('blade', 768, 256, 896, 16, 16, vertical)
-  series('banner', 1664, 768, 192, 5, 16, strip)
+  // Four shorter rows leave a 128px strip for the factory wayfinding.
+  // Keep the existing artwork coordinates and the travel tiles at right.
+  series('banner', 1664, 768, 160, 5, 16, (g, i) => {
+    g.scale(1, 160 / 192)
+    strip(g, i)
+  })
   // The last banner occupies only the first slot in this atlas row.
-  series('arcade', 2240, 768, 192, 4, 4, (g, i) => {
+  series('arcade', 2144, 768, 160, 4, 4, (g, i) => {
+    g.scale(1, 160 / 192)
     const colors = ['#ff2471', '#643fff', '#031445', '#e24a12']
     const texts = ['MOCHI MALL', 'SODA ARCADE', 'CITY EXIT', 'FOOD COURT']
     fade(g, 768, 192, colors[i], ['#c51595', '#0cc1cc', '#00687c', '#f32255'][i])
@@ -452,6 +458,41 @@ export function makeSigns() {
       547,
       '#fff6b9',
     )
+  })
+  series('works', 2304, 480, 128, 8, 8, (g, i) => {
+    const title = ['CANDYWORKS', 'FAST', 'SHORT', 'SUGAR PIER', 'TAFFY BEND', 'THE WRAP', '600 M', 'MERGE'][i]
+    const accent = ['#ffdf4c', '#48ffe9', '#ff4b8d', '#ffd64d', '#fd6ba7', '#fbbe61', '#fff072', '#ffe388'][i]
+    const belt = i === 1 || i === 2
+    fade(g, 480, 128, belt ? '#100f37' : '#43068e', i === 1 ? '#03556c' : '#bd155d')
+    for (const y of [5, 119]) lozenge(g, 0, y, 480, 4, 2, accent)
+    if (belt) {
+      const left = i === 1
+      g.save()
+      g.translate(left ? 62 : 418, 64)
+      g.rotate(left ? 0.74 : -0.74)
+      g.fillStyle = accent
+      g.beginPath()
+      for (const [x, y] of [
+        [-12, -42],
+        [12, -42],
+        [12, 2],
+        [31, 2],
+        [0, 36],
+        [-31, 2],
+        [-12, 2],
+      ])
+        g.lineTo(x, y)
+      g.closePath()
+      g.fill()
+      g.restore()
+      const center = left ? 284 : 196
+      label(g, title, center, 46, 68, 355, accent)
+      label(g, left ? '320 m    +9 m/s' : '240 m    −6 m/s', center, 97, 34, 338, 'white')
+    } else {
+      mochi(g, 65, 75, 0.404, i % 4, accent)
+      label(g, title, 291, 68, i === 6 ? 88 : 62, 341, 'white', 6)
+      star(g, 122, 38, 10, '#ffec91')
+    }
   })
   series('shop', 2432, 512, 384, 8, 16, shop)
   series('counter', 3200, 512, 384, 8, 16, counter)

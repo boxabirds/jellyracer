@@ -1,6 +1,7 @@
 import type { Car } from './physics.ts'
 import { Circuit } from './circuit.ts'
-import { highways, trackFor, trackId, type Axis } from './skyway.ts'
+import { roadMetres, beltVelocity, advanceStation } from './candy.ts'
+import { onTrack, highways, trackFor, trackId, type Axis } from './skyway.ts'
 import { clamp } from './math.ts'
 import {
   behind,
@@ -27,12 +28,27 @@ export const cloudLife = 1.9
 const decay = (t: number, dt: number) => (t > dt + 1e-9 ? t - dt : 0)
 const emissionRate = 32
 
+function moveOil(slick: Slick, dt: number) {
+  if (slick.s === undefined || slick.road === undefined) return
+  const track = trackFor(slick.road)
+  const f = track?.fork
+  if (!track || !f || slick.s < f.belt || slick.s > f.coast) return
+  const v = beltVelocity(f, slick.s, !!slick.outside)
+  slick.s = clamp(advanceStation(f, slick.s, dt * v, !!slick.outside), f.belt, f.coast)
+  const p = track.at(slick.s, slick.outside)
+  const pos = onTrack(p, slick.u!)
+  slick.x = pos.x
+  slick.z = pos.z
+  slick.heading = Math.atan2(p.forward.x, -p.forward.z)
+}
+
 function onSlick(car: Car, slick: Slick) {
   if (car === slick.owner || !!car.ride !== (slick.s !== undefined)) return false
   let along, side
   if (car.ride) {
     if (car.ride.air || car.ride.jump || slick.road !== trackId(car.ride.track)) return false
-    along = car.ride.s - slick.s!
+    if (car.ride.outside !== !!slick.outside) return false
+    along = car.ride.metres - roadMetres(car.ride.track.fork, slick.s!, car.ride.outside)
     side = car.ride.u - slick.u!
   } else {
     const x = car.x - slick.x,
@@ -130,12 +146,21 @@ export class PowerField {
     if (kind === 0) car.glue = decay(glueDuration, age)
     else if (kind === 2) car.smoke = decay(smokeDuration, age)
     else if (age < slickDuration) {
-      const at = source ?? { x: car.x, z: car.z, heading: car.heading, s: car.ride?.s, u: car.ride?.u }
+      const at = source ?? {
+        x: car.x,
+        z: car.z,
+        heading: car.heading,
+        s: car.ride?.s,
+        u: car.ride?.u,
+        outside: car.ride?.outside,
+      }
       const centre = behind(
         at,
         source?.road !== undefined ? trackFor(source.road) : (circuit?.track ?? car.ride?.track),
       )
-      this.slicks.push({ ...centre, owner: car, left: slickDuration - age })
+      const slick = { ...centre, owner: car, left: slickDuration - age }
+      moveOil(slick, age)
+      this.slicks.push(slick)
     }
   }
   private exhaust(car: Car) {
@@ -166,6 +191,7 @@ export class PowerField {
     }
     for (let i = this.slicks.length - 1; i >= 0; i--) {
       const slick = this.slicks[i]
+      moveOil(slick, dt)
       slick.left = decay(slick.left, dt)
       if (!slick.left) this.slicks.splice(i, 1)
     }

@@ -101,12 +101,29 @@ fn skyway(p:vec3f,norm:vec3f,eye:vec3f,coord:vec2f,paint:vec4f,driver:vec4f,othe
   col+=outer*(.144+1.12*pulse)*amber+bead*vec3f(1.9,1.767,1.107);
   col+=vec3f(.83,.852,.966)*(stripe+dash*.64*smoothstep(.108,.188,frame))*(1.-down*.31);
   col+=arrow*(.405+pulse*1.88)*mix(a,vec3f(.817,1.271,.17),.36);
+  if(abs(paint.g)>2.){
+    let direction=sign(paint.g);
+    let u=paint.b;
+    let materialDistance=u*select(1.,4./3.,direction>0.);
+    let speed=paint.g;
+    let dye=select(vec3f(1.97,.041,.34),vec3f(.007,1.31,.872),direction>0.);
+    let onBelt=smoothstep(-1.4,0.,u)*(1.-smoothstep(240.,241.4,u));
+    let flow=materialDistance-speed*t;
+    let tooth=abs(fract((flow+lane*.712*direction)/7.+.5)-.5)*7.;
+    let arrows=(1.-smoothstep(.26,.364+along*.8,tooth))*(1.-smoothstep(2.56,2.8,lane));
+    let teeth=1.-smoothstep(.056,.129+along*.73,abs(fract(flow/1.25+.5)-.5));
+    let glaze=dye*(.151+.039*teeth+.69*arrows)+wetSky*(.127+fres*.44)+mirror*.072;
+    let belt=mix(glaze,dye*.81+mirror*.122,guard)+vec3f(.72,.921,1.)*(.55*arrows+stripe+bead);
+    col=mix(col,belt,onBelt);
+    col+=dye*(.064+.581*guard+.14*arrow)*(1.-onBelt);
+  }
   for(var i=0;i<4;i++){
     let pair=select(driver,others,i>=2);
     let loc=select(pair.xy,pair.zw,i==1 || i==3);
-    if(loc.x<0. || abs(m-loc.x)>34.){ continue; }
+    if(loc.x<0.){ continue; }
+    let ahead=m-loc.x+select(0.,10000.,paint.g>2.);
+    if(abs(ahead)>34.){ continue; }
     let across=abs(loc.y-x);
-    let ahead=m-loc.x;
     let shadow=length(max(vec2f(across-1.02,abs(ahead)-1.83),vec2f(0.)));
     col*=.12+.88*smoothstep(.04,.746,shadow);
     let lamp=smoothstep(1.6,3.8,ahead)*(1.-smoothstep(4.,32.,ahead));

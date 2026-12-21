@@ -35,6 +35,7 @@ const icons = {
   rain: '<path d="M6 15a4.5 4.5 0 0 1 .7-9A6 6 0 0 1 18 8a4 4 0 0 1 0 7M9 13l-2 6m6-6-3 9m7-9-2 6"/>',
   turn: '<path d="M6 21v-7q0-6 6-6h8m-5-5 5 5-5 5" stroke-width="3"/>',
   straight: '<path d="M12 21V4m-7 7 7-7 7 7" stroke-width="3"/>',
+  fork: '<path d="M12 21v-7L3 5m0 6V5h6M12 14l9-9m-6 0h6v6" stroke-width="2.6"/>',
   uturn: '<path d="M18 21V9a6 6 0 0 0-12 0v8m-4-4 4 4 4-4" stroke-width="3"/>',
   tire: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="m5 5 3 3m8 8 3 3M5 19l3-3m8-8 3-3"/>',
   star: '<path fill="currentColor" d="M12 2l3 6.3 7 .9-5.1 4.9 1.3 7L12 18l-6.2 3.1 1.3-7L2 9.2l7-.9Z"/>',

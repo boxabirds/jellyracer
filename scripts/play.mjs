@@ -75,7 +75,11 @@ try {
   await click('home')
   await click('prev')
   await click('race')
+  // The recovery checks below need a long northbound opening straight
+  // with no gate before 38 m. Sugar Pier now faces east.
+  await click('course1')
   await click('startRace')
+  assert.equal((await state())[3], 1)
   await capture('start')
   await page.waitForFunction(() => game.mode === 'race')
   await page.keyboard.down('w')

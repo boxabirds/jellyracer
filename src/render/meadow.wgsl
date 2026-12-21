@@ -24,6 +24,12 @@ fn fields(p:vec3f,normal:vec3f,eye:vec3f,wx:vec4f,night:f32,sun:vec3f,
   let frost=smoothstep(76.,132.,p.y+(a.g-.5)*29.+(b.r-.5)*13.);
   let slope=1.-smoothstep(.48,.855,n.y+(a.r-.5)*.53+(b.g-.5)*.23);
   let stone=mix(vec3f(.105,.078,.217),vec3f(.225,.313,.484),a.b)*(.68+.49*b.g);
+  // The sea cliffs under Alpine Escape have bands of violet rock and
+  // moss ledges. Sample height as well as plan position on steep faces.
+  let coast=smoothstep(580.,638.,p.x)*smoothstep(220.,350.,p.z);
+  let ledge=sin(p.y*.53+1.36*sin(p.z*.052)+7.5*a.g+1.42*b.g);
+  let shale=mix(stone,vec3f(.28,.175,.391),.5+.33*ledge);
+  dye=mix(dye,shale*(.93+.16*ledge),coast*slope*(.74+.24*b.b));
   let snow=mix(vec3f(.474,.714,1.07),vec3f(1.12,1.125,1.25),.28+.62*a.r+.18*b.g);
   dye=mix(dye,mix(snow,stone,slope),frost);
   let shade=directLight(p,n,atlas,depthMap);

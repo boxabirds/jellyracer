@@ -5,7 +5,7 @@ import { chromium } from 'playwright-core'
 import { mkdirSync } from 'node:fs'
 import { junctions } from '../src/game/map.ts'
 import { courses } from '../src/game/circuit.ts'
-const dir = 'captures/rejoin'
+const dir = process.env.OUT || 'captures/rejoin'
 mkdirSync(dir, { recursive: true })
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal'] })
 const errors = []
@@ -174,7 +174,7 @@ try {
     { junctions, total: courses.length },
   )
   console.log('City routes checked', routes.count, 'blocked', routes.blocked.length)
-  assert.equal(routes.count, 62 * junctions.length)
+  assert.equal(routes.count, 54 * junctions.length)
   assert.deepEqual(routes.blocked, [])
   assert.deepEqual(errors, [])
 } finally {

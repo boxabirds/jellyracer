@@ -13,6 +13,7 @@ import { attach, roadYaw, skyContact } from '../src/game/ride.ts'
 import {
   alpineTrack,
   countryTrack,
+  candyTrack,
   highways,
   rampIslands,
   skyway,
@@ -68,10 +69,11 @@ test('The countdown frames all occupied lanes from every seat before settling be
   }
 })
 
-test('The four outer circuits have separate entrances, returns and aligned grids', () => {
+test('The five outer circuits have separate entrances, returns and aligned grids', () => {
   const joints = new Set<string>()
   const expected = new Map([
     [towerTrack, [0, 12, 0, -348, 240, -348]],
+    [candyTrack, [300, 420, 370, 420, 370, 300]],
     [skyway, [0, -12, 0, 348, -240, 348]],
     [alpineTrack, [-72, -60, 288, -60, 288, 180]],
     [countryTrack, [72, 180, -288, 180, -288, -60]],
@@ -98,7 +100,7 @@ test('The four outer circuits have separate entrances, returns and aligned grids
       assert.ok(railHeight + railRise(pos.x, -60) - pos.y > 5, track.variant + ' rail clearance at ' + s)
     }
   }
-  assert.equal(joints.size, 8)
+  assert.equal(joints.size, 10)
 })
 
 function enter(g: Game, track: typeof skyway, offset = -2.4) {
@@ -112,7 +114,7 @@ function enter(g: Game, track: typeof skyway, offset = -2.4) {
   return c.ride!
 }
 
-test('One free roam session enters and leaves all four districts without a course reload', () => {
+test('One free roam session enters and leaves all five districts without a course reload', () => {
   const g = new Game()
   g.start(false)
   const car = g.player,
@@ -144,7 +146,7 @@ test('Every bridge has a solid base, an open cross street and room to join the d
   g.obstacles = field
   g.start(false)
   for (const road of highways) {
-    for (const x of [0, 240]) {
+    for (const x of [0, road.approach.returnLane]) {
       const clear = (z: number) => {
         const p = road.approach.point(x, z)
         return field.clear(p.x, p.z, 2.5)

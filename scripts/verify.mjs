@@ -43,6 +43,8 @@ try {
     await run('grid-camera')
     await run('atlas')
     await run('mall')
+    await run('candyworks')
+    await run('candyworks', { TOUCH: '1', ONLY: 'choice,belt,merge', OUT: 'captures/candy-touch' })
     await run('shared-city')
     await run('play', { TOUCH: '' })
     await run('play', { TOUCH: '1' })
@@ -109,6 +111,7 @@ try {
       ['street', 0, 0, 1],
       ['skyline', 3, 0, 1],
       ['cockpit', 3, 1, 1],
+      ['candyworks', 2, 0, 1],
       ['uncapped', 3, 0, 0],
     ]
     for (const [name, COURSE, COCKPIT, VSYNC] of scenarios)

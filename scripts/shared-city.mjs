@@ -1,4 +1,4 @@
-// Complete a 26 km trip on one Free Roam save. Use only the normal
+// Complete a 32 km trip on one Free Roam save. Use only the normal
 // steering, pedals, suspension and street collision field between districts.
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
@@ -48,12 +48,18 @@ try {
         ],
         [
           [-240, 348],
-          [-240, 60],
-          [0, 60],
+          [-240, 300],
+          [120, 300],
+          [120, 420],
+          [370, 420],
+        ],
+        [
+          [370, 300],
+          [0, 300],
           [0, 12],
         ],
       ]
-      const variants = ['tower', 'alpine', 'country', 'skyline']
+      const variants = ['tower', 'alpine', 'country', 'skyline', 'candy']
       let index = 0,
         side = 0,
         last,
@@ -131,7 +137,8 @@ try {
             return state()
           }
           if (limit && c && (limit > 0 ? c.s >= limit : c.s >= c.track.exit + limit)) return state()
-          if (index === 4 && Math.hypot(car.x, car.z - 12) < 3) return { ...state(), home: true }
+          if (index === variants.length && Math.hypot(car.x, car.z - 12) < 3)
+            return { ...state(), home: true }
           if (++ticks > 120 * 1100 || stuck > 120 * 6) throw Error('Stuck ' + JSON.stringify(state()))
           stuck = Math.abs(car.speed) < 1 ? stuck + 1 : 0
           const a = car.x,
@@ -194,6 +201,7 @@ try {
     ['alpine', 6980],
     ['country', 1825],
     ['skyline', 856],
+    ['candy', 1480],
   ]) {
     assert.equal((await stop(road + '-entry')).deck, road)
     assert.equal((await stop(road, station)).deck, road)
@@ -201,9 +209,9 @@ try {
     assert.equal((await stop(road + '-exit')).deck, undefined)
   }
   const end = await stop('home')
-  assert.ok(end.home && end.d > 25000)
+  assert.ok(end.home && end.d > 31000)
   console.log(
-    'Mochi Mall and all four districts in one continuous trip, no respawns, scene swaps or teleports',
+    'Mochi Mall and all five districts in one continuous trip, no respawns, scene swaps or teleports',
   )
 } finally {
   await browser.close()

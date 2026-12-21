@@ -158,6 +158,7 @@ try {
         const tick = game.tick.bind(game)
         const pilot = new game.pilot.constructor(game.circuit)
         window.observed = { inverted: 0, covered: 0, diving: 0, bridge: 0, ridge: 0, powers: 0 }
+        window.belts = { mint: 0, pink: 0 }
         let summit = false
         game.tick = (input) => {
           if (game.mode === 'race' && game.timer > index * 1.15) {
@@ -165,6 +166,14 @@ try {
               .map((o) => o.car)
               .sort((a, b) => Math.hypot(car.x - a.x, car.z - a.z) - Math.hypot(car.x - b.x, car.z - b.z))[0]
             input = pilot.drive(car, other, game.weather.water, 0.99 - index * 0.054)
+            const f = car.ride?.track.fork
+            if (f && car.ride.s > f.start - 95 && car.ride.s < f.start + 10) {
+              const side = index % 2 ? 1 : -1
+              input.turn =
+                car.ride.s > f.start - 12
+                  ? side * 0.6
+                  : Math.max(-1, Math.min(1, (side * 3.44 - car.ride.u) * 0.23 - car.ride.du * 0.15))
+            }
           }
           tick(input)
           if (game.mode === 'race' && game.circuit.skyline) {
@@ -179,6 +188,13 @@ try {
               if (game.drivers[0].smoke) window.observed.powers |= 4
             }
             for (const [i, driver] of game.drivers.entries()) {
+              const r = driver.ride
+              if (r?.track.candy && Math.abs(r.belt) > 5) {
+                const key = r.outside ? 'mint' : 'pink'
+                const point = r.track.at(r.s, r.outside)
+                const d = Math.hypot(point.pos.x - driver.x, point.pos.z - driver.z)
+                if (d < 9) window.belts[key] |= 1 << i
+              }
               if (driver.ride?.up.y < -0.9) window.observed.inverted |= 1 << i
               if (driver.ride?.tube > 0.8) window.observed.covered |= 1 << i
               if (driver.ride?.jump && driver.ride.track.dive) window.observed.diving |= 1 << i
@@ -259,6 +275,11 @@ try {
       models.map((_, i) => i === winner),
     )
     console.log('Four-player finish', results[0])
+    if (course === 2) {
+      const belts = await each((p) => p.evaluate(() => window.belts))
+      console.log('Conveyors seen by each driver', belts)
+      for (const lines of belts) assert.deepEqual(lines, { mint: 5, pink: 10 })
+    }
     if (skyline || course === 5 || rural) {
       const observations = await each((p) => p.evaluate(() => window.observed))
       console.log('Driver visibility throughout the course', observations)

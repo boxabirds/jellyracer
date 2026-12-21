@@ -2,6 +2,8 @@ import { mix, smooth, TAU } from './math.ts'
 import { passHeight } from './valley.ts'
 import { approaches } from './world.ts'
 
+import { buildCandy, candyId, type Fork } from './candy.ts'
+
 export const skylineId = 3
 export const towerId = 5
 export const countryId = 6
@@ -76,7 +78,11 @@ const bridgeHeight = (x: number, z: number) => passHeight(x, Math.max(-600, z))
 // Each station is built from a tangent and a surface normal. Transporting
 // both across the loop and corkscrew avoids the singularity at vertical.
 export class Skyway {
-  variant: 'skyline' | 'tower' | 'country' | 'alpine'
+  variant: keyof typeof approaches
+  fork?: Fork
+  get candy() {
+    return this.variant === 'candy'
+  }
   gap?: Section
   get dive() {
     return this.variant === 'tower'
@@ -450,6 +456,11 @@ export class Skyway {
   }
   constructor(variant: Skyway['variant'] = 'skyline', local = false) {
     this.variant = variant
+    if (this.candy) {
+      Object.assign(this, buildCandy())
+      this.covers = []
+      return
+    }
     const gate = () => this.gates.push(this.length)
     this.run('road', 'Sakura Central', 206)
     gate()
@@ -519,7 +530,7 @@ export class Skyway {
       }
     }
   }
-  at(s: number): TrackPoint {
+  at(s: number, outside = false): TrackPoint {
     if (s <= 0) return this.points[0]
     if (s >= this.length) return this.points.at(-1)!
     let lo = 0,
@@ -529,8 +540,9 @@ export class Skyway {
       if (this.points[j].s > s) hi = j
       else lo = j
     }
-    const a = this.points[lo],
-      b = this.points[hi]
+    const alternate = outside ? this.fork?.outside : undefined
+    const a = alternate?.get(lo) ?? this.points[lo],
+      b = alternate?.get(hi) ?? this.points[hi]
     const t = (s - a.s) / (b.s - a.s)
     const forward = unit(lerp3(a.forward, b.forward, t))
     const right = unit(cross(forward, lerp3(a.up, b.up, t)))
@@ -583,7 +595,8 @@ export const skyway = new Skyway()
 export const towerTrack = new Skyway('tower')
 export const countryTrack = new Skyway('country')
 export const alpineTrack = new Skyway('alpine')
-export const highways = [skyway, towerTrack, countryTrack, alpineTrack]
+export const candyTrack = new Skyway('candy')
+export const highways = [skyway, towerTrack, countryTrack, alpineTrack, candyTrack]
 // Street traffic can cross under the high ends of the bridges. The solid
 // plinth below each approach occupies the low part of the ramp, leaving
 // room for a car to cross the seam before switching contact surfaces.
@@ -598,20 +611,11 @@ export const rampIslands = highways.flatMap((track) => {
     hd: cos ? along : half,
     r: 0.54,
   })
-  return [base(0), track.dive ? quayIsland : base(quay.x)]
+  return [base(0), track.dive ? quayIsland : base(track.approach.returnLane)]
 })
-const roadIds = { skyline: skylineId, tower: towerId, country: countryId, alpine: alpineId }
+const roadIds = { candy: candyId, skyline: skylineId, tower: towerId, country: countryId, alpine: alpineId }
 export const trackId = (track: Skyway) => roadIds[track.variant]
-export const trackFor = (course: number) =>
-  course === skylineId
-    ? skyway
-    : course === towerId
-      ? towerTrack
-      : course === countryId
-        ? countryTrack
-        : course === alpineId
-          ? alpineTrack
-          : undefined
+export const trackFor = (course: number) => highways.find((track) => trackId(track) === course)
 export const trackCorners = (skyway: Skyway) =>
   skyway.gates.slice(0, -1).map((s) => {
     const { pos } = skyway.at(s)

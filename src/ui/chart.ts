@@ -30,7 +30,7 @@ const face = '"Avenir Next",system-ui,sans-serif'
 const pins = [
   [-240, 115, -40, 12],
   [-351, -299, -33, -15],
-  [360, -231, 37, -13],
+  [1108, 1528, 26, 16],
   [150, 1480, 18, -21],
   [arcade.west, arcade.north, -33, -24],
   [0, -1150, -33, -3],
@@ -42,6 +42,7 @@ const landmarks = [
   [2124, 24, 'Alpine • 448 m', 'alps'],
   [spire.x, spire.z, 'Pearl Spire', 'spire'],
   [290, 957, 'Nova City', 'nova'],
+  [915, 1417, 'Candyworks', 'candy'],
 ] as const
 const streets = [
   [arcade.middle, (arcade.north + arcade.cross) / 2, 'Mochi Mall'],
@@ -83,7 +84,24 @@ function sight(g: Brush, kind: string, size: number) {
   g.shadowColor = '#0d0a24ae'
   g.shadowBlur = 7
   g.shadowOffsetY = 3
-  if (kind === 'alps') {
+  if (kind === 'candy') {
+    g.rotate(-0.36)
+    for (const dir of [-1, 1]) {
+      g.save()
+      g.scale(dir, 1)
+      path(g, 'M8 0 L26 -12 Q30 -14 29 -8 L27 0 30 9 Q29 14 25 12Z', light(g, '#ffe99e', '#f7904e'))
+      g.restore()
+    }
+    g.shadowColor = 'transparent'
+    pill(g, -16, -14, 32, 28, 14, light(g, '#ff86cb', '#fa3469'), '#fffbf9')
+    for (let i = -1; i <= 1; i++) {
+      g.save()
+      g.translate(i * 7, 0)
+      g.rotate(-0.28)
+      pill(g, -1.7, i === 0 ? -13 : -10, 3.4, i === 0 ? 26 : 20, 1.7, '#fff7ff')
+      g.restore()
+    }
+  } else if (kind === 'alps') {
     path(
       g,
       'M-31 15 L-16 -14 Q-13 -17 -11 -13 L3 12 L16 -10 Q18 -14 21 -10 L34 15Z',
@@ -184,6 +202,13 @@ function routeLine(c: Chart, view: MapView, w: number, h: number): CourseLine {
     x0 = x
     y0 = y
   }
+  if (c.belts)
+    for (const [i, p] of c.belts.outside.entries()) {
+      const x = (p.x - view.x) * s + w / 2,
+        y = (p.z - view.z) * s + h / 2
+      if (!i) line.moveTo(x, y)
+      else line.lineTo(x, y)
+    }
   return { id: c.id, line, bore, markers }
 }
 function stroke(g: Brush, route: CourseLine, colour: string, width: number, dash: boolean) {
@@ -239,6 +264,19 @@ export function paintChart(g: Brush, opts: Options) {
   g.shadowBlur = 0
   stroke(g, bold, colours[selected], stripe, true)
   if (focus || s > 0.27) stroke(g, bold, '#ffffff7d', stripe * 0.28, true)
+  const belts = routes[selected].belts
+  if (belts && s > 0.106) {
+    for (const [points, colour] of [
+      [belts.inside, '#ff549d'],
+      [belts.outside, '#4effe2'],
+    ] as const) {
+      g.beginPath()
+      for (const p of points) g.lineTo(px(p.x), py(p.z))
+      g.lineWidth = Math.min(stripe, s * 26)
+      g.strokeStyle = colour
+      g.stroke()
+    }
+  }
   for (const { x, y, heading } of bold.markers) {
     g.save()
     g.translate(x, y)

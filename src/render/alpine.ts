@@ -313,6 +313,8 @@ function forest(track: Skyway, hills: Hills, groves: Groves, models: ValleyModel
     if (hills.clearance(p.x, p.z) < r + 9.26 || p.z > -665) return
     const ground = hills.at(p.x, p.z)
     if (ground < 4 || Math.abs(ground - p.y) > 35) return
+    // Keep trees and chalet foundations off the face of the inlet.
+    if (p.x > 310 && Math.abs(hills.at(p.x, p.z - 2) - hills.at(p.x, p.z + 2)) > 2.8) return
     if (occupied.some((o) => (o.x - p.x) ** 2 + (o.z - p.z) ** 2 < (r + o.r) ** 2)) return
     if (r > 4) occupied.push({ x: p.x, z: p.z, r })
     groves.put(kind, p.x, ground - 0.38 * k, p.z, k, yaw, h)

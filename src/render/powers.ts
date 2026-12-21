@@ -4,6 +4,7 @@ import type { Game } from '../game/game.ts'
 import { maxCharges, slickLength, slickWidth } from '../game/pickups.ts'
 import type { Slick } from '../game/powers.ts'
 import { surface } from '../game/map.ts'
+import { advanceStation } from '../game/candy.ts'
 import { chamfer } from '../game/ride.ts'
 import { onTrack, trackFor, type TrackPoint } from '../game/skyway.ts'
 import { powerArt } from '../ui/power-art.ts'
@@ -98,10 +99,12 @@ function film(stage: Stage) {
   stage.scene.add(mesh)
   const pos = geo.getAttribute('position'),
     tex = geo.getAttribute('uv')
+  let lastStation: number | undefined
   let last: Slick | undefined
   function update(s: Slick) {
     life.value = s.left
-    if (s === last) return
+    if (s === last && s.s === lastStation) return
+    lastStation = s.s
     last = s
     const sin = Math.sin(s.heading),
       cos = Math.cos(s.heading)
@@ -109,7 +112,8 @@ function film(stage: Stage) {
       const u = (tex.getX(i) - 0.5) * 2.34 * slickWidth
       const v = (tex.getY(i) - 0.5) * 2.34 * slickLength
       if (s.s !== undefined) {
-        const p = trackFor(s.road!)!.at(s.s + v)
+        const road = trackFor(s.road!)!
+        const p = road.at(advanceStation(road.fork, s.s, v, !!s.outside), s.outside)
         const a = Math.max(-8.6, Math.min(8.6, s.u! + u))
         const point = onTrack(p, a, 0.093 + chamfer(a))
         pos.setXYZ(i, point.x, point.y, point.z)

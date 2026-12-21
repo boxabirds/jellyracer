@@ -81,6 +81,11 @@ export class Rival implements Driver, RacingLine {
   topSpeed = 0
   stuck = 0
   retired = 0
+  get outside() {
+    if (this.profile.name === 'Mochi') return true
+    if (this.profile.name === 'Tora') return false
+    return this.car.speed < 51 || !!this.car.oil
+  }
   private bottle?: Pickup
   private scanAt = 0
 
@@ -109,7 +114,8 @@ export class Rival implements Driver, RacingLine {
       let ahead = dx * sin - dz * cos
       let side = dx * cos + dz * sin
       if (car.ride && other.ride && car.ride.track === other.ride.track) {
-        ahead = other.ride.s - car.ride.s
+        if (car.ride.outside !== other.ride.outside) continue
+        ahead = other.ride.metres - car.ride.metres
         side = other.ride.u - car.ride.u
       }
       if (Math.abs(side) > 11) continue

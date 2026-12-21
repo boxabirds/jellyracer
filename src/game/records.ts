@@ -1,10 +1,12 @@
 import { courses } from './circuit.ts'
+import { candyId } from './candy.ts'
 import { mallId } from './mall.ts'
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
 type Result = { time: number; splits: number[]; medal: number }
 const key = 'jellyracer.v1.record.'
-const recordKey = (id: number) => key + id + (id === mallId ? '.quay' : '')
+const edition = (id: number) => (id === mallId ? '.quay' : id === candyId ? '.candyworks' : '')
+const recordKey = (id: number) => key + id + edition(id)
 function validSplits(id: number, splits: unknown): splits is number[] {
   return (
     Array.isArray(splits) &&
@@ -27,9 +29,8 @@ export class Records {
     for (let i = 0; i < this.list.length; i++) {
       try {
         const current = this.storage?.getItem(recordKey(i))
-        // Keep trophies from the old mall, but never compare times from
-        // the shorter course with a run on the quay.
-        const value = current ?? (i === mallId ? this.storage?.getItem(key + i) : null)
+        // A new route retains trophies but has its own splits and lap times.
+        const value = current ?? (edition(i) ? this.storage?.getItem(key + i) : null)
         if (value) {
           const data = JSON.parse(value)
           if (Number.isInteger(data.medal) && data.medal >= 0 && data.medal < 3)
@@ -38,7 +39,7 @@ export class Records {
           if (Number.isFinite(data.time) && data.time > 0) this.list[i].time = data.time
           if (validSplits(i, data.splits) && data.splits.at(-1) === data.time)
             this.list[i].splits = data.splits
-        } else if (i !== mallId) {
+        } else if (!edition(i)) {
           const previous = Number(this.storage?.getItem('jellyracer.v1.best.' + i))
           if (Number.isFinite(previous) && previous > 0) this.list[i].time = previous
         }

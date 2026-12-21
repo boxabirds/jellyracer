@@ -41,7 +41,8 @@ export class Nitro {
     if (ratio === 1) return
     const ride = car.ride
     if (ride) {
-      if (!ride.air && !(ride.jump && ride.track.dive) && ride.v > 0) ride.v *= ratio
+      if (!ride.air && !(ride.jump && ride.track.dive) && ride.v > ride.belt)
+        ride.v += (ride.v - ride.belt) * (ratio - 1)
       return
     }
     const s = Math.sin(car.heading),

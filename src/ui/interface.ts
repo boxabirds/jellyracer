@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
 import type { Sound } from '../audio/sound.ts'
 import { cars } from '../game/cars.ts'
+import { belts } from '../game/candy.ts'
 import { braking } from '../game/circuit.ts'
 import { arcade } from '../game/mall.ts'
 import { difficulties, type Game } from '../game/game.ts'
@@ -1041,6 +1042,32 @@ export class Interface {
       this.direction('straight', false, 'AIRBORNE', Math.max(0, goal ? goal.end - s : 0), false)
       return
     }
+    if (skyway.fork) {
+      const { start, coast, end } = skyway.fork
+      if (s < skyway.entry + 44) {
+        this.direction('straight', false, 'CANDYWORKS', skyway.entry + 44 - s, false)
+        return
+      }
+      if (s > start - 175 && s < start) {
+        this.direction('fork', false, 'CHOOSE A BELT', '', false, 'fork')
+        return
+      }
+      if (s >= start && s < end) {
+        if (s >= coast) this.direction('straight', false, 'MERGE', end - s, false)
+        else {
+          const velocity = (r?.outside ? belts.outside : belts.inside).velocity
+          this.direction(
+            'turn',
+            false,
+            r?.outside ? 'MINT · FAST' : 'PINK · SHORT',
+            (velocity > 0 ? '+' : '−') + Math.abs(velocity) + ' m/s',
+            false,
+            r?.outside ? 'mint' : 'pink',
+          )
+        }
+        return
+      }
+    }
     if (skyway.rural && s < skyway.entry + 106) {
       this.direction('straight', false, skyway.bridgeName.toUpperCase(), skyway.entry + 106 - s, false)
       return
@@ -1209,16 +1236,30 @@ export class Interface {
     }
     this.direction(sign, left, label, meters, label.startsWith('Brake'))
   }
-  private direction(sign: Icon, left: boolean, label: string, instruction: number | string, brake: boolean) {
+  private direction(
+    sign: Icon,
+    left: boolean,
+    label: string,
+    instruction: number | string,
+    brake: boolean,
+    belt?: 'fork' | 'mint' | 'pink',
+  ) {
     byId('navigation').classList.toggle('brake', brake)
-    byId('navigation').classList.toggle('detour', typeof instruction === 'string')
+    byId('navigation').classList.toggle('detour', typeof instruction === 'string' && !belt)
     byId('navigation').classList.toggle('now', label.endsWith(' NOW'))
     const detail = typeof instruction === 'string' ? instruction : Math.round(instruction) + ' m'
     const id = sign + Number(left) + label + detail
     if (id !== this.lastUI) {
       const caption = document.createElement('small')
       caption.textContent = label
-      byId('nextTurn').replaceChildren(caption, detail)
+      if (belt) byId('navigation').dataset.belt = belt
+      else delete byId('navigation').dataset.belt
+      if (belt === 'fork') {
+        const options = document.createElement('span')
+        options.className = 'beltOptions'
+        options.innerHTML = '<b>← Fast</b><b>Short →</b>'
+        byId('nextTurn').replaceChildren(caption, options)
+      } else byId('nextTurn').replaceChildren(caption, detail)
       this.lastUI = id
     }
     if (this.lastIcon !== sign + Number(left)) {

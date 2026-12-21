@@ -10,6 +10,8 @@ import { bankZ } from '../game/valley.ts'
 export function district(x: number, z: number) {
   const place = plazaAt(x, z)
   if (place && Math.abs(x - place.x) < 49.5 && Math.abs(z - place.z) < 49.5) return place.name
+  // The two Candyworks ramps and grid extend Sugar Pier to the seawall.
+  if (x >= 205 && z >= 270) return 'Sugar Pier'
   if (Math.abs(x) > 327 || Math.abs(z) > 385) return 'Jelly Bay'
   if (z < -208) return 'Mint Station'
   if (z > 208) return 'Sugar Pier'
@@ -36,11 +38,28 @@ export class Minimap {
       bottom = Math.max(bottom, pos.z)
       path.lineTo(pos.x, pos.z)
     }
+    let split
+    if (track.fork) {
+      const inside = new Path2D(),
+        outside = new Path2D()
+      const start = track.at(track.fork.start).pos
+      inside.moveTo(start.x, start.z)
+      outside.moveTo(start.x, start.z)
+      for (const [i, q] of track.fork.outside) {
+        const p = track.points[i].pos
+        inside.lineTo(p.x, p.z)
+        outside.lineTo(q.pos.x, q.pos.z)
+        right = Math.max(right, q.pos.x)
+        top = Math.min(top, q.pos.z)
+      }
+      path.addPath(outside)
+      split = { inside, outside }
+    }
     bounds.x = left - 280
     bounds.y = top - 280
     bounds.width = right - left + 560
     bounds.height = bottom - top + 560
-    return { track, path, bounds }
+    return { track, path, bounds, split }
   })
   river = new Path2D()
   course = -1
@@ -68,6 +87,8 @@ export class Minimap {
       this.course = game.course
       this.route = new Path2D()
       for (const p of game.circuit.points) this.route.lineTo(p.x, p.z)
+      const deck = this.decks.find((d) => d.track === game.circuit.track)
+      if (deck?.split) this.route.addPath(deck.split.outside)
     }
     const p = game.viewCar
     const g = this.g
@@ -155,13 +176,24 @@ export class Minimap {
         : '#847db7'
       g.stroke(path)
     }
-    if (game.racing || (game.mode === 'roam' && game.tour.course >= 0)) {
+    const routeVisible = game.racing || (game.mode === 'roam' && game.tour.course >= 0)
+    if (routeVisible) {
       g.lineWidth = 12
       g.strokeStyle = '#1e123b'
       g.stroke(this.route)
       g.lineWidth = 8
       g.strokeStyle = '#fff662'
       g.stroke(this.route)
+    }
+    for (const { track, split } of this.decks) {
+      if (!split || p.ride?.track !== track) continue
+      g.lineWidth = 9
+      g.strokeStyle = '#ff67ad'
+      g.stroke(split.inside)
+      g.strokeStyle = '#47ffe0'
+      g.stroke(split.outside)
+    }
+    if (routeVisible) {
       const { path } = game.rejoin
       if (path.length > 1) {
         g.beginPath()

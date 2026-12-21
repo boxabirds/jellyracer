@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { Game, difficulties } from '../src/game/game.ts'
 import { cars } from '../src/game/cars.ts'
+import { candyId } from '../src/game/candy.ts'
 import { streets } from '../src/game/circuit.ts'
 import { STEP } from '../src/game/physics.ts'
 import { paceDriver } from './pace-driver.mjs'
@@ -10,7 +11,7 @@ import { paceDriver } from './pace-driver.mjs'
 const pace = Number(process.env.PACE || 1.68)
 for (const [difficulty, name] of difficulties.entries()) {
   const places = [0, 0, 0, 0]
-  for (const route of streets.keys()) {
+  for (const route of [...streets.keys(), candyId]) {
     if (process.env.COURSE && route !== Number(process.env.COURSE)) continue
     for (const car of cars.keys()) {
       const game = new Game()

@@ -94,7 +94,7 @@ Open the [**City & surrounds** map](https://jellyracer.away.software/?view=city)
 
 Tap a numbered marker or a course name to highlight a route. **City** zooms in on the downtown streets. **Fit course** frames your selection. Drag to pan and use the mouse wheel or pinch to zoom. On a keyboard, press **1–8** to select a course, **C** for the city, **Z** to fit your route and **0** to see every course again. Difficulty and lap count carry across to the previews.
 
-Neon Loop, Harbour Run and Sugar Rush start in Sakura Central. Mall Chase starts on the northwest quay. Four grids face the outer districts. Drive north to Pearl Spire, south into Nova City for Skyline Rush, west over Sundew Bridge for Meadow Run or east over Glacier Bridge for Alpine Escape.
+Neon Loop and Harbour Run start in Sakura Central. Mall Chase starts on the northwest quay. Sugar Rush takes the eastbound ramp at Sugar Pier to Candyworks. Drive north to Pearl Spire, south into Nova City for Skyline Rush, west over Sundew Bridge for Meadow Run or east over Glacier Bridge for Alpine Escape.
 
 The chase camera shows every occupied lane at the start of the countdown. Look for the yellow **You** label. The camera settles behind your car before the lights change. If you chose the cockpit view, you start behind the wheel.
 
@@ -110,7 +110,7 @@ Every circuit is open from the start. Beat all three rivals on a circuit to put 
 | --- | ---: | ---: |
 | Neon Loop | 1.82 km | 9 |
 | Harbour Run | 3.02 km | 9 |
-| Sugar Rush | 2.01 km | 13 |
+| Sugar Rush | 4.52–4.60 km | 12 |
 | [Skyline Rush](https://jellyracer.away.software/?map=skyline) | 4.85 km | 14 |
 | [Mall Chase](https://jellyracer.away.software/?map=mall) | 2.52 km | 11 |
 | [Spire Dive](https://jellyracer.away.software/?map=tower) | 4.74 km | 15 |
@@ -122,6 +122,21 @@ The map marks your next gate in pink. The circuit picker remembers your best tim
 Gate messages show your gap to the leading rival until you set a personal best. Subsequent runs show the difference against your own splits. If you miss a turn, the cyan arrows and the minimap show the way to the next gate. Press **G** to see the whole detour. On Skyline Rush, follow the cyan line to the ramp if you missed the entrance. In solo play, press **R** or tap **Back to track**. You keep your completed gates and the clock keeps running. In multiplayer, drive back to the route using the arrows. Manual resets are disabled. A missed jump still bounces the car upright and returns it to the approach.
 
 ![Cyan arrows and a turn distance guide the driver from a side street back to Neon Loop](rejoin.jpg)
+
+### Sugar Rush at Candyworks
+
+[Start at Sugar Pier](https://jellyracer.away.software/?map=candyworks). Climb the ramp and save a tank of nitro for the **600 m straight**. Brake for the left turn at the factory. Steer towards your belt as you pass the two signs. You can choose again every lap.
+
+| Belt | Distance | Surface motion | Bank | When to take it |
+| --- | ---: | ---: | ---: | --- |
+| **Left · Mint** | 320 m | +9 m/s | 49° | Recover speed after a bump or a slow corner |
+| **Right · Pink** | 240 m | −6 m/s | 43° | Carry speed through the shorter curve |
+
+At a steady 120 km/h relative to the belt, mint saves about 1.2 seconds. At 240 km/h, pink saves about a quarter of a second. They break even near 184 km/h. That comparison assumes a clear road and constant wheel speed. Your speedometer shows speed over the ground. Oil moves with the belt, and cars on the other belt stay clear of it.
+
+[![A Yuzu R approaching the split beside Candyworks’ bubbling jelly vats](../public/circuits/sugar.jpg)](https://jellyracer.away.software/?view=city&map=candyworks)
+
+Watch the other lane as you merge into Taffy Bend. The return climbs over the outbound track and reaches 100 m above Nova City. Brake before the ramp meets the street and take **two left turns** back to the finish at Sugar Pier. Medals from the original street layout stay in your collection. Times and splits start fresh.
 
 ### Mall Chase
 
@@ -202,7 +217,7 @@ Five seconds into a live Skyline Rush race, Sora edges ahead on the way to the h
 
 ### Explore the city
 
-**Free roam** starts with **F**. You can visit the mall on the northwest quay, take any of the four district roads and come back to the city without leaving the session. Tap the minimap or press **G**, then open **City map**. Choose a course and select **Drive there** for directions to the ramp, the mall entrance or the first turn of a street race. Select it again and press **Clear route** to remove the directions.
+**Free roam** starts with **F**. You can visit the mall on the northwest quay, take any of the five district roads and come back to the city without leaving the session. Tap the minimap or press **G**, then open **City map**. Choose a course and select **Drive there** for directions to the ramp, the mall entrance or the first turn of a street race. Select it again and press **Clear route** to remove the directions.
 
 To hunt for stars, press **G**, select a numbered destination on the [star map](map.jpg) and follow the gold chevrons. Mochi plans a separate route and waits beside the star if they arrive first. Only you can collect it. For a quick first stop, choose [Neon Loop](https://jellyracer.away.software/?map=neon), press **F**, pin [Central Line](central-line.jpg) and drive straight ahead under the train.
 

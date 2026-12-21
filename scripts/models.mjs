@@ -1,6 +1,7 @@
 // Generate the original meshes locally with the Sculta Rust kernel (WASM).
 import { valley } from '../models/valley.mjs'
 import { alpine } from '../models/alpine.mjs'
+import { candyworks } from '../models/candyworks.mjs'
 import { refills } from '../models/refill.mjs'
 import { loadSculta } from 'sculta-3d'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -22,6 +23,7 @@ for (const [id, make] of Object.entries({
   ...valley,
   ...alpine,
   ...refills,
+  ...candyworks,
 })) {
   if (process.argv.length > 2 && !process.argv.includes(id)) continue
   const script = make()

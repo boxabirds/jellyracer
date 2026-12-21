@@ -67,7 +67,8 @@ function skyline(stage: Stage, mat: T.Material, far: District, near: T.Mesh[]) {
         const color = pastels[Math.floor(rnd() * pastels.length)]
         const rim = enamel[Math.floor(rnd() * enamel.length)]
         const rad = Math.min(width, depth) * (0.21 + 0.25 * rnd())
-        if (Math.abs(x) > cut + width / 2) {
+        const pier = (side === 1 && x < 0) || (side === 0 && x > 544)
+        if (!pier && Math.abs(x) > cut + width / 2) {
           far.slab(x, h / 2, z, width, h, depth, rad, 0, color, -3, 1)
           far.box(x, h - 1, z, width * 0.86, 1.34, depth * 0.86, rim, 1.86)
           d.slab(x, h * 0.5, z, width, h, depth, rad, 1.6, color, rnd() < 0.5 ? -3 : -4, 2)
@@ -88,10 +89,10 @@ function skyline(stage: Stage, mat: T.Material, far: District, near: T.Mesh[]) {
     const first = side === 3 ? arcade.front : -length - 13.71
     const last = side === 2 ? -arcade.east - 13.17 : length + 13.71
     const span = (last - first) / 2
-    const centre = (last + first) / 2
     const n = Math.ceil(span / 3.55)
     for (let i = 0; i < n; i++) {
       const x = first + ((i + 0.5) * 2 * span) / n
+      if (side === 1 && (Math.abs(x + 300) < 10.5 || Math.abs(x + 420) < 10.5)) continue
       d.slab(
         x,
         0.336,
@@ -123,8 +124,18 @@ function skyline(stage: Stage, mat: T.Material, far: District, near: T.Mesh[]) {
         d.post(x, 1.73, edge + 13.78, 0.121, 0.549, butter, 2.66)
       }
     }
-    d.box(centre, 0.01, edge + 12.28, 2 * span, 0.061, 2.87, midnight)
-    d.box(centre, 0.04, edge + 10.87, 2 * span, 0.13, 0.094, coral, 2.4)
+    const runs =
+      side === 1
+        ? [
+            [first, -430],
+            [-410, -310],
+            [-290, last],
+          ]
+        : [[first, last]]
+    for (const [a, b] of runs) {
+      d.box((a + b) / 2, 0.01, edge + 12.28, b - a, 0.061, 2.87, midnight)
+      d.box((a + b) / 2, 0.04, edge + 10.87, b - a, 0.13, 0.094, coral, 2.4)
+    }
     const mesh = structure(stage, d, mat)
     near.push(mesh)
   }

@@ -129,6 +129,12 @@ try {
       await view('course')
       await shot('mall-' + width)
       await view('world')
+      await tap(course(2))
+      await check(2)
+      await view('course')
+      await shot('candyworks-' + width)
+      await view('world')
+      await shot('candy-city-' + width)
     }
   }
   const client = await page.context().newCDPSession(page)
@@ -149,7 +155,7 @@ try {
   for (const radius of [40, 56, 74, 98]) await touch('touchMove', radius)
   await touch('touchEnd', 0)
   await page.waitForFunction(() => !document.getElementById('atlasOut').disabled)
-  await check(4)
+  await check(2)
   await shot('pinch')
   await tap('#atlasOut')
   await tap('#atlasIn')

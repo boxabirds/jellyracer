@@ -71,10 +71,16 @@ export function paintGuide(game: Game) {
   }
   for (const route of routes) {
     if (route.district !== 'City') stroke(route.points, 5, '#bacfff69')
+    if (route.belts) stroke(route.belts.outside, 5, '#bacfff69')
   }
   const line = chosen?.points ?? (tour.destination || tour.target >= 0 ? tour.path : [])
   stroke(line, 16, '#171033')
   stroke(line, 9, '#f6ff5b')
+  if (chosen?.belts) {
+    stroke(chosen.belts.outside, 16, '#171033')
+    stroke(chosen.belts.outside, 9, '#48ffe9')
+    stroke(chosen.belts.inside, 9, '#ff549d')
+  }
   if (ride && current && game.racing && lap.detour) {
     const spur = current.points.filter((p) => p.s >= ride.s && p.s <= ride.track.exit)
     stroke(spur, 9, '#56faff')
@@ -126,18 +132,20 @@ export function guide(game: Game) {
                     : 'gate ' + (game.lap.next + 1) + '.') +
                   ' Rejoin the yellow route and cross each gate in order.'
                 : 'Drive back to the yellow route and cross the pink gate.'
-              : game.circuit.track?.alpine
-                ? 'Climb to 448 m and drift through ten hairpins. Brake before the bend, steer in and hold either Shift key or Drift. Release as the road opens up. White snow patches cut grip.'
-                : game.circuit.track?.country
-                  ? 'Brake before the orchard. Grass drags the car down, so keep your wheels on the asphalt. Save nitro for the windmills on the ridge.'
-                  : game.circuit.track?.dive
-                    ? 'Spiral up Pearl Spire at 130 km/h, accelerate on the roof and aim for the glowing hole. Steer in flight. Braking shortens your jump.'
-                    : game.circuit.mall
-                      ? 'Go straight through the mall entrance. Dodge the moving stacks to keep your speed through the shops.'
-                      : 'Follow the yellow route through every gate. Your next gate is pink.'
+              : game.circuit.track?.candy
+                ? 'Use nitro on the 600 m straight. At Candyworks, steer left for mint (+9 m/s) or right for pink (−6 m/s). Pink cuts 80 m off the lap. Brake for the two left turns back at Sugar Pier.'
+                : game.circuit.track?.alpine
+                  ? 'Climb to 448 m and drift through ten hairpins. Brake before the bend, steer in and hold either Shift key or Drift. Release as the road opens up. White snow patches cut grip.'
+                  : game.circuit.track?.country
+                    ? 'Brake before the orchard. Grass drags the car down, so keep your wheels on the asphalt. Save nitro for the windmills on the ridge.'
+                    : game.circuit.track?.dive
+                      ? 'Spiral up Pearl Spire at 130 km/h, accelerate on the roof and aim for the glowing hole. Steer in flight. Braking shortens your jump.'
+                      : game.circuit.mall
+                        ? 'Go straight through the mall entrance. Dodge the moving stacks to keep your speed through the shops.'
+                        : 'Follow the yellow route through every gate. Your next gate is pink.'
       }</p>
     <div class="eyebrow">${game.viewLap.rounds > 1 ? 'Lap ' + game.viewLap.round + ' / ' + game.viewLap.rounds + ' · ' : ''}Gate ${game.viewLap.next + 1} / ${game.circuit.gates.length}</div>
-    <p>${((game.circuit.length * game.viewLap.rounds - game.viewLap.distance) / 1000).toFixed(2)} km to the finish</p>
+    <p>${game.viewLap.remainingKm(game.viewCar.ride?.outside)} to the finish</p>
     ${
       game.online
         ? ''

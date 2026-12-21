@@ -55,9 +55,18 @@ export function followSky(
     const spiral = !r.air && r.point.section.kind === 'spiral' ? smooth((1 - r.up.y) * 4) : 0
     let lookThrough = 0
     let panorama = 0
+    if (r.track.candy) {
+      const before = r.track.at(r.s - 14, r.outside).forward,
+        after = r.track.at(r.s + 26, r.outside).forward
+      const bank = smooth((1 - normal.y) / 0.15)
+      // Aim into the bend while keeping some horizon in sight. Cockpit
+      // mounting above follows the road's full 43° or 49° banking.
+      lookThrough = clamp((before.x * after.z - before.z * after.x) * 0.37, -0.18, 0.18)
+      camera.up.lerp(horizon, 0.46 * bank).normalize()
+    }
     if (r.track.alpine) {
-      const before = r.track.at(r.s - 9).forward,
-        after = r.track.at(r.s + 13).forward
+      const before = r.track.at(r.s - 9, r.outside).forward,
+        after = r.track.at(r.s + 13, r.outside).forward
       lookThrough = (before.x * after.z - before.z * after.x) * 0.25
       const a = r.point.section
       if (a.name === 'Skyline Vista') panorama = smooth((r.s - a.start) / 128) * smooth((a.end - r.s) / 128)
@@ -68,6 +77,7 @@ export function followSky(
     const heading = back.copy(f).multiplyScalar(Math.cos(spin)).addScaledVector(side, Math.sin(spin))
     const arm = (wide ? 10.75 : 7.56) + speed * 0.63 + portrait * 2.23 + (r.air ? 2.1 : 0) + 1.54 * panorama
     const lift =
+      (r.track.candy ? 0.72 : 0) +
       (wide ? 5.21 : 3.45) +
       0.33 * speed +
       0.52 * portrait +

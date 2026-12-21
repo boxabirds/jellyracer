@@ -5,6 +5,7 @@ import {
   type Skyway,
   skyName,
   skyCorners,
+  candyTrack,
   trackCorners,
   towerTrack,
   countryName,
@@ -12,6 +13,7 @@ import {
   alpineName,
   alpineTrack,
 } from './skyway.ts'
+import { extraLength, candyName, roadMetres } from './candy.ts'
 import { roadYaw, skyPilot } from './ride.ts'
 import { mall, mallId } from './mall.ts'
 import { lapIndex, validRounds } from './rounds.ts'
@@ -56,29 +58,16 @@ export const streets = [
       [0, 180],
     ],
   },
-  {
-    name: 'Sugar Rush',
-    key: 'sugar',
-    feature: 'Tight corners',
-    corners: [
-      [0, -60],
-      [-120, -60],
-      [-120, -180],
-      [120, -180],
-      [120, -300],
-      [360, -300],
-      [360, 60],
-      [240, 60],
-      [240, 180],
-      [-120, 180],
-      [-120, 60],
-      [0, 60],
-    ],
-  },
 ]
 
 export const courses = [
   ...streets,
+  {
+    name: candyName,
+    key: 'sugar',
+    feature: 'Candyworks · Twin conveyors',
+    corners: trackCorners(candyTrack),
+  },
   { name: skyName, key: 'skyline', feature: 'Loops · Rolls · Tunnels', corners: skyCorners },
   mall,
   {
@@ -100,6 +89,14 @@ export const courses = [
     corners: trackCorners(alpineTrack),
   },
 ]
+function rangeKm(metres: number, choices: number) {
+  const km = (length: number) => (length / 1000).toFixed(2)
+  return km(metres) + (choices ? '–' + km(metres + extraLength * choices) : '') + ' km'
+}
+export function courseKm(metres: number, laps: number, fork = false) {
+  return rangeKm(metres * laps, fork ? laps : 0)
+}
+
 /** Arcs tangent to the streets. s is arc length from the grid, in metres. */
 export class Circuit {
   mall: boolean
@@ -139,12 +136,17 @@ export class Circuit {
       for (const part of skyway.sections.filter((a) => a.kind === 'turn' && a.start > skyway.exit)) {
         const i = skyway.gates.indexOf(part.end)
         const p = skyway.at((part.start + part.end) / 2)
+        // The two ends of a quarter turn give the intersecting grid lines.
+        const start = skyway.at(part.start),
+          end = skyway.at(part.end)
+        const eastWest = Math.abs(start.forward.x) > Math.abs(start.forward.z)
         this.corners[i] = {
-          ...skyway.approach.point(i === this.gates.length - 3 ? 240 : 0, 60),
+          x: Math.round(eastWest ? end.pos.x : start.pos.x),
+          z: Math.round(eastWest ? start.pos.z : end.pos.z),
           s: p.s,
           heading: roadYaw(p),
-          bend: 1 / 29,
-          turn: 1,
+          bend: part.turn / part.radius,
+          turn: part.turn,
         }
       }
       return
@@ -273,6 +275,19 @@ export class Progress {
   }
   get distance() {
     return (this.round - 1) * this.circuit.length + this.s
+  }
+  // Scoring compares stations. The map counts physical distance on this
+  // lap, plus a range for each belt choice still ahead of the driver.
+  remainingKm(outside = false) {
+    const f = this.circuit.track?.fork
+    const remaining = this.circuit.length * this.rounds - this.distance
+    if (!f) return rangeKm(remaining, 0)
+    const choices = this.rounds - this.round + Number(this.s < f.start)
+    const extra =
+      outside && this.s >= f.start && this.s < f.coast
+        ? roadMetres(f, f.coast, true) - roadMetres(f, this.s, true) - (f.coast - this.s)
+        : 0
+    return rangeKm(remaining + extra, choices)
   }
   get lapStart() {
     return this.splits[(this.round - 1) * this.circuit.gates.length - 1] ?? 0
@@ -416,7 +431,13 @@ export class Progress {
 // A pure-pursuit driver with a braking envelope integrated backwards from
 // each corner. The car only receives throttle, brake and rack inputs.
 // Speed in m/s, braking in m/s² and lateral offset in metres.
-export type RacingLine = { straight: number; line: number; braking: number; evading: boolean }
+export type RacingLine = {
+  outside?: boolean
+  straight: number
+  line: number
+  braking: number
+  evading: boolean
+}
 export class Pilot {
   circuit: Circuit
   stuck = 0

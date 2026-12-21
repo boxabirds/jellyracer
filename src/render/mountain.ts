@@ -94,6 +94,15 @@ export function mountain(track: Skyway, valley: Skyway) {
     const ridge =
       plateau +
       smooth((h - 71) / 101) * (1.8 * Math.sin(x * 0.34 + z * 0.12) + 1.2 * Math.sin(z * 0.43 - x * 0.297))
-    return centre === 0 ? ridge : mix(ridge, meadow.at(x, z), centre)
+    const height = centre === 0 ? ridge : mix(ridge, meadow.at(x, z), centre)
+    // The southeast tidal inlet widens below Alpine's last ridge. The
+    // northern bank follows the last switchback, well clear of the road.
+    const east = -z - 60,
+      south = x - 60
+    const inlet = smooth((south - 176) / 111) * smooth((south - 1020 - 0.47 * Math.max(0, east - 888)) / 136)
+    const cove = 7 * Math.sin(south * 0.042) + 3 * Math.cos(south * 0.122)
+    const shore = mix(606 + cove, 1196, inlet)
+    const channel = smooth((south - 163) / 142) * smooth((shore + 64 - east) / 64)
+    return mix(height, Math.min(height, -13), channel)
   })
 }

@@ -34,10 +34,11 @@ The modelling language is [Sculta](https://github.com/wrong-nebula/sculta). The 
 
 ## One city, eight courses
 
-Mochi Mall on the northwest quay, Pearl Spire, Nova City, the western countryside and the eastern mountains are present in the same scene. The outer roads share a local survey convention. Each district in [world.ts](../src/game/world.ts) has a quarter-turn and a translation that place its roads, cars, rail crossings and scenery on the central grid. The start camera uses the first point and tangent of the selected circuit. The two outside cars determine the centre and width of the shot. It frames the occupied lanes from the first draw and eases into the driver's chase view by 120 ms before the signal.
+Mochi Mall on the northwest quay, Pearl Spire, Nova City, Candyworks, the western countryside and the eastern mountains are present in the same scene. The outer roads share a local survey convention. Each district in [world.ts](../src/game/world.ts) has a quarter-turn and a translation that place its roads, cars, rail crossings and scenery on the central grid. The start camera uses the first point and tangent of the selected circuit. The two outside cars determine the centre and width of the shot. It frames the occupied lanes from the first draw and eases into the driver's chase view by 120 ms before the signal.
 
 | District road | Grid facing | Entry in metres (x, z) | Return (x, z) |
 | --- | --- | --- | --- |
+| Sugar Rush | East from Sugar Pier | 370, 420 | 370, 300 |
 | Spire Dive | North | 0, −348 | 240, −348 |
 | Skyline Rush | South | 0, 348 | −240, 348 |
 | Meadow Run | West | −288, 180 | −288, −60 |
@@ -45,9 +46,9 @@ Mochi Mall on the northwest quay, Pearl Spire, Nova City, the western countrysid
 
 When a car reaches a ramp, the simulation projects its velocity onto the deck tangent and lateral axis. The car's current road determines the suspension, lighting, spray, tunnel acoustics and contact with other cars. Only the selected course awards gates. The low part of each bridge has a solid base in the street collision field. Routing uses that same field to find a clear approach.
 
-[The course map](../src/game/atlas.ts) samples the driving centrelines, tunnel sections and gates. It separates overlapping route colours on shared straights and eases the offsets back towards the turns. **Drive there** plans a path from the current street to the approach side of a ramp, the arcade or the first turn of the three street courses. Each destination is distinct even where starting lines coincide. Switching routes preserves the car, crowd, power-ups and elapsed time.
+[The course map](../src/game/atlas.ts) samples the driving centrelines, tunnel sections and gates. It separates overlapping route colours on shared straights and eases the offsets back towards the turns. **Drive there** plans a path from the current street to the approach side of a ramp, the arcade or the first turn of the two central street courses. Each destination is distinct even where starting lines coincide. Switching routes preserves the car, crowd, power-ups and elapsed time.
 
-The browser checks in [grid-camera.mjs](../scripts/grid-camera.mjs), [atlas.mjs](../scripts/atlas.mjs) and [shared-city.mjs](../scripts/shared-city.mjs) run as part of `npm run test:browser`. They project the cars through the actual camera, exercise touch and keyboard controls, and drive a continuous 27 km trip through Mochi Mall and all four districts. The road trip uses steering, throttle and braking to get back to Sakura Central and checks for resets and position jumps.
+The browser checks in [grid-camera.mjs](../scripts/grid-camera.mjs), [atlas.mjs](../scripts/atlas.mjs) and [shared-city.mjs](../scripts/shared-city.mjs) run as part of `npm run test:browser`. They project the cars through the actual camera, exercise touch and keyboard controls, and drive a continuous 32 km trip through Mochi Mall and all five districts. The road trip uses steering, throttle and braking to get back to Sakura Central and checks for resets and position jumps.
 
 ## Skyline Rush
 
@@ -57,11 +58,21 @@ The browser checks in [grid-camera.mjs](../scripts/grid-camera.mjs), [atlas.mjs]
 
 On the last descent each rival checks the return bends and works backwards from the street handover. The driver budgets braking distance from the current drive ratio and difficulty. This leaves steering grip for uneven standing water on the first street.
 
-## Mall Chase and Spire Dive
+## Mall Chase
 
 Only Mall Chase passes through Mochi Mall. The mall stays open throughout Free Roam and every race. Three streets on the northwest quay extend the grid one block beyond the old seawall. The starting line is at (−360, −228). Drivers cross the west threshold at 93 m and leave through the middle doors at 841 m. The roof and all seven other courses have at least 21 m of centreline clearance. [The mall tests](../tests/mall.test.ts) check the full road width. A separate record key keeps the new splits and best time independent of the previous course while carrying over any trophy.
 
 The shop fronts and the vehicle and pedestrian collision fields use the same aisle coordinates. All 35 moving towers are built from the existing Sculta residents. A strike conserves a separate position, spin and bounce for every tier. The roof attenuates road water, wipers, weather and sound independently of the planar reflection pass. The dry tile shader still reflects vehicles and signs.
+
+## Candyworks
+
+[The factory survey](../src/game/candy.ts) uses city coordinates. The fork and merge have symmetric Bézier approaches. Two circular conveyors sweep the same quarter turn at different radii. Both use the inside line’s distance for station numbers. One metre on the outside arc therefore advances the station by 0.75 m. The shared gate just after the two lines meet keeps lap scoring and split times comparable.
+
+The tyres, clutch and nitro operate relative to the moving surface. The suspension, centripetal force, odometer and speed display use ground velocity. The WebGPU shader moves the treads at the same signed speeds as the two belts. Mode 3 in a deck packet means the outside line and is valid only within the fork. Prediction, contact, recovery and oil slicks all use the selected line.
+
+The chef and wrapped sweets are [Sculta models](../models/candyworks.mjs). Regenerate them with `npm run models -- bonbon confectioner`. The glassy syrup domes and rising bubbles share instanced geometry by flavour. The city chart, guide and minimap use the same branch points as the road.
+
+## Elevated roads and Spire Dive
 
 Each elevated course owns its path, stations, checkpoints and covers. The server uses the room's course to compare the reported station with the gate elevation. This matters where the two spirals share the same horizontal position. During Spire Dive the car follows gravity, aerodynamic drag, braking and lateral controls. A nominal parabola supplies progress along the map. The actual world-space intercept decides whether the car enters the elliptical opening. A street update carries 14 numbers. A car on the selected deck sends 24. A car on a different deck appends its course number so the other clients can draw the detour. The room checks the district bounds and rejects gate or bottle claims from a different road.
 
@@ -174,16 +185,18 @@ Use Node.js 24. Browser tests use the installed Google Chrome through `playwrigh
 | `node scripts/records.mjs` | Win all eight races, follow each next-circuit prompt, check the results on small screens and verify trophies and split times after reload |
 | `node scripts/cursor.mjs` | Check the pointer during free roam, countdown, racing, mouse movement, inactivity, pause, photo mode, route guidance and results. Use `WEBKIT=1` to repeat in WebKit |
 | `node scripts/puddles.mjs` | Drive the same line twice with different water levels and check tyre contact and visible splash particles |
+| `node scripts/candyworks.mjs` | Drive both conveyors in WebGPU and check steering, belt speed, merges and all 12 gates. Use `TOUCH=1` for two simultaneous touches on Gas and steering. Use `LINE=mint` or `LINE=pink` for one run. |
+| `COURSE=2 LAP=1 LAPS=2 node scripts/party.mjs` | Run four clients over two laps against the local Worker. Check that every client sees the same two drivers on each belt. |
 | `node scripts/mall.mjs` | Complete all 11 Mall Chase gates in rain with the rendered street fixtures. Check impacts, door crossings and automatic wipers |
-| `node scripts/rejoin.mjs` | Recover from a wrong turn, a missed gate and a missed ramp. Check 3,658 paths from 59 junctions against the buildings and solid street props |
+| `node scripts/rejoin.mjs` | Recover from a wrong turn, a missed gate and a missed ramp. Check 3,186 paths from 59 junctions against the buildings and solid street props |
 | `node scripts/radio.mjs` | Measure decoded audio on both decks through every race state, shuffle, mute and reload. Set `WEBKIT=1` for a separate WebKit run |
 | `npm run test:traffic` | Clean laps, digital inputs, difficulty combinations, 128 companion trips and 172 accelerated races with city obstacles |
 | `npm run test:races` | Eight real-time browser races with frame timing, gate screenshots and a rematch check |
-| `npm run test:performance` | Measure night rain in two districts and the cockpit, then repeat the Skyline chase with frame limiting disabled |
+| `npm run test:performance` | Measure night rain on the city streets, in Nova City, in the cockpit and at Candyworks. Repeat the Skyline chase with frame limiting disabled |
 | `npm run test:all` | Unit and browser suites, including traffic and real-time races |
 | `node scripts/nitro.mjs` | Four cars, both boost profiles, camera response, cooldown, pause, held keys, both Shift keys and release of one while holding the other |
 | `node scripts/rivals.mjs` | Race all three AI drivers through eight circuits in rain, then compare their finish times on Cruise, Sport and Pro. Set `CAR=1` through `CAR=4` to reserve a car, `WEATHER=3` for clear weather or `COURSE=0` through `COURSE=7` to run one circuit. |
-| `PACE=1.68 node scripts/competition.mjs` | Test a driver using nitro and collected glue in every car on all three original street circuits at all difficulties |
+| `PACE=1.68 node scripts/competition.mjs` | Test a driver using nitro and collected glue in every car on both central street courses and Sugar Rush. Compare circuits at all difficulties |
 | `node scripts/solo-grid.mjs` | Four unique cars, seven viewport sizes, live placings, a two-lap AI win, results order and a clean rematch and Pro eliminations |
 | `node scripts/rounds.mjs` | Three continuous laps, split times, a single podium and the saved lap selector |
 | `node scripts/mirror.mjs` | Compare rear-view pixels for bottles, slicks, glue and smoke on desktop and touch layouts |
@@ -276,6 +289,32 @@ The rally recording starts on the grid with Jelly FM and switches to the dashboa
 The 22.6-second detour recording follows a Ramune RS from the garage through circuit selection and the first gate of Neon Loop. It uses the Pro setting, plays **Lounge** by Julian Harris, changes the weather to Rain and switches to the cockpit before operating the wipers. The driver deliberately misses the turn. The recording checks that the cyan recovery prompt appears, resets through the R key and crosses the correct gate. The output is `captures/detour/detour.mp4` at 1920 × 1080 and 60 fps.
 
 ## Measurements
+
+### Sugar Rush at Candyworks in 1.17.0
+
+[The clearance test](../tests/candy-clearance.test.mjs) checks the factory triangles and both ramp foundations against 1,670 overlapping boxes along the two lines. Each box follows the road banking and spans 16.4 m across the road, from 12 cm above the surface to 5.9 m above it. The test includes the moving sweets, bubbles and chefs at three sample times.
+
+Each row below covers 12 AI laps. The player’s four car choices leave different cars for Mochi, Tora and Sumi. For example, `CAR=1 WEATHER=2 COURSE=2 node scripts/rivals.mjs` reserves the Sakura GT and tests all three difficulty levels in rain. The player stays off the racing line.
+
+| Conditions | Difficulty | Finish range in seconds | Peak km/h | Bottles collected | Nitro tanks spent |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Rain | Cruise | 146.39–156.49 | 392 | 84 | 12 |
+| Rain | Sport | 125.38–134.48 | 419 | 66 | 9 |
+| Rain | Pro | 93.31–100.73 | 490 | 54 | 12 |
+| Clear | Cruise | 145.69–156.92 | 394 | 84 | 8 |
+| Clear | Sport | 124.83–132.31 | 425 | 62 | 12 |
+| Clear | Pro | 91.58–101.65 | 498 | 53 | 12 |
+
+All 72 laps finished without a recovery. Every driver improved from Cruise to Sport and again from Sport to Pro in the same car and weather. The [Free Roam drive](../scripts/shared-city.mjs) covered 32.3 km in one continuous trip through the mall and all five outer districts.
+
+A 26.02 s WebGPU run on an Apple M2 averaged **59.87 FPS** at night in heavy rain. Headless Chrome rendered 1,558 frames with VSync, the radio, engine sound and three rivals active. The median frame interval was 16.6 ms and the 95th percentile was 18.9 ms. Automatic quality varied the render size from 1777 × 1155 to 1881 × 1222. The 1280 × 832 browser viewport used a device pixel ratio of 2. This run covers the approach, both sides of the fork in view and the merge. Other devices and workloads will differ.
+
+To repeat with a local production preview, run
+
+```sh
+URL=http://127.0.0.1:5173/ COURSE=2 VSYNC=1 SECONDS_TO_RUN=26 node scripts/throughput.mjs
+URL=http://127.0.0.1:5173/ COCKPIT=1 RAIN=2 TOUCH=1 node scripts/candyworks.mjs
+```
 
 ### Shared city in 1.16.0
 

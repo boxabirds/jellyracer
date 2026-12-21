@@ -1,0 +1,216 @@
+// Drive the real city joints and both conveyors with WebGPU validation on.
+import { launchBrowser } from './browser.mjs'
+import { mkdirSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { candyId } from '../src/game/candy.ts'
+import { candyTrack as track } from '../src/game/skyway.ts'
+const out = process.env.OUT || 'captures/candyworks'
+const touch = process.env.TOUCH === '1'
+const cockpit = process.env.COCKPIT === '1'
+mkdirSync(out, { recursive: true })
+const browser = await launchBrowser()
+try {
+  for (const outside of process.env.LINE ? [process.env.LINE === 'mint'] : [false, true]) {
+    const name = outside ? 'mint' : 'pink'
+    const [w, h] = touch ? (outside ? [390, 844] : [844, 390]) : [1360, 800]
+    const page = await browser.newPage({
+      viewport: { width: Number(process.env.W || w), height: Number(process.env.H || h) },
+      hasTouch: touch,
+      isMobile: touch,
+    })
+    const errors = []
+    page.on('console', (m) => {
+      if (['error', 'warning'].includes(m.type())) errors.push(m.text().slice(0, 321))
+    })
+    page.on('pageerror', (e) => errors.push(e.message))
+    const url = new URL('/?map=candyworks&view=city&rounds=1', process.env.URL || 'http://127.0.0.1:5173/')
+    await page.goto(url.href)
+    await page.waitForFunction(() => window.game && document.getElementById('boot').hidden)
+    await page.selectOption('#atlasPace', 'Cruise')
+    await page.evaluate(
+      ({ light, rain }) => {
+        game.weather.lighting = light
+        game.weather.preset = rain
+        game.weather.night = +(light === 1)
+        game.select(0)
+        game.frame = (input) => {
+          window.buttons = input
+        }
+      },
+      { light: Number(process.env.LIGHT || (outside ? 1 : 3)), rain: Number(process.env.RAIN || 1) },
+    )
+    await page.click('#atlasRace')
+    await page.waitForFunction(() => game.mode === 'countdown')
+    assert.equal(await page.evaluate(() => game.course), candyId)
+    await page.waitForFunction(() => document.getElementById('district').textContent === 'Sugar Pier')
+    const grid = await page.evaluate(() => game.drivers.map((c) => [c.x, c.z, c.heading]))
+    assert.equal(grid.length, 4)
+    for (const [x, z, heading] of grid) {
+      assert.ok(Math.abs(x - 300) < 1 && Math.abs(z - 420) < 8 && Math.abs(heading - Math.PI / 2) < 0.01)
+    }
+    if (cockpit) {
+      if (touch) await page.tap('#changeView')
+      else await page.keyboard.press('Tab')
+      await page.waitForSelector('#hud.cockpit')
+    }
+    await page.evaluate(async () => {
+      const renderer = stage.renderer
+      const frame = renderer.getAnimationLoop()
+      await renderer.setAnimationLoop(null)
+      stage.motionBlur = false
+      const pilot = new game.pilot.constructor(game.circuit)
+      const coast = { gas: 0, brake: 0, turn: 0, drift: false }
+      const events = game.onEvent
+      const resets = [],
+        paths = {}
+      game.onEvent = (name, ...args) => {
+        if (name === 'reset') resets.push(Math.round(game.lap.s))
+        events(name, ...args)
+      }
+      const fork = game.circuit.track.fork
+      window.sample = () => {
+        frame(game.time * 1000 + 4499)
+        return window.buttons
+      }
+      window.runCandy = async (s) => {
+        let ticks = 0
+        while (game.mode !== 'results' && (game.mode === 'countdown' || game.lap.s < s)) {
+          if (++ticks > 22000) throw Error('Stuck at ' + game.lap.s)
+          let controls = game.mode === 'race' ? pilot.drive(car, game.rival, game.weather.water, 0.97) : coast
+          if (car.ride && car.ride.s > fork.start - 82 && car.ride.s < fork.start + 5) {
+            // Approach the centre, then steer using the actual held inputs.
+            if (car.ride.s >= fork.start - 25) controls = window.buttons
+            else controls.turn = Math.max(-1, Math.min(1, -car.ride.u * 0.21 - 0.14 * car.ride.du))
+          }
+          game.tick(controls)
+          for (const [i, c] of game.drivers.entries())
+            if (c.ride && c.ride.s > fork.belt + 20 && c.ride.s < fork.coast - 20) paths[i] = c.ride.belt
+        }
+        if (game.mode !== 'results') events('reset', 1)
+        for (let i = 0; i < 4; i++) {
+          frame(game.time * 1000 + 4400 + i * 16.67)
+          await renderer.backend.device.queue.onSubmittedWorkDone()
+        }
+        return {
+          s: Math.round(game.lap.s),
+          speed: Math.round(car.speed * 3.6),
+          x: Math.round(car.x),
+          z: Math.round(car.z),
+          outside: car.ride?.outside,
+          belt: car.ride?.belt,
+          paths,
+          resets,
+          mode: game.mode,
+          gates: game.lap.next,
+          finish: game.lap.finish,
+        }
+      }
+    })
+    const steer = outside ? 'KeyA' : 'KeyD'
+    const client = touch ? await page.context().newCDPSession(page) : null
+    async function hold(active) {
+      if (client) {
+        const touchPoints = active
+          ? await page.evaluate(
+              (keys) =>
+                keys.map((key, id) => {
+                  const e = document.querySelector('[data-hold=' + key + ']')
+                  const r = e.getBoundingClientRect()
+                  const x = r.x + r.width / 2,
+                    y = r.y + r.height / 2
+                  if (!e.contains(document.elementFromPoint(x, y))) throw Error('Obstructed ' + key)
+                  return { id, x, y }
+                }),
+              ['KeyW', steer],
+            )
+          : []
+        await client.send('Input.dispatchTouchEvent', {
+          type: active ? 'touchStart' : 'touchEnd',
+          touchPoints,
+        })
+      } else {
+        for (const key of ['KeyW', steer]) await page.keyboard[active ? 'down' : 'up'](key)
+      }
+      const { gas, turn } = await page.evaluate(() => window.sample())
+      assert.equal(gas, Number(active))
+      assert.equal(turn, active ? (outside ? -1 : 1) : 0)
+    }
+    let result
+    const stations = {
+      pier: 23,
+      ramp: 89,
+      climb: 166,
+      bank: 284,
+      straight: 424,
+      under: 657,
+      inlet: 761,
+      channel: 838,
+      works: 1026,
+      choice: 1145,
+      split: track.fork.start - 25,
+      commit: track.fork.start + 5,
+      lead: 1298,
+      vat: 1373,
+      belt: 1472,
+      pour: 1506,
+      outer: 1544,
+      end: 1582,
+      merge: 1689,
+      taffy: 1802,
+      south: 1988,
+      whip: 2197,
+      esses: 2411,
+      wrap: 2621,
+      vista: 2819,
+      high: 3000,
+      overlook: 3206,
+      bay: 3440,
+      drop: 3755,
+      bend: 3990,
+      return: 4168,
+      street: 4280,
+      home: 4440,
+      finish: Math.ceil(track.length),
+    }
+    for (const [id, s] of Object.entries(stations)) {
+      if (
+        process.env.ONLY &&
+        !process.env.ONLY.split(',').includes(id) &&
+        !['split', 'commit', 'finish'].includes(id)
+      )
+        continue
+      result = await page.evaluate((d) => window.runCandy(d), s)
+      if (id === 'split') {
+        assert.equal(await page.getAttribute('#navigation', 'data-belt'), 'fork')
+        if (cockpit && process.env.RAIN === '2')
+          assert.ok(await page.evaluate(() => game.wipers.active && game.wipers.film > 0.5))
+        await hold(true)
+      }
+      console.log(name, id, result.s, result.speed, result.belt || 0, result.paths)
+      await page.screenshot({ path: out + '/' + name + '-' + id + '.jpg', quality: 92 })
+      assert.deepEqual(errors, [])
+      if (id !== 'finish') {
+        assert.equal(result.mode, 'race', id)
+        assert.ok(Math.abs(s - result.s) < 2, id)
+      }
+      if (id === 'commit') {
+        assert.equal(await page.getAttribute('#navigation', 'data-belt'), name)
+        assert.equal(result.outside, outside)
+        await hold(false)
+      }
+      if (id === 'belt') assert.equal(result.outside, outside)
+    }
+    assert.equal(result.mode, 'results')
+    assert.equal(result.gates, track.gates.length)
+    assert.deepEqual(result.resets, [])
+    assert.equal(result.paths[0], outside ? 9 : -6)
+    const rivals = Object.values(result.paths).slice(1)
+    assert.equal(rivals.length, 3)
+    assert.ok(rivals.includes(9) && rivals.includes(-6))
+    assert.ok(result.finish > 45)
+    console.log(name, 'finished in', result.finish.toFixed(2), 's')
+    await page.close()
+  }
+} finally {
+  await browser.close()
+}

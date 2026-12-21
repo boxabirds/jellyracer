@@ -49,7 +49,7 @@ type DeckPose = [
   roll: number,
   pitch: number,
   vertical: number,
-  mode: number,
+  mode: number, // 0 on road, 1 jumping, 2 falling, 3 on the outside conveyor
 ]
 // The last field is only sent while visiting another district during a race.
 export type SkyPose = DeckPose | [...DeckPose, detourCourse: number]

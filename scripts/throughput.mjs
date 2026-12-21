@@ -1,13 +1,14 @@
 // Count complete game renders with and without vsync. Drain the queue at both
 // boundaries so buffered work cannot inflate the rate. This measures the rate
 // of the game loop including simulation and UI, not monitor refresh.
+import { trackFor } from '../src/game/skyway.ts'
 import { chromium } from 'playwright-core'
 import { collectBottles } from './bottles.mjs'
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 const vsync = process.env.VSYNC === '1'
 const course = Number(process.env.COURSE || 0)
-const skyline = course === 3 || course >= 5
+const highway = trackFor(course)
 const browser = await chromium.launch({
   channel: 'chrome',
   headless: true,
@@ -40,7 +41,7 @@ try {
   })
   await page.waitForFunction(
     (s) => game.timer > s,
-    Number(process.env.START_TIME || (skyline ? 10.5 : 1.5)),
+    Number(process.env.START_TIME || (highway?.candy ? 19 : highway ? 10.5 : 1.5)),
     { timeout: 110000 },
   )
   if (process.env.POWERS) {
@@ -117,8 +118,9 @@ try {
   assert.ok(result.simulationSeconds / result.wallSeconds > 0.98)
   assert.deepEqual(diagnostics, [])
   mkdirSync('captures', { recursive: true })
+  const prefix = highway?.candy ? 'candyworks-' : highway ? 'skyline-' : ''
   writeFileSync(
-    process.env.OUT || 'captures/' + (skyline ? 'skyline-' : '') + (vsync ? 'paced.json' : 'throughput.json'),
+    process.env.OUT || 'captures/' + prefix + (vsync ? 'paced.json' : 'throughput.json'),
     JSON.stringify(result, null, 2) + '\n',
   )
 } finally {

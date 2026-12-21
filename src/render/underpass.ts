@@ -13,6 +13,9 @@ export function spireBoulevard() {
   strip(-1200, x - half, portalZ, endZ)
   strip(x + half, 1200, portalZ, endZ)
   strip(-1200, 1200, endZ, 1200)
+  // Continue the reflective bay under both the factory and the wrap.
+  strip(-1200, 2110, 1200, 2460)
+  strip(1200, 2110, endZ, 1200)
   // Extend below the crossing to close both gutters between the
   // chamfered deck and the concrete retaining walls.
   const start = archZ - 12

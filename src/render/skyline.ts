@@ -19,6 +19,7 @@ import { snowSheet, snowWidth } from '../game/snow.ts'
 import countryCode from './country.wgsl?raw'
 import {
   Skyway,
+  candyTrack,
   spire,
   targetZ,
   exitGateZ,
@@ -29,6 +30,7 @@ import {
   type Axis,
   type TrackPoint,
 } from '../game/skyway.ts'
+import { belts, discharge, feed, roadMetres, type Fork } from '../game/candy.ts'
 import { chamfer } from '../game/ride.ts'
 import type { Game } from '../game/game.ts'
 import { clamp, random } from '../game/math.ts'
@@ -105,12 +107,36 @@ const distantProfile = profile.filter(
     Math.abs(u) === 8.87 ||
     (!u && y < 0),
 )
-function deck(frame: TrackPoint, b: Batch, seal: number, edges = profile) {
+function deck(frame: TrackPoint, b: Batch, seal: number, edges = profile, fork?: Fork, outside = false) {
   const start = b.pos.length / 3
+  const lane = outside ? belts.outside : belts.inside
+  const before = fork && frame.s < fork.belt
+  const after = fork && frame.s > fork.coast
   for (const [x, y, rx, ry, mode] of edges) {
     const p = onTrack(frame, x, y + 0.038)
     const n = advance(advance({ x: 0, y: 0, z: 0 }, frame.right, rx), frame.up, ry)
-    emit(b, p, n, x, frame.s, mode, mode ? 1 : seal, 0.078, 0.162)
+    // Each Y-junction has a flush seam until there's space for rails.
+    if (before || after) {
+      const side = outside ? -1 : 1
+      const d = before ? (p.z - feed) * side : (discharge - p.x) * side
+      if (d < 0) {
+        if (before) p.z = feed
+        else p.x = discharge
+        p.y = frame.pos.y + Math.min(0, y) + 0.038
+      }
+    }
+    const velocity = fork && !mode ? lane.velocity : 0
+    emit(
+      b,
+      p,
+      n,
+      x,
+      roadMetres(fork, frame.s, outside),
+      mode,
+      mode ? 1 : seal,
+      velocity,
+      fork ? frame.s - fork.belt : 0,
+    )
   }
   if (start) stitch(b, start, edges.length)
 }
@@ -179,10 +205,10 @@ function footings(group: T.Group, city: T.Material, track: Skyway) {
 }
 
 function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Material, skyway: Skyway) {
-  footings(group, city, skyway)
+  if (!skyway.candy) footings(group, city, skyway)
   const jump = skyway.gap
   const rim = new District()
-  const batch = (a: number, b: number, pipe: boolean) => {
+  const batch = (a: number, b: number, pipe: boolean, fork?: Fork, outside = false) => {
     const segments = Math.ceil((b - a) / 151)
     for (let j = 0; j < segments; j++) {
       const begin = a + ((b - a) * j) / segments,
@@ -192,14 +218,14 @@ function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Materi
       const count = Math.ceil((end - begin) / density)
       for (let k = 0; k <= count; k++) {
         const s = begin + ((end - begin) * k) / count
-        const frame = skyway.at(s)
+        const frame = skyway.at(s, outside)
         if (pipe) tube(frame, geo)
         else if (skyway.dive && s >= jump!.end && s < jump!.end + 141) {
           // The catch ramp rises out of the bottom of the shaft. Begin
           // below the car to accommodate long and short trajectories.
           const f = (jump!.end + 141 - s) / 116
           deck({ ...frame, pos: advance(frame.pos, frame.up, -f * f * 45) }, geo, 1)
-        } else deck(frame, geo, skyway.enclosure(s))
+        } else deck(frame, geo, skyway.enclosure(s), profile, fork, outside)
       }
       const part = new T.Mesh(geo.geometry(), deckMaterial)
       part.layers.set(ACTORS)
@@ -215,7 +241,7 @@ function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Materi
         const n = Math.ceil((end - begin) / 5)
         for (let i = 0; i <= n; i++) {
           const s = begin + ((end - begin) * i) / n
-          deck(skyway.at(s), far, skyway.enclosure(s), distantProfile)
+          deck(skyway.at(s, outside), far, skyway.enclosure(s), distantProfile, fork, outside)
         }
         const silhouette = new T.Mesh(far.geometry(), deckMaterial)
         silhouette.layers.set(ACTORS)
@@ -223,6 +249,13 @@ function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Materi
         group.add(silhouette)
       }
     }
+  }
+  if (skyway.fork) {
+    const fork = skyway.fork
+    batch(skyway.entry, fork.start, false)
+    for (const outside of [false, true]) batch(fork.start, fork.end, false, fork, outside)
+    batch(fork.end, skyway.exit, false)
+    return
   }
   if (jump) {
     batch(skyway.entry, jump.start, false)
@@ -495,6 +528,11 @@ function highRises(group: T.Group, city: T.Material, tiles: Tiles, skyway: Skywa
   const rows = skyway.points.filter(
     (p, i) => !(i % 6) && p.s > skyway.entry && p.s < skyway.exit && p.pos.y > -9,
   )
+  if (!skyway.dive) {
+    // Both highways cross the eastern blocks of Nova at different heights.
+    for (const p of candyTrack.points.filter((q, i) => i % 6 === 0 && q.pos.x < 650 && q.pos.z > 520))
+      rows.push({ ...p, pos: { ...p.pos, x: -p.pos.x, z: -p.pos.z } })
+  }
   const batches = new Map<number, { streets: District; horizon: District }>()
   for (let i = -11; i <= 10; i++)
     for (let j = 0; j < 20; j++) {
@@ -728,7 +766,9 @@ function streets(group: T.Group, stage: Stage, skyway: Skyway) {
     pit.absellipse(41, -(targetZ + 1196), spire.width, spire.reach, 0, Math.PI * 2, false, 0)
     terrain.holes.push(pit)
   }
-  const base = skyway.dive ? new T.ShapeGeometry(terrain, 52) : new T.PlaneGeometry(1580, 1310)
+  const base = skyway.dive
+    ? new T.ShapeGeometry(terrain, 52)
+    : new T.PlaneGeometry(1332, 1310).translate(124, 0, 0)
   const plane = new T.Mesh(base.rotateX(-Math.PI / 2), mat)
   plane.position.set(-41, 0.11, -1196)
   group.add(plane)
@@ -744,12 +784,14 @@ export function buildSkyline(
   const { light } = stage
   // The district scenery is authored facing north. Move the entire neighbourhood
   // with its road, and transform the camera back for local vegetation culling.
-  const skyway = track.dive ? track : new Skyway(track.variant, true)
+  const skyway = track.dive || track.candy ? track : new Skyway(track.variant, true)
   const frame = track.approach
   const group = new T.Group()
   group.name = track.variant
-  group.position.set(frame.x, 0, frame.z)
-  group.rotation.y = -frame.heading
+  if (!track.candy) {
+    group.position.set(frame.x, 0, frame.z)
+    group.rotation.y = -frame.heading
+  }
   const local = new T.PerspectiveCamera()
   const rotation = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), frame.heading)
   const environment = cubeTexture(stage.probe.texture)
@@ -791,12 +833,12 @@ export function buildSkyline(
     : skyway.country
       ? buildValley(group, stage, city, tiles, skyway, valley)
       : undefined
-  if (!skyway.rural) roadFurniture(group, city, tiles, skyway)
-  const buildings = !skyway.rural ? highRises(group, city, tiles, skyway) : undefined
+  if (nova || skyway.dive) roadFurniture(group, city, tiles, skyway)
+  const buildings = nova || skyway.dive ? highRises(group, city, tiles, skyway) : undefined
   const spireUpdate = skyway.dive ? buildSpire(group, city, mat, tiles, skyway) : undefined
   if (nova) hotel(group, city, tiles)
   const traffic = nova ? skyTaxis(group, city) : undefined
-  const plane = skyway.rural ? undefined : streets(group, stage, skyway)
+  const plane = nova || skyway.dive ? streets(group, stage, skyway) : undefined
   // Near the city, draw the bridges, distant terrain and skyline. Trees,
   // mountain switchbacks and fence posts share a group culled as a unit.
   const interior = new T.Group(),
@@ -827,7 +869,13 @@ export function buildSkyline(
     const pos = frame.toLocal(eye.position)
     local.position.set(pos.x, eye.position.y, pos.z)
     buildings?.(local.position)
-    const near = (pos.z < -228 && Math.abs(pos.x) < 760) || game.viewCar.ride?.track === track
+    // The outbound straight and Sugar Drop both see the Alpine bank
+    // from 60 m away. Keep the near terrain and trees across the inlet.
+    const riding = game.viewCar.ride?.track
+    const near =
+      (pos.z < -228 && Math.abs(pos.x) < (track.candy ? 1500 : 760)) ||
+      riding === track ||
+      (track.alpine && riding === candyTrack)
     if (near !== !!interior.parent) {
       if (near) group.add(interior)
       else group.remove(interior)
@@ -850,9 +898,9 @@ export function buildSkyline(
       const pair = i === 0 ? drivers : others
       const grounded = (s: number) => !skyway.dive || s < skyway.gap!.start || s > skyway.gap!.end + 114
       pair.value.set(
-        a?.track === track && !a.air && grounded(a.s) ? a.s : -100,
+        a?.track === track && !a.air && grounded(a.s) ? a.metres + (a.outside ? 10000 : 0) : -100,
         a?.u ?? 0,
-        b?.track === track && !b.air && grounded(b.s) ? b.s : -100,
+        b?.track === track && !b.air && grounded(b.s) ? b.metres + (b.outside ? 10000 : 0) : -100,
         b?.u ?? 0,
       )
     }

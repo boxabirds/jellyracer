@@ -1,4 +1,4 @@
-import { Circuit, courses } from '../game/circuit.ts'
+import { Circuit, courses, courseKm } from '../game/circuit.ts'
 import { difficulties, type Game } from '../game/game.ts'
 import { mod } from '../game/math.ts'
 import type { Records } from '../game/records.ts'
@@ -23,13 +23,18 @@ function outline(course: Circuit) {
   const scale = Math.min(128 / w, 104 / h)
   const x = (a: number) => (77 + (a - l - w / 2) * scale).toFixed(1)
   const y = (a: number) => (64 + (a - t - h / 2) * scale).toFixed(1)
+  const fork = course.track?.fork
+  const second = fork
+    ? 'M' + Array.from(fork.outside.values(), (p) => x(p.pos.x) + ' ' + y(p.pos.z)).join('L')
+    : ''
   const d =
     'M' +
     pts
       .filter((_, i) => !(i % 3))
       .map((p) => x(p.x) + ' ' + y(p.z))
       .join('L') +
-    'Z'
+    'Z' +
+    second
   return `<svg class="courseShape" aria-hidden="true" viewBox="0 0 154 128" fill="none">
     <path d="${d}" stroke="#11092c" stroke-width="9" stroke-linejoin="round"/>
     <path d="${d}" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/>
@@ -44,7 +49,7 @@ function poster(i: number) {
     <img alt="" draggable="false" data-src="/circuits/${courses[i].key}.jpg">
     <div class="posterType"><b>${number(i)}</b> ${courses[i].feature}</div>
     <div class="trackTime" id="best${i}" hidden></div>
-    <div class="posterCopy"><h3>${c.name}</h3><div data-length="${c.length}" data-gates="${c.gates.length}"></div></div>
+    <div class="posterCopy"><h3>${c.name}</h3><div data-length="${c.length}" data-fork="${!!c.track?.fork}" data-gates="${c.gates.length}"></div></div>
     ${outline(c)}
   </article>`
 }
@@ -141,9 +146,9 @@ export class CircuitPicker {
     const laps = this.game.rounds
     for (const card of this.cards) {
       const info = card.querySelector<HTMLElement>('[data-length]')!
-      const km = ((Number(info.dataset.length) * laps) / 1000).toFixed(2)
+      const km = courseKm(Number(info.dataset.length), laps, info.dataset.fork === 'true')
       const detail = laps > 1 ? laps + ' laps' : info.dataset.gates + ' gates'
-      info.innerHTML = `${km} km <i></i> ${detail}`
+      info.innerHTML = `${km} <i></i> ${detail}`
     }
   }
   open(records: Records, clock: (s: number) => string) {

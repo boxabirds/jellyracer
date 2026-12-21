@@ -1,11 +1,13 @@
 import { Car, STEP } from '../src/game/physics.ts'
-import { Circuit, Pilot, Progress } from '../src/game/circuit.ts'
+import { Circuit, Pilot, Progress, streets } from '../src/game/circuit.ts'
 import { hitCity } from '../src/game/collision.ts'
 import { cars } from '../src/game/cars.ts'
-for (const i of [0, 1, 2])
+// Flat street circuits exercise the tyre and barrier model in isolation.
+// The deck tests and scripts/candyworks.mjs drive both factory branches.
+for (const i of streets.keys())
   for (const spec of cars) {
     const track = new Circuit(i)
-    const car = new Car(spec).place(2.35, 12, 0)
+    const car = track.place(new Car(spec), 2.35)
     const driver = new Pilot(track),
       lap = new Progress(track)
     let hits = 0,
