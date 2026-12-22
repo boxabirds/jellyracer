@@ -28,6 +28,10 @@ fn citizen(p:vec3f,eye:vec3f,norm:vec3f,vn:vec3f,pigment:vec4f,dye:vec4f,
   if(mat==6){color=base*1.8;}
   if(mat==7){color=base+reflection*.013;}
   color*=mix(vec3f(1.),vec3f(.713,.831,1.013),night);
+  let indoor=mallFill(p);
+  if(indoor>0.) {
+    color+=base*mallLamps(p.xz)*indoor*(.19+.16*n.y);
+  }
   color+=sqrt(base)*(headlights(p,n,car)+headlights(p,n,rival))*(.91+.64*night);
   color*=mix(.39,1.,smoothstep(.01,.54,p.y));
   let fade=dye.w;

@@ -77,6 +77,8 @@ Only Mall Chase passes through Mochi Mall. The mall stays open throughout Free R
 
 The shop fronts and the vehicle and pedestrian collision fields use the same aisle coordinates. All 35 moving towers are built from the existing Sculta residents. A strike conserves a separate position, spin and bounce for every tier. The roof attenuates road water, wipers, weather and sound independently of the planar reflection pass. The dry tile shader still reflects vehicles and signs.
 
+[Mochi Mall at night](https://jellyracer.away.software/?map=mall&view=city&time=night&rounds=1) stays illuminated across all modes, including Free Roam. The [gallery lighting](../src/render/mall-light.ts) uses the same bay spacing as the pendant fixtures and the same world coordinates for the main view, reflections, cars and shoppers. The shop windows and signs stay lit when the waterfront dims. The [raised Spire paving](../src/render/spire.ts) stops at the back of the pier to keep the north aisle reflective.
+
 ## Candyworks
 
 [The factory survey](../src/game/candy.ts) uses city coordinates. The fork and merge have symmetric Bézier approaches. Two circular conveyors sweep the same quarter turn at different radii. Both use the inside line’s distance for station numbers. One metre on the outside arc therefore advances the station by 0.75 m. The shared gate just after the two lines meet keeps lap scoring and split times comparable.
@@ -213,7 +215,8 @@ Use Node.js 24. Browser tests use the installed Google Chrome through `playwrigh
 | `SWEEP=1 node scripts/candyworks.mjs` | Read the HDR scene at every simulated 60 Hz frame from 230 m before the factory to 90 m beyond the exit. Check both lines and the finish screen |
 | `SWIFTSHADER=1 node scripts/candyworks.mjs` | Run the shorter graphics regression on Chrome’s software WebGPU adapter. The test checks the adapter identity and uses the same game shaders as hardware |
 | `COURSE=2 LAP=1 LAPS=2 node scripts/party.mjs` | Run four clients over two laps against the local Worker. Check that every client sees the same two drivers on each belt. |
-| `node scripts/mall.mjs` | Complete all 11 Mall Chase gates in rain with the rendered street fixtures. Check impacts, door crossings and automatic wipers |
+| `node scripts/mall.mjs` | Complete all 11 Mall Chase gates in rain at sunrise. Check impacts, door crossings, automatic wipers and shop lighting |
+| `NIGHT=1 node scripts/mall.mjs` | Check both rows of illuminated shops in the entrance and north galleries before bloom. Add `COCKPIT=1 TOUCH=1` for a phone-sized cockpit run |
 | `node scripts/rejoin.mjs` | Recover from a wrong turn, a missed gate and a missed ramp. Check 3,186 paths from 59 junctions against the buildings and solid street props |
 | `node scripts/radio.mjs` | Measure decoded audio on both decks through every race state, shuffle, mute and reload. Set `WEBKIT=1` for a separate WebKit run |
 | `npm run test:traffic` | Clean laps, digital inputs, difficulty combinations, 128 companion trips and 172 accelerated races with city obstacles |

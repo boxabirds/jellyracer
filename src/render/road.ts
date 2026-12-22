@@ -5,7 +5,7 @@ import { GROUND, material, shader } from './gpu.ts'
 import { plazas } from '../game/places.ts'
 import { LIMIT_X, LIMIT_Z } from '../game/map.ts'
 import { quayWidth } from '../game/harbour.ts'
-import { arcade } from '../game/mall.ts'
+import { mallLight } from './mall-light.ts'
 import { spireBoulevard } from './underpass.ts'
 import common from './common.wgsl?raw'
 import roadCode from './road.wgsl?raw'
@@ -23,16 +23,12 @@ export function ground(stage: Stage) {
     }`,
     )
     .join('\n')
-  const { left, back, right, front } = arcade
   const location = `fn pad(q:vec2f)->vec4f { ${pads} return vec4f(0.); }
-    fn waterfront()->vec2f {return vec2f(${LIMIT_X + quayWidth},${LIMIT_Z + quayWidth});}
-    fn inMall(q:vec2f)->bool {
-      return all(q>vec2f(${left}., ${back}.)) && all(q<vec2f(${right}., ${front}.));
-    }`
+    fn waterfront()->vec2f {return vec2f(${LIMIT_X + quayWidth},${LIMIT_Z + quayWidth});}`
   const mat = material(
     'Rain on bitumen',
     shader(
-      roadCode + common + location + '\n' + surfaceWater,
+      roadCode + common + mallLight + location + '\n' + surfaceWater,
       positionWorld,
       cameraPosition,
       screenUV,

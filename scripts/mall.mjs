@@ -5,20 +5,28 @@ import { mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { mallId } from '../src/game/mall.ts'
 const out = process.env.OUT || 'captures/mall'
+const night = process.env.NIGHT === '1'
+const cockpit = process.env.COCKPIT === '1'
+const touch = process.env.TOUCH === '1'
 mkdirSync(out, { recursive: true })
 const browser = await launchBrowser()
 try {
-  const page = await browser.newPage({ viewport: { width: 1360, height: 800 } })
+  const page = await browser.newPage({
+    viewport: touch ? { width: 844, height: 390 } : { width: 1360, height: 800 },
+    hasTouch: touch,
+    isMobile: touch,
+  })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => {
     if (['error', 'warning'].includes(m.type())) errors.push(m.text().slice(0, 240))
   })
-  await page.goto(new URL('/?map=mall&view=city&rounds=1', process.env.URL || 'http://127.0.0.1:5173/').href)
+  const url = new URL('/?map=mall&view=city&rounds=1', process.env.URL || 'http://127.0.0.1:5173/')
+  url.searchParams.set('time', night ? 'night' : 'morning')
+  await page.goto(url.href)
   await page.waitForFunction(() => window.game && document.getElementById('boot').hidden)
   await page.selectOption('#atlasPace', 'Cruise')
   await page.evaluate(() => {
-    game.weather.lighting = 3
     game.weather.preset = 2
     game.weather.rain = 0.944
     game.select(3)
@@ -27,6 +35,12 @@ try {
   await page.click('#atlasRace')
   await page.waitForFunction(() => game.mode === 'countdown')
   assert.equal(await page.evaluate(() => game.course), mallId)
+  assert.equal(await page.evaluate(() => game.weather.period), night ? 1 : 3)
+  if (cockpit) {
+    if (touch) await page.tap('#changeView')
+    else await page.keyboard.press('Tab')
+    await page.waitForSelector('#hud.cockpit')
+  }
   await page.evaluate(async () => {
     const renderer = stage.renderer
     const frame = renderer.getAnimationLoop()
@@ -95,6 +109,37 @@ try {
     console.log(name, result.s, result.x, result.z, result.cover ? 'sheltered' : 'exposed', result.stacks)
     await page.screenshot({ path: out + '/' + name + '.jpg', quality: 93 })
     assert.deepEqual(errors, [])
+    if (name === 'stacks' || name === 'north') {
+      // Read the two rows of shop fronts before bloom and HUD compositing.
+      // A few very bright strips or headlamps must not mask a dark store.
+      const light = await page.evaluate(async () => {
+        const target = stage.sceneTarget
+        const { width, height } = target
+        const raw = await stage.renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height)
+        const hdr = new Float16Array(raw.buffer, raw.byteOffset, raw.byteLength / 2)
+        const stride = Math.ceil(width / 32) * 128
+        return [0.14, 0.7].map((left) => {
+          let count = 0,
+            lit = 0,
+            bright = 0
+          for (let y = Math.floor(height * 0.31); y < height * 0.51; y++)
+            for (let x = Math.floor(width * left); x < width * (left + 0.16); x++) {
+              const i = y * stride + 4 * x
+              const luma = 0.213 * hdr[i] + 0.715 * hdr[i + 1] + 0.072 * hdr[i + 2]
+              if (!Number.isFinite(luma)) throw Error('Invalid shop lighting')
+              if (luma > 0.08) lit++
+              if (luma > 0.56) bright++
+              count++
+            }
+          return { lit: lit / count, bright: bright / count }
+        })
+      })
+      console.log(name, 'shop lighting', light.map(({ lit }) => Math.round(100 * lit) + '%').join(' / '))
+      for (const side of light) {
+        assert.ok(side.lit > 0.36, name + ' shop front too dark')
+        assert.ok(side.bright > 0.008 && side.bright < 0.42, name + ' shop lights missing or blown out')
+      }
+    }
     const inside = s >= 100 && s < 841
     assert.equal(result.cover, +inside, name)
     if (name !== 'finish') {

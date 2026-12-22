@@ -13,7 +13,7 @@ import {
   vec2,
   vec3,
 } from 'three/tsl'
-import { buildSpire } from './spire.ts'
+import { buildSpire, spirePaving } from './spire.ts'
 import { ruralTerrain } from '../game/terrain.ts'
 import { islands } from '../game/harbour.ts'
 import { arcade } from '../game/mall.ts'
@@ -783,37 +783,13 @@ function streets(group: T.Group, stage: Stage, skyway: Skyway) {
       stage.light.weather,
     ),
   )
-  const { spire: north, nova: south } = islands
-  const width = (north.east - north.west) / 2,
-    depth = (north.south - north.north) / 2
-  const cx = (north.west + north.east) / 2,
-    cz = (north.north + north.south) / 2
-  const terrain = new T.Shape()
-  terrain.moveTo(-width, -depth)
-  terrain.lineTo(-width, depth)
-  // Leave the pier at sea level. The raised island paving would otherwise
-  // cut through the terrazzo at the back of the north gallery.
-  if (skyway.dive) {
-    const edge = cz - arcade.back
-    terrain.lineTo(arcade.left - cx, depth)
-    terrain.lineTo(arcade.left - cx, edge)
-    terrain.lineTo(arcade.right - cx, edge)
-    terrain.lineTo(arcade.right - cx, depth)
-  }
-  terrain.lineTo(width, depth)
-  terrain.lineTo(width, -depth)
-  terrain.closePath()
-  if (skyway.dive) {
-    const pit = new T.Path()
-    pit.absellipse(-cx, cz - targetZ, spire.width, spire.reach, 0, Math.PI * 2, false, 0)
-    terrain.holes.push(pit)
-  }
+  const { nova } = islands
   const base = skyway.dive
-    ? new T.ShapeGeometry(terrain, 52)
-    : new T.PlaneGeometry(south.east - south.west, south.south - south.north)
-  const plane = new T.Mesh(base.rotateX(-Math.PI / 2), mat)
-  if (skyway.dive) plane.position.set(cx, 0.11, cz)
-  else plane.position.set(-(south.east + south.west) / 2, 0.11, -(south.north + south.south) / 2)
+    ? spirePaving()
+    : new T.PlaneGeometry(nova.east - nova.west, nova.south - nova.north).rotateX(-Math.PI / 2)
+  const plane = new T.Mesh(base, mat)
+  if (skyway.dive) plane.position.y = 0.11
+  else plane.position.set(-(nova.east + nova.west) / 2, 0.11, -(nova.north + nova.south) / 2)
   group.add(plane)
   return plane
 }

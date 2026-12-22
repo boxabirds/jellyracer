@@ -74,7 +74,11 @@ fn confection(p:vec3f,eye:vec3f,local:vec3f,normal:vec3f,vn:vec3f,dye:vec4f,
   let sunspot=pow(max(0.,dot(r,sun)),190.);
   let stray=pow(max(0.,dot(r,sun)),21.);
   let key=mix(vec3f(.925,.812,1.),vec3f(.473,.757,1.31),night);
-  let light=key*(.235+.19*n.y+incident*.665)+mix(vec3f(.52,.177,.14),vec3f(.217,.479,.94),night)*back;
+  var light=key*(.235+.19*n.y+incident*.665)+mix(vec3f(.52,.177,.14),vec3f(.217,.479,.94),night)*back;
+  let indoor=mallFill(p);
+  if(indoor>0.) {
+    light+=indoor*mallLamps(p.xz)*(.36+.28*n.y);
+  }
   let concave=smoothstep(.43,.98,-n.y);
   let edge=exp(-abs(cosI-.27)*9.);
   let film=exp(-pow(abs(r.y-.51)*32.,2.))*smoothstep(.14,.79,abs(r.x));

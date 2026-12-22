@@ -1,5 +1,7 @@
 import * as T from 'three/webgpu'
 import { onTrack, spire, targetZ, quay, exitGateZ, type Axis, type Skyway } from '../game/skyway.ts'
+import { arcade } from '../game/mall.ts'
+import { islands } from '../game/harbour.ts'
 import { mix, smooth, TAU } from '../game/math.ts'
 import { ACTORS } from './gpu.ts'
 import { District } from './district.ts'
@@ -15,6 +17,26 @@ const ink = 0x26154a,
 const ring = new T.TorusGeometry(1, 0.01, 7, 76).rotateX(Math.PI / 2)
 function halo(d: District, x: number, y: number, z: number, r: number, h: number, c: number, k: number) {
   d.part(ring, c, k, d.place(x, y, z, r, h * 50, r))
+}
+
+// The raised streets meet the pier at the back of Mochi Mall. Author the
+// outline in (world X, -world Z) so the notch follows its southern edge.
+export function spirePaving() {
+  const { west, east, north, south } = islands.spire
+  const ground = new T.Shape()
+  ground.moveTo(west, -south)
+  ground.lineTo(west, -north)
+  ground.lineTo(east, -north)
+  ground.lineTo(east, -south)
+  ground.lineTo(arcade.right, -south)
+  ground.lineTo(arcade.right, -arcade.back)
+  ground.lineTo(arcade.left, -arcade.back)
+  ground.lineTo(arcade.left, -south)
+  ground.closePath()
+  const pit = new T.Path()
+  pit.absellipse(0, -targetZ, spire.width, spire.reach, 0, Math.PI * 2, false, 0)
+  ground.holes.push(pit)
+  return new T.ShapeGeometry(ground, 52).rotateX(-Math.PI / 2)
 }
 
 function shaft(

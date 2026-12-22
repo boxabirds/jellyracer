@@ -15,6 +15,9 @@ fn district(p:vec3f,eye:vec3f,normal:vec3f,dye:vec4f,uv:vec2f,sun:vec3f,wx:vec4f
   let sunny=mix(vec3f(.071,.103,.205),beam,nl*nl*sunlit*(1.-wx.w));
   let moon=mix(vec3f(.014,.022,.093),vec3f(.129,.246,.613),nl*nl*sunlit*(1.-wx.w));
   let lit=mix(sunny,moon,night);
+  // The marquee and the hanging mascots project past the actual roof.
+  // Keep the arcade open at night even when the surrounding quay goes dark.
+  let mall=smoothstep(-8.,-5.,mallMargin(p.xz))*(1.-smoothstep(17.,21.,p.y));
   let height=clamp((p.y+1.8)*.034,0.,1.);
   let baseAmbient=mix(vec3f(.17,.123,.352),vec3f(.234,.296,.583),height)*(1.-night*.723);
   let gradientX=dpdx(uv);
@@ -60,7 +63,10 @@ fn district(p:vec3f,eye:vec3f,normal:vec3f,dye:vec4f,uv:vec2f,sun:vec3f,wx:vec4f
     let glass=vec3f(.183,.192,.43)*(.491+neon*.352+.446*r.y);
     let beam=exp(-abs(xy.y-.015)*17.);
     let rail=smoothstep(.0,.042,xy.y)*(1.-smoothstep(.89,.98,xy.y));
-    rgb=mix(interior*c*.58,glass,.187+.664*f)+vec3f(.084,.076,.15)*beam;
+    // Backlit counters and a warm row of downlights behind each pane.
+    let display=interior*c*(.58+mall*.984);
+    let bulbs=vec3f(1.42,.82,.418)*mall*lamp;
+    rgb=mix(display+bulbs,glass,.187+.664*f)+vec3f(.084,.076,.15)*beam;
     rgb=rgb*(.501+.499*rail)+vec3f(.008,.004,.029);
   }else if(k< -7.5){
     let pixels=textureSampleGrad(art,s,uv,gradientX,gradientY).rgb;
@@ -150,12 +156,16 @@ fn district(p:vec3f,eye:vec3f,normal:vec3f,dye:vec4f,uv:vec2f,sun:vec3f,wx:vec4f
   } else if(k>.01) {
     rgb+=c*k;
   }
-  let foot=.47+.53*smoothstep(-.22,2.7,p.y);
-  let shutdown=night*unlitZone(p);
+  if(mall>0. && k> -6.5){
+    let fill=mallLamps(p.xz)*(.31+.19*n.y);
+    rgb+=mall*c*fill;
+  }
+  let foot=mix(.47+.53*smoothstep(-.22,2.7,p.y),.8+.047*smoothstep(.1,1.5,p.y),mall);
+  let shutdown=night*unlitZone(p)*(1.-mall);
   // Keep reflected light in the domain of the headlamp response.
   // One bad sample here is picked up by several wet-road filter taps.
   rgb=max(vec3f(0.),rgb*(1.-shutdown*.838));
   rgb+=(headlights(p,n,car)+headlights(p,n,rival))*(.396+sqrt(rgb))*(1.+night*.643+shutdown*.73);
-  rgb*=foot*mix(vec3f(.756,.827,.944),vec3f(1.09,1.028,.975),sunlit);
+  rgb*=foot*mix(vec3f(.756,.827,.944),vec3f(1.09,1.028,.975),mix(sunlit,.82,mall));
   return vec4f(mist(rgb,p,eye,sun,wx,night),1.);
 }

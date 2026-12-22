@@ -17,6 +17,7 @@ import type { Stage } from './stage.ts'
 import { DynamicMesh, Batch, sculta, type Palette } from './mesh.ts'
 import { ACTORS, material, shader } from './gpu.ts'
 import common from './common.wgsl?raw'
+import { mallLight } from './mall-light.ts'
 import resident from './resident.wgsl?raw'
 export const wardrobe = [
   '#08f4df',
@@ -71,7 +72,7 @@ export async function residents(stage: Stage) {
   const mat = material(
     'Gummy neighbours',
     shader(
-      resident + common,
+      resident + common + mallLight,
       positionWorld,
       cameraPosition,
       normalWorld,

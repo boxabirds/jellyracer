@@ -23,6 +23,7 @@ import { Batch, sculta, type Palette, type Part } from './mesh.ts'
 import type { Stage } from './stage.ts'
 import frost from './frost.wgsl?raw'
 import common from './common.wgsl?raw'
+import { mallLight } from './mall-light.ts'
 import elastic from './elastic.wgsl?raw'
 import gelCode from './gel.wgsl?raw'
 import carCode from './car.wgsl?raw'
@@ -212,7 +213,7 @@ export class Vehicle {
     const gel = material(
       spec.name + ' jelly',
       shader(
-        gelCode + frost + common,
+        gelCode + frost + common + mallLight,
         positionWorld,
         cameraPosition,
         positionGeometry,

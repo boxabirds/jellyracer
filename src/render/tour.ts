@@ -17,6 +17,7 @@ import { ACTORS, material, shader } from './gpu.ts'
 import { Batch, sculta } from './mesh.ts'
 import { makeTrail } from './trail.ts'
 import common from './common.wgsl?raw'
+import { mallLight } from './mall-light.ts'
 import resident from './resident.wgsl?raw'
 
 export function jellyMaterial(stage: Stage) {
@@ -25,7 +26,7 @@ export function jellyMaterial(stage: Stage) {
   const painted = material(
     'Jelly collectibles',
     shader(
-      resident + common,
+      resident + common + mallLight,
       positionWorld,
       cameraPosition,
       normalWorld,

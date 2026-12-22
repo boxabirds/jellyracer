@@ -27,6 +27,7 @@ import type { Stage } from './stage.ts'
 import cityCode from './city.wgsl?raw'
 import orchard from './orchard.wgsl?raw'
 import common from './common.wgsl?raw'
+import { mallLight } from './mall-light.ts'
 
 const navy = 0x181738,
   chrome = 0x6782b1,
@@ -81,7 +82,7 @@ export async function metropolis(stage: Stage) {
   const mat = material(
     'Jelly district',
     shader(
-      cityCode + common,
+      cityCode + common + mallLight,
       positionWorld,
       cameraPosition,
       normalWorld,

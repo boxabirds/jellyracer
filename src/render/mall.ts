@@ -5,6 +5,7 @@ import { CITY, DETAILS, SHADOW } from './gpu.ts'
 import type { Stage } from './stage.ts'
 import type { Obstacle } from '../game/collision.ts'
 import { arcade } from '../game/mall.ts'
+import { galleryLength, frontLength, bayCount } from './mall-light.ts'
 import { northPier, BLOCK } from '../game/map.ts'
 import { TAU } from '../game/math.ts'
 
@@ -91,10 +92,10 @@ function gallery(
   z: number,
   rot: number,
   seed: number,
-  span = 88,
+  span = galleryLength,
 ) {
-  const width = span / Math.round(span / 12.5)
-  const bays = Math.round(span / width)
+  const bays = bayCount(span)
+  const width = span / bays
   const trim = flavours[seed % 6]
   for (const side of [-1, 1]) {
     d.at(x + side * Math.sin(rot) * 14.91, z + side * Math.cos(rot) * 14.91, rot + (side === 1 ? Math.PI : 0))
@@ -159,12 +160,15 @@ function gallery(
     if (k % 2) {
       const lateral = (k % 4 === 1 ? 1 : -1) * 3.4
       d.post(dx, 14.693, lateral, 0.052, 3.5, navy)
-      d.ball(dx, 12.85, lateral, 1.116, 1.35, 1.116, flavours[(k + seed) % 6])
+      d.ball(dx, 12.85, lateral, 1.116, 1.35, 1.116, flavours[(k + seed) % 6], 1.36)
       d.post(dx, 12.85, lateral, 1.14, 0.113, milk, 2.45)
+      d.ball(dx, 11.73, lateral, 0.68, 0.44, 0.68, milk, 3.4)
     }
   }
   if (span < 80) return
   d.slab(0, 6.33, 0, 4.91, 0.864, 24.51, 1.61, 0.32, grape, -2)
+  // Travelling under the footbridge briefly hides the ceiling fixtures.
+  for (let i = -3; i <= 3; i++) d.box(0, 5.886, i * 3.4, 3.35, 0.07, 0.23, milk, 2.42)
   for (const dir of [-1, 1]) {
     d.box(2.28 * dir, 6.05, 0, 0.19, 0.137, 23.6, trim, 2.3)
     d.rod([2.286 * dir, 7.8, -11], [2.286 * dir, 7.8, 11], 0.084, lemon, 1.7)
@@ -176,7 +180,7 @@ function gallery(
 
 // Display windows for the long wall facing the western ferry channel.
 function promenade(d: District, tiles: Record<string, Tile[]>) {
-  d.at(arcade.west - 16.14, arcade.front - 41.5, -quarters)
+  d.at(arcade.west - 16.14, arcade.front - frontLength / 2, -quarters)
   for (let i = 0; i < 8; i++) {
     const x = (i - 3.5) * 9.85
     const brand = [7, 10, 2, 13, 3, 1, 14, 6][i]
@@ -255,9 +259,9 @@ export function buildMall(stage: Stage, mat: T.Material, tiles: Record<string, T
   const { west, middle, east, north, cross, front } = arcade
   let section = 0
   for (const x of northPier.lanes) {
-    for (const z of [north + BLOCK / 2, front - 41.5]) {
+    for (const z of [north + BLOCK / 2, front - frontLength / 2]) {
       const d = new District()
-      gallery(d, tiles, walls, x, z, quarters, section++, z < cross ? 88 : 83)
+      gallery(d, tiles, walls, x, z, quarters, section++, z < cross ? galleryLength : frontLength)
       if (x === west && z > cross) promenade(d, tiles)
       add(d)
     }
@@ -285,8 +289,10 @@ export function buildMall(stage: Stage, mat: T.Material, tiles: Record<string, T
       for (let i = 0; i < 3; i++) {
         const r = 4.43 + i * 2.62
         const h = 10 + i * 2.34
-        d.post(0, h, 0, r, 0.456, flavours[(i + (x - west) / BLOCK) % 6], -2)
+        const shade = flavours[(i + (x - west) / BLOCK) % 6]
+        d.post(0, h, 0, r, 0.456, shade, -2)
         d.post(0, h - 0.18, 0, r + 0.079, 0.162, milk, 1.91)
+        d.post(0, h - 0.28, 0, r - 0.21, 0.09, shade, 0.32)
         for (let j = 0; j < 12; j++) {
           const a = (TAU * j) / 12
           d.ball(Math.sin(a) * r, h - 0.43, Math.cos(a) * r, 0.357, 0.646, 0.357, flavours[(j + i) % 6])

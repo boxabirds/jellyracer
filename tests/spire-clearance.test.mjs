@@ -1,9 +1,25 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three/webgpu'
-import { towerTrack as track, onTrack } from '../src/game/skyway.ts'
+import { arcade } from '../src/game/mall.ts'
+import { towerTrack as track, onTrack, spire, targetZ } from '../src/game/skyway.ts'
 import { District } from '../src/render/district.ts'
-import { buildSpirePiers } from '../src/render/spire.ts'
+import { buildSpirePiers, spirePaving } from '../src/render/spire.ts'
+
+test('Island paving leaves the reflective mall floor and the Spire landing hole open', () => {
+  const paving = new T.Mesh(spirePaving())
+  const ray = new T.Raycaster()
+  const paved = (x, z) => {
+    ray.set(new T.Vector3(x, 2, z), new T.Vector3(0, -1, 0))
+    return ray.intersectObject(paving, false).length > 0
+  }
+  for (const x of [arcade.west, arcade.middle, arcade.east]) {
+    assert.equal(paved(x, arcade.north - 8), false)
+    assert.equal(paved(x, arcade.back - 1), true)
+  }
+  assert.equal(paved(0, targetZ), false)
+  assert.equal(paved(spire.width + 1, targetZ), true)
+})
 
 const vec = (p) => new T.Vector3().copy(p)
 // Read the axes of the actual transformed cylinders. A brace is grounded

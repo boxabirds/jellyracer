@@ -21,7 +21,8 @@ fn boulevard(p:vec3f,eye:vec3f,screen:vec2f,wx:vec4f,sun:vec3f,night:f32,car:vec
   let wear=textureSample(noise,ns,roadUV*vec2f(.62,.005));
   // Wave slopes displace the same planar radiance as the wet boulevard.
   // The near field ripples travel diagonally against the harbour swell.
-  let indoor=inMall(q);
+  let margin=mallMargin(q);
+  let indoor=margin>0.;
   if(!indoor && any(abs(q)>waterfront())){
     let w=textureSampleLevel(noise,ns,q*.051+wx.x*vec2f(.011,-.005),2.).b;
     let shift=textureSampleLevel(noise,ns,q*.172+wx.x*vec2f(-.015,.022),1.).rg-.5;
@@ -149,19 +150,23 @@ fn boulevard(p:vec3f,eye:vec3f,screen:vec2f,wx:vec4f,sun:vec3f,night:f32,car:vec
     let tiles=textureSampleLevel(mirror,ms,uvTile,0.).rgb*.6+
           .2*(textureSampleLevel(mirror,ms,uvTile+vec2f(0.,.0038),0.).rgb+
               textureSampleLevel(mirror,ms,uvTile-vec2f(0.,.0038),0.).rgb);
-    let poolLight=vec3f(.964,.81,.986)+vec3f(.21,.07,.12)*cos(dist*.55);
-    color=mix(base*poolLight,tiles,.125+.51*fresnel(.046,view.y))+gold*vec3f(1.16,.613,.228);
+    let poolLight=mallLamps(q);
+    color=mix(base*poolLight,tiles,.128+.407*fresnel(.046,view.y))+gold*vec3f(1.16,.613,.228);
   }
   // Shade every contact footprint, including during a side-by-side bump.
-  let a=carPool(q,car,paint,night);
-  let b=carPool(q,other,rivalPaint,night);
-  let intensity=.63+.28*glass+.19*night+.22*coarseness;
+  // Under the lights the dry polished floor reflects a softer headlamp
+  // beam. Keep paint spill and brake lights distinct at the threshold.
+  let sheltered=smoothstep(-3.,4.,margin);
+  let beam=1.-.72*sheltered;
+  let a=carPool(q,car,paint,night,beam);
+  let b=carPool(q,other,rivalPaint,night,beam);
+  let intensity=.63+.28*glass*(1.-sheltered)+.19*night+.22*coarseness;
   color=color*(a.a*b.a)+(a.rgb*b.a+b.rgb*a.a)*intensity;
   if(third.x<9000.){
-    let c=carPool(q,third,thirdPaint,night);
+    let c=carPool(q,third,thirdPaint,night,beam);
     color=color*c.a+c.rgb*a.a*b.a*intensity;
     if(fourth.x<9000.){
-      let d=carPool(q,fourth,fourthPaint,night);
+      let d=carPool(q,fourth,fourthPaint,night,beam);
       color=color*d.a+d.rgb*a.a*b.a*c.a*intensity;
     }
   }
@@ -203,7 +208,7 @@ fn streetIron(uv:vec2f,aa:f32)->vec2f {
   }
   return vec2f(0.);
 }
-fn carPool(point:vec2f,pose:vec4f,hue:vec3f,night:f32) -> vec4f {
+fn carPool(point:vec2f,pose:vec4f,hue:vec3f,night:f32,beam:f32) -> vec4f {
   let c=cos(pose.z);
   let s=sin(pose.z);
   let u=point-pose.xy;
@@ -219,5 +224,5 @@ fn carPool(point:vec2f,pose:vec4f,hue:vec3f,night:f32) -> vec4f {
   let lampRange=smoothstep(1.9,3.88,-l.y)*smoothstep(-reach,-4.,l.y);
   let head=vec3f(.212,.359,.51)*lampRange
     *exp(-pow(abs(l.x-.747)/(1.12+abs(l.y)*.173),2.))*(1.+night*.463)/(1.+night*.0019*span*span);
-  return vec4f(rear*(.31+pose.w*.62)+led*.163*footprint+head,ao);
+  return vec4f(rear*(.31+pose.w*.62)+led*.163*footprint+head*beam,ao);
 }
