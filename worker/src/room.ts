@@ -455,7 +455,7 @@ export class RaceRoom {
         if (
           pose.length === 25 ||
           !item ||
-          !touches(item, pose[0], pose[1], pose[14], pose[15], 0.01) ||
+          !touches(item, pose[0], pose[1], pose[14], pose[15], pose[23] === 3, 0.01) ||
           !collect(kit, item)
         )
           return

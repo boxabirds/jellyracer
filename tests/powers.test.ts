@@ -23,15 +23,15 @@ test('Every circuit offers all four powers, with steadily more refills at easier
       for (const item of map) {
         assert.ok(item.s < c.length)
         assert.equal(map[item.id], item)
-        const road = c.sample(item.s)
+        const road = item.outside ? c.track!.at(item.s, true).pos : c.sample(item.s)
         assert.ok(Math.hypot(item.x - road.x, item.z - road.z) < 2.25)
         if (item.deck) {
           const track = c.track!
-          const p = track.at(item.s)
+          const p = track.at(item.s, item.outside)
           assert.ok(p.up.y > 0.82 && Math.abs(p.pos.y - item.y) < 1.5)
           if (track.gap) assert.ok(item.s < track.gap.start || item.s > track.gap.end)
-          assert.ok(touches(item, item.x, item.z, item.s, item.u))
-          assert.ok(!touches(item, item.x, item.z, item.s + 45, item.u))
+          assert.ok(touches(item, item.x, item.z, item.s, item.u, item.outside))
+          assert.ok(!touches(item, item.x, item.z, item.s + 45, item.u, item.outside))
           assert.ok(!touches(item, item.x, item.z))
         } else {
           assert.ok(touches(item, item.x, item.z))

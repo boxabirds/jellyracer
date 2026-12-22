@@ -145,11 +145,14 @@ export class Rival implements Driver, RacingLine {
   private seekBottle(field: PowerField, time: number) {
     const { car, lap } = this
     const { kit } = field.rival(car)
-    const reach = clamp(car.speed * 2.1, 58, 130)
+    const outside = !!car.ride?.outside
+    const scale = outside ? (car.ride?.track.fork?.rail?.ratio ?? 1) : 1
+    const reach = clamp(car.speed * 2.1, 58, 130) * scale
     if (time >= this.scanAt) {
       this.scanAt = time + 0.15
       this.bottle = field.items.find(
         (p) =>
+          !!p.outside === outside &&
           p.s > lap.s &&
           p.s - lap.s < reach &&
           (p.kind === 0 || this.profile.name === 'Sumi' || (this.profile.name === 'Tora' && p.kind === 2)) &&
@@ -159,7 +162,7 @@ export class Rival implements Driver, RacingLine {
       )
     }
     const target = this.bottle
-    if (!target || target.s <= lap.s || target.deck !== !!car.ride) return 0
+    if (!target || target.s <= lap.s || target.deck !== !!car.ride || !!target.outside !== outside) return 0
     const offset = this.profile.name === 'Sumi' ? target.u : target.u * 0.63
     return offset * smooth((reach - (target.s - lap.s)) / (0.48 * reach))
   }

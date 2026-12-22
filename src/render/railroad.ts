@@ -5,7 +5,7 @@ import { bankHeight } from '../game/terrain.ts'
 import { random } from '../game/math.ts'
 import { ACTORS, artTexture, canvas2d } from './gpu.ts'
 import { District } from './district.ts'
-import { Batch, type Palette, type Part } from './mesh.ts'
+import type { Palette, Part } from './mesh.ts'
 import type { makeSigns } from './signs.ts'
 import type { Stage } from './stage.ts'
 
@@ -197,8 +197,13 @@ function stacks(group: T.Group, mat: T.Material, tiles: Tiles) {
   }
 }
 
-// The rail heads sit just proud of the road. Each pair of sleepers is
-// instanced along X, including the two ungated level crossings.
+const gauge = 1.04
+const railHead = 0.072
+const crossingHalf = 9
+
+// Keep a continuous running surface from the tunnels to the station.
+// The rail heads stand 34 mm above the road, 12 mm above the crossing
+// panels. Sleepers stop at the edge of each level crossing.
 function steelwork(group: T.Group, mat: T.Material) {
   const d = new District()
   const start = yard.mouthW,
@@ -206,22 +211,27 @@ function steelwork(group: T.Group, mat: T.Material) {
     len = end - start,
     mid = (start + end) * 0.5
   d.at(mid, z)
-  d.box(0, y - 0.28, 0, len, 0.48, 9.33, navy)
+  d.box(0, y - 0.22, 0, len, 0.48, 9.33, navy)
   const pair = new District()
   for (const { side } of services) {
     pair.box(0, 0, side, 0.32, 0.06, 3.68, 0x645078)
     for (const k of [-1, 1]) {
-      const u = side + k * 1.04
-      d.box(0, y + 0.074, u, len, 0.1, 0.168, ink)
-      d.box(0, y + 0.126, u, len, 0.044, 0.136, silver)
-      d.box(0, y + 0.145, u + 0.052 * k, len, 0.025, 0.027, pearl, 1.4)
-      pair.box(0, 0.037, u, 0.21, 0.046, 0.4, steel)
+      const u = side + k * gauge
+      d.box(0, y + 0.008, u, len, 0.1, 0.316, 0x130e2f)
+      d.box(0, y + railHead - 0.022, u, len, 0.044, 0.136, silver)
+      d.box(0, y + railHead, u + 0.052 * k, len, 0.012, 0.027, pearl, 1.1)
+      pair.box(0, 0.02, u, 0.21, 0.046, 0.4, steel)
     }
   }
   const count = Math.ceil(len / 1.21)
   const sleepers = new T.InstancedMesh(pair.geometry(), mat, count)
   const m = new T.Matrix4()
-  for (let i = 0; i < count; i++) sleepers.setMatrixAt(i, m.makeTranslation(start + 1.21 * i, y + 0.037, z))
+  sleepers.count = 0
+  for (let i = 0; i < count; i++) {
+    const x = start + 1.21 * i
+    if (Math.min(Math.abs(x - east), Math.abs(x - west)) < crossingHalf + 0.16) continue
+    sleepers.setMatrixAt(sleepers.count++, m.makeTranslation(x, y + 0.025, z))
+  }
   group.add(sleepers)
   for (let x = start + 30; x < end - 10; x += 47.5) {
     if ([east, west].some((c) => Math.abs(x - c) < 139)) continue
@@ -239,6 +249,25 @@ function steelwork(group: T.Group, mat: T.Material) {
 
 function crossing(group: T.Group, mat: T.Material, x: number) {
   const d = new District()
+  // Recessed rubber panels leave a narrow channel either side of
+  // each rail. The edge studs frame the driveable width at night.
+  d.at(x, z)
+  const rail = services[0].side
+  const channels = [-rail - gauge, -rail + gauge, rail - gauge, rail + gauge, 5.22]
+  let from = -5.06
+  for (const channel of channels) {
+    const to = channel - 0.16
+    for (let i = -4; i <= 4; i++) {
+      d.box(i * 2, y + 0.01, (from + to) / 2, 1.955, 0.1, to - from, 0x514a78)
+    }
+    from = channel + 0.16
+  }
+  for (const k of [-1, 1]) {
+    d.box(0, y + 0.054, k * 5.21, crossingHalf * 2, 0.037, 0.2, honey, 1.41)
+    for (let i = -4; i <= 4; i++) {
+      d.box(k * 7.64, y + 0.064, i * 1.18, 0.51, 0.034, 0.17, i % 2 ? honey : pearl, 1.42)
+    }
+  }
   const red = [new District(), new District()],
     green = new District()
   for (const k of [-1, 1]) {
@@ -296,7 +325,7 @@ function sign(group: T.Group, mat: T.Material) {
     ctx.font = '1000 98px system-ui'
     ctx.fillText(k < 0 ? 'ROAD' : 'RAILS', x + 180, 116)
     ctx.font = 'bold 42px system-ui'
-    ctx.fillText(k < 0 ? 'LEVEL CROSSING' : 'SAVE 2 KM', x + 184, 175)
+    ctx.fillText(k < 0 ? 'EXTRA POWER-UPS' : 'SAVE 2 KM', x + 184, 175, 406)
     ctx.strokeStyle = '#221540'
     ctx.lineWidth = 23
     ctx.lineJoin = ctx.lineCap = 'round'
@@ -354,7 +383,17 @@ export function buildRailroad(
       pearl: [i ? mint : peach, -2],
       neon: [i ? mint : honey, 2.6],
     }
-    const wagons = new T.InstancedMesh(new Batch().model(railcar, livery).geometry(), mat, cars)
+    const coach = new District()
+    coach.model(railcar, livery)
+    // Extend the city model's bogies to the express line's rail gauge.
+    for (const end of [-1, 1])
+      for (const wheel of [-1, 1])
+        for (const side of [-1, 1]) {
+          const x = end * 3.749 + wheel * 0.56
+          const u = (side * gauge) / trainScale
+          coach.rod([x, 0.173, u - 0.12], [x, 0.173, u + 0.12], 0.36, ink)
+        }
+    const wagons = new T.InstancedMesh(coach.geometry(), mat, cars)
     wagons.layers.set(ACTORS)
     for (let j = 0; j < cars; j++) {
       const x = (j - (cars - 1) * 0.5) * spacing
@@ -384,7 +423,7 @@ export function buildRailroad(
     trains.forEach((train, i) => {
       const t = trainAt(i, seconds)
       train.visible = t.x + t.half > yard.mouthW && t.x - t.half < yard.mouthE
-      train.position.set(t.x, y + 0.365, t.z)
+      train.position.set(t.x, y + railHead + 0.187 * trainScale, t.z)
     })
   }
 }

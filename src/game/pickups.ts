@@ -1,6 +1,6 @@
 import { advanceStation, onFork } from './candy.ts'
 import type { Circuit } from './circuit.ts'
-import { onTrack, trackId, type Axis, type Skyway } from './skyway.ts'
+import { onTrack, trackFor, trackId, type Axis, type Skyway } from './skyway.ts'
 import type { Pose } from '../net/protocol.ts'
 
 export const powers = ['Glue', 'Oil slick', 'Smoke', 'Ice Blast'] as const
@@ -38,6 +38,7 @@ export type Pickup = Axis & {
   s: number
   u: number
   deck: boolean
+  outside?: true
   road?: number
   kind: Power
   id: number
@@ -86,15 +87,56 @@ export function layout(circuit: Circuit, difficulty: number) {
   // Append the new bottles so existing pickup IDs and driving lines stay stable.
   for (let s = 100; s < circuit.length - 42; s += spacing) place(s, false)
   for (let s = 154; s < circuit.length - 42; s += spacing * 3) place(s, true)
+  // The harbour road shares a progress interval with the much shorter
+  // rail line. Space its rewards in metres, clear of the two crossings.
+  const fork = track?.fork
+  if (track && fork?.rail) {
+    const length = fork.end - fork.start + fork.rail.extra
+    const count = [32, 24, 16][difficulty]
+    const margin = 74
+    for (let i = 0; i < count; i++) {
+      const metres = margin + (i * (length - 2 * margin)) / (count - 1)
+      const s = advanceStation(fork, fork.start, metres, true)
+      const p = track.at(s, true)
+      const u = [0, -1.8, 1.8, 0, 1.8, -1.8][i % 6]
+      result.push({
+        ...onTrack(p, u),
+        heading: Math.atan2(p.forward.x, -p.forward.z),
+        s,
+        u,
+        deck: true,
+        outside: true,
+        road: trackId(track),
+        id: result.length,
+        kind: (i % powers.length) as Power,
+      })
+    }
+  }
   return result
 }
 
 // Test the car body in road coordinates. A car above a tunnel or on a
 // different turn of the spiral must never pick up an item from below.
-export function touches(item: Pickup, x: number, z: number, s?: number, u?: number, tolerance = 0) {
-  if (item.deck !== (s !== undefined)) return false
+export function touches(
+  item: Pickup,
+  x: number,
+  z: number,
+  s?: number,
+  u?: number,
+  outside = false,
+  tolerance = 0,
+) {
+  if (item.deck !== (s !== undefined) || !!item.outside !== outside) return false
   if (s !== undefined) {
-    return Math.abs(s - item.s) <= 3.4 + tolerance && Math.abs(u! - item.u) <= 2.55 + tolerance
+    const gap = Math.abs(s - item.s)
+    if (u === undefined || gap > 3.4 + tolerance || Math.abs(u - item.u) > 2.55 + tolerance) return false
+    if (!outside) return true
+    // The same station can be a kilometre away on the rails. Validate
+    // both the physical reach and the location supplied by the driver.
+    const ratio = trackFor(item.road!)?.fork?.rail?.ratio
+    return (
+      !!ratio && gap <= (3.4 + tolerance) * ratio && Math.abs(x - item.x) <= 5 && Math.abs(z - item.z) <= 5
+    )
   }
   const dx = x - item.x,
     dz = z - item.z

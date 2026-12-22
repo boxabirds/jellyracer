@@ -8,7 +8,9 @@ import { railroadId } from '../src/game/railroad.ts'
 
 const origin = new URL(process.env.URL || 'http://127.0.0.1:8787').origin
 const circuit = new Circuit(railroadId)
-const ice = layout(circuit, 0).find((p) => p.kind === 3)
+const bottles = layout(circuit, 0)
+const ice = bottles.find((p) => p.kind === 3)
+const oil = bottles.find((p) => p.outside && p.kind === 1)
 const code = newCode()
 const seats = []
 let error
@@ -37,6 +39,7 @@ try {
       if (update.type === 'error') error = Error(update.reason)
       if (update.type === 'pose') {
         if (update.kind === 3) seat.ice = update
+        else if (update.kind === 1) seat.oil = update
         else seat.poses[update.slot] = update.pose
       }
     }
@@ -101,10 +104,18 @@ try {
   await waitFor(() => seats.every((s) => s.ice))
   for (const s of seats) assert.deepEqual(s.ice.targets, [1, 2])
   await delay(60)
-  seats[0].send({ type: 'pose', start, pose: pose(535, 1, true) })
+  const road = pose(oil.s, 1, true)
+  seats[0].send({ type: 'pose', start, pose: road })
   await waitFor(() => seats.slice(1).every((s) => s.poses[0]?.[23] === 3))
+  seats[0].send({ type: 'power', start, pose: road, action: { take: oil.id } })
+  seats[0].send({ type: 'power', start, pose: road, action: { use: 1 } })
+  await waitFor(() => seats.slice(1).every((s) => s.oil))
+  for (const peer of seats.slice(1)) {
+    assert.equal(peer.oil.pose[23], 3)
+    assert.equal(peer.oil.pose[14], oil.s)
+  }
   console.log(
-    'Four WebSockets agree on the five-lap grid, first gate, Ice Blast targets and outer route at',
+    'Four WebSockets agree on the five-lap grid, first gate, Ice Blast targets and waterfront oil pickup at',
     origin,
   )
 } finally {

@@ -1,6 +1,7 @@
 fn skyway(p:vec3f,norm:vec3f,eye:vec3f,coord:vec2f,paint:vec4f,driver:vec4f,others:vec4f,
   wx:vec4f,night:f32,sun:vec3f,probe:texture_cube<f32>,es:sampler,
-  grit:texture_2d<f32>,gs:sampler,belts:vec3f,speeds:vec2f)->vec4f{
+  grit:texture_2d<f32>,gs:sampler,belts:vec3f,speeds:vec2f,
+  station:f32,aim0:vec4f,aim1:vec4f)->vec4f{
   let t=wx.x;
   let x=coord.x;
   let lane=abs(x);
@@ -13,8 +14,10 @@ fn skyway(p:vec3f,norm:vec3f,eye:vec3f,coord:vec2f,paint:vec4f,driver:vec4f,othe
   let reflected=reflect(-eyeRay,n);
   let distance=length(p-eye);
   let mirror=textureSampleLevel(probe,es,vec3f(-reflected.x,reflected.y,reflected.z),0.).rgb;
-  let random=textureSample(grit,gs,coord*vec2f(.551,.267));
-  let q=vec2f(x,-m);
+  // The station's two routes have different odometers at the same seam.
+  let surface=select(coord,p.xz,station>.5);
+  let random=textureSample(grit,gs,surface*vec2f(.551,.267));
+  let q=vec2f(surface.x,-surface.y);
   let basin=textureSample(grit,gs,q*.0395).b*.74+textureSample(grit,gs,q*.17).b*.26;
   let grain=random.r-.5;
   let shine=max(0.,dot(reflected,sun))*(1.-wx.w*.24);
@@ -94,6 +97,7 @@ fn skyway(p:vec3f,norm:vec3f,eye:vec3f,coord:vec2f,paint:vec4f,driver:vec4f,othe
   let wetSky=textureSampleLevel(probe,es,vec3f(-pool.x,pool.yz),0.).rgb;
   col=col*(1.-.4*wet)+min(vec3f(2.),wetSky)*(.039+fres*(.17+.6*wet)+wet*.139)*mix(1.,.08,tunnel);
   col+=vec3f(1.17,.542,.23)*pow(shine,158.)*(1.-night)*wet;
+  let asphalt=col;
   col+=cool*exp(-abs(lane-5.6)*.946)*(.068+wet*.14)*(.54+grain*.6);
   col+=cool*(.038+pulse*.18)*tunnel+vec3f(.213,.143,.197)*tunnel*pow(frame*2.,4.);
   // Glare from the two longitudinal tunnel strips in the wet road.
@@ -114,6 +118,7 @@ fn skyway(p:vec3f,norm:vec3f,eye:vec3f,coord:vec2f,paint:vec4f,driver:vec4f,othe
     col=mix(col,accent*(.23+.87*warning)+mirror*.085,guard*.84);
     col+=accent*(.084*arrow+.38*stripe+.54*edgeLight)*(.6+wet);
   }
+  col=mix(col,asphalt,clamp(-paint.r,0.,1.));
   if(conveyor){
     // The UV follows physical metres along each belt, including the
     // longer outer arc. Both share the same starting station.
@@ -134,10 +139,17 @@ fn skyway(p:vec3f,norm:vec3f,eye:vec3f,coord:vec2f,paint:vec4f,driver:vec4f,othe
   for(var i=0;i<4;i++){
     let pair=select(driver,others,i>=2);
     let loc=select(pair.xy,pair.zw,i==1 || i==3);
-    if(loc.x<0.){ continue; }
-    let ahead=m-loc.x+select(0.,10000.,outside);
+    var ahead=m-loc.x+select(0.,10000.,outside);
+    var across=abs(loc.y-x);
+    if(station>.5){
+      let dirs=select(aim0,aim1,i>=2);
+      let dir=select(dirs.xy,dirs.zw,i==1 || i==3);
+      let delta=p.xz-loc;
+      if(dot(delta,delta)>1250. || dot(dir,dir)<.5){ continue; }
+      ahead=dot(delta,dir);
+      across=abs(dot(delta,vec2f(-dir.y,dir.x)));
+    }else if(loc.x<0.){ continue; }
     if(abs(ahead)>34.){ continue; }
-    let across=abs(loc.y-x);
     let shadow=length(max(vec2f(across-1.02,abs(ahead)-1.83),vec2f(0.)));
     col*=.12+.88*smoothstep(.04,.746,shadow);
     let lamp=smoothstep(1.6,3.8,ahead)*(1.-smoothstep(4.,32.,ahead));

@@ -3,7 +3,7 @@
 import { launchBrowser } from './browser.mjs'
 import { mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { railroadId } from '../src/game/railroad.ts'
+import { railroadId, yard } from '../src/game/railroad.ts'
 const out = process.env.OUT || '.work/peril/shots'
 const touch = !!process.env.TOUCH
 mkdirSync(out, { recursive: true })
@@ -39,6 +39,53 @@ try {
     await page.click('#atlasRace')
     await page.waitForFunction(() => game.mode === 'countdown')
     assert.equal(await page.evaluate(() => game.course), railroadId)
+    // Check the actual rendered triangles, including the distant mesh.
+    // An upright lip can clip a coach even if the centreline is flat.
+    if (outside) {
+      const clearance = await page.evaluate(({ z, y }) => {
+        const district = stage.scene.getObjectByName('railroad')
+        district.updateMatrixWorld(true)
+        let inside = 0,
+          highest = -Infinity
+        district.traverse((mesh) => {
+          if (mesh.name !== 'Ribbon roadway' && !mesh.userData.far) return
+          const {
+            attributes: { position: p },
+            index,
+          } = mesh.geometry
+          const m = mesh.matrixWorld.elements
+          const south = (i) => p.getX(i) * m[2] + p.getY(i) * m[6] + p.getZ(i) * m[10] + m[14] - z
+          // Clip each triangle edge to the union of the two loading
+          // gauges. A high vertex of an underside triangle may be metres
+          // outside the corridor even when the triangle intersects it.
+          const half = 4.6
+          const edge = (a, b, u, v) => {
+            const h = p.getY(a) - y
+            if (Math.abs(u) <= half) highest = Math.max(highest, h)
+            for (const cut of [-half, half]) {
+              if ((u - cut) * (v - cut) >= 0) continue
+              highest = Math.max(highest, h + ((p.getY(b) - p.getY(a)) * (cut - u)) / (v - u))
+            }
+          }
+          for (let i = 0; i < index.count; i += 3) {
+            const a = index.getX(i),
+              b = index.getX(i + 1),
+              c = index.getX(i + 2)
+            const u = south(a),
+              v = south(b),
+              w = south(c)
+            if (Math.min(u, v, w) > half || Math.max(u, v, w) < -half) continue
+            inside++
+            edge(a, b, u, v)
+            edge(b, c, v, w)
+            edge(c, a, w, u)
+          }
+        })
+        return { inside, highest }
+      }, yard)
+      console.log('Train clearance', clearance)
+      assert.ok(clearance.inside > 0 && clearance.highest <= 0.039)
+    }
     await page.evaluate(async (outside) => {
       const renderer = stage.renderer,
         frame = renderer.getAnimationLoop()
@@ -48,9 +95,11 @@ try {
       const plan = { outside, straight: 61, braking: 8, line: 0, evading: false }
       const events = game.onEvent
       const hits = []
+      const rewards = new Set()
       let took,
         respawns = 0
       game.onEvent = (event, strength, source, other) => {
+        if (event === 'pickup' && source === car && car.ride?.outside) rewards.add(strength)
         if (event === 'train' && source === car) hits.push(Math.round(game.lap.s))
         if (event === 'reset') respawns++
         events(event, strength, source, other)
@@ -87,6 +136,7 @@ try {
           x: Math.round(car.x),
           z: Math.round(car.z),
           took,
+          rewards: [...rewards].sort(),
           hits,
           respawns,
           mode: game.mode,
@@ -110,9 +160,11 @@ try {
     await drive(87, 'grid')
     await drive(115, 'hill')
     const fork = await drive(147, 'choice')
-    assert.match(fork.instruction, /Rails/i)
+    assert.match(fork.instruction, /Power-ups.*Rails/i)
+    if (outside) await drive(215, 'first-bottle')
     await drive(outside ? 228 : 262, 'turn')
     await drive(outside ? 234 : 303, 'east')
+    await drive(outside ? 259 : 345, 'junction')
     const chosen = await drive(401, 'entry')
     assert.equal(chosen.took, outside)
     await drive(453, 'train')
@@ -123,6 +175,7 @@ try {
     await drive(1735, 'return')
     const results = await drive(5000, 'finish')
     console.log(results)
+    assert.deepEqual(results.rewards, outside ? [0, 1, 2, 3] : [])
     assert.equal(results.mode, 'results')
     assert.ok(results.won)
     assert.equal(results.passed, 5)

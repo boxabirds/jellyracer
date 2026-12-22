@@ -55,7 +55,9 @@ The browser checks in [grid-camera.mjs](../scripts/grid-camera.mjs), [atlas.mjs]
 
 The station ring is the first race run entirely on a raised road. Two city spurs connect free roam to the loop. The rail route measures 2 km. The waterfront route measures 4 km. Both advance through the same five gates. Keep physical travel in metres separate from the shared lap station when working on oil, steering or network prediction. The train survey in [railroad.ts](../src/game/railroad.ts) also drives impacts, signals, horns and map markers. The room clock keeps the timetable running across all laps.
 
-Run `node scripts/railroad.mjs` against the preview to test both routes. For the four-seat ice and branch check, point `URL` at a local Worker and run `node scripts/rail-online.mjs`.
+The kerb height and the seam between each straight and turn come from `railEdge` in [railroad.ts](../src/game/railroad.ts). Keep those transitions level in the track frames as well as the mesh. Both branches use world coordinates for the light beams and wet pavement. The bonus bottles belong to the waterfront branch. Place them by distance travelled and check the branch in both the client and the Worker.
+
+Run `node scripts/railroad.mjs` against the preview to test both routes, clearance around moving trains and the four waterfront pickups. To check Ice Blast and a waterfront oil pickup with four seats, point `URL` at a local Worker and run `node scripts/rail-online.mjs`.
 
 ## Skyline Rush
 

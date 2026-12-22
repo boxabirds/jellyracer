@@ -1,6 +1,6 @@
 import { clamp, mod, smooth } from './math.ts'
 import { carriagePitch } from './rail.ts'
-import type { TrackPoint, Section } from './skyway.ts'
+import type { TrackPoint, Section, Skyway } from './skyway.ts'
 import type { Fork } from './candy.ts'
 import type { Car } from './physics.ts'
 
@@ -28,6 +28,43 @@ const short = span + yard.turnout * (Math.PI - 2)
 // at its tangents connect this ring to Sakura away from the start line.
 export const junctionZ = yard.z - yard.turnout - (2000 - short - span - yard.north * (Math.PI - 2)) / 2
 export const saving = 2000
+
+// A straight and a circular turnout are equally far from a point on
+// their common seam when its offset is d² / 4r (d along the straight).
+// In the curve's own frame the same offset is r tan²(theta / 2).
+const fullEdge = { width: Infinity, rise: 1 }
+function sharedEdge(radius: number, distance: number, straight: boolean) {
+  const half = distance / (2 * radius)
+  const width = radius * (straight ? half : Math.tan(half)) ** 2
+  return { width, rise: smooth((width - 8.9) / 3.2) }
+}
+
+// Keep the road level across the whole shared surface, including the
+// approach to the tracks. Physics and both mesh resolutions use this cut.
+export const levelRun = (radius: number) => 2 * Math.sqrt(9 * radius)
+export function railEdge(track: Skyway, s: number, outside: boolean, side: number) {
+  if (track.spur) {
+    const d = track.spur === 'in' ? track.exit - s : s
+    return side > 0 && d < 85 ? sharedEdge(yard.north, d, true) : fullEdge
+  }
+  const f = track.fork!
+  if (s < f.start || s > f.end) {
+    const home = track.exit - (yard.grid - junctionZ)
+    const d = Math.min(s - track.cityExit, home - s)
+    return side < 0 && d >= 0 && d < 85 ? sharedEdge(yard.north, d, false) : fullEdge
+  }
+  const d = Math.min(s - f.start, f.end - s) / (outside ? f.rail!.ratio : 1)
+  if (d < 80 && (outside ? side > 0 : side < 0)) return sharedEdge(yard.turnout, d, outside)
+  if (outside) {
+    // Both kerbs taper off well before the first running rail.
+    return { width: Infinity, rise: smooth((Math.abs(d - yard.turnout) - 6.2) / 5) }
+  }
+  if (side >= 0) return fullEdge
+  // Only the left lip sweeps through the train corridor. Bring it back
+  // once the road is parallel to the tracks and clear of both trains.
+  const tangent = (yard.turnout * Math.PI) / 2 - d
+  return { width: Infinity, rise: smooth(1 - tangent / 14) + smooth((tangent - 60) / 10) }
+}
 
 // Each half of the loop is a crossing, an outward kick, a straight
 // over the docks, then a long banked right into the harbour straight.

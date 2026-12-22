@@ -17,7 +17,7 @@ import {
 import { angle, clamp, damp, smooth } from './math.ts'
 import { advanceStation, beltVelocity, factoryLanding, onFork, roadMetres, type Fork } from './candy.ts'
 import { driftSpeed, hairpin, snowAt, snowLine } from './snow.ts'
-import { nextTrain, trainContact, yard } from './railroad.ts'
+import { nextTrain, railEdge, trainContact, yard } from './railroad.ts'
 import { bankHeight } from './terrain.ts'
 import { floatTime, gravity, openWater, WaterEntry } from './harbour.ts'
 
@@ -213,10 +213,15 @@ export class Ride {
   get tube() {
     return this.track.enclosure(this.s)
   }
+  private get lip() {
+    return this.track.railroad && Math.abs(this.u) > inner
+      ? railEdge(this.track, this.s, this.outside, this.u).rise
+      : 1
+  }
   pose(car: Car) {
     const frame = this.point
     if (!this.air) {
-      this.pos = onTrack(frame, this.u, chamfer(this.u) + this.lift)
+      this.pos = onTrack(frame, this.u, chamfer(this.u) * this.lip + this.lift)
       if (this.track.dive) {
         if (this.jump) this.pos = { x: this.u, y: frame.pos.y + this.lift, z: frame.pos.z }
         this.pos.z += this.shiftZ
@@ -449,13 +454,21 @@ export class Ride {
   private crossSeam(f: Fork, edge: number) {
     const inward = this.outside ? this.u > 0 : this.u < 0
     if (!inward || !onFork(f, this.s)) return
-    if (this.s - f.start > 58 && f.end - this.s > 58) return
+    const joint = this.s < (f.start + f.end) / 2 ? f.start : f.end
+    const along = roadMetres(f, this.s, this.outside) - roadMetres(f, joint, this.outside)
+    if (Math.abs(along) > (f.rail ? 66 : 58)) return
     const p = this.point
     const pos = onTrack(p, this.u)
     const wide = !this.outside
-    const other = this.track.at(this.s, wide)
+    // When moving from the straight to the circular turnout, project
+    // directly onto the radius through the car before refining the pose.
+    const at =
+      f.rail && !wide
+        ? joint + yard.turnout * Math.atan2(along, yard.turnout - this.u)
+        : advanceStation(f, joint, along, wide)
+    const other = this.track.at(at, wide)
     const project = (origin: Axis, axis: Axis) => (pos.x - origin.x) * axis.x + (pos.z - origin.z) * axis.z
-    const s = clamp(advanceStation(f, this.s, project(other.pos, other.forward), wide), f.start, f.end)
+    const s = clamp(advanceStation(f, at, project(other.pos, other.forward), wide), f.start, f.end)
     const next = this.track.at(s, wide)
     const u = project(next.pos, next.right)
     // Change frames before climbing a lip that is flush in the mesh.
@@ -601,11 +614,18 @@ export class Ride {
     )
     if (fork) {
       if (!onFork(fork, this.s)) this.outside = false
-      else if (!wasSplit)
+      else if (!wasSplit) {
         // Keep going on the road unless the driver steers onto the
         // turnout or lines up in the marked right lane.
         this.outside =
           Math.abs(input.turn) > 0.28 ? input.turn < 0 : this.u + this.du * 0.23 < (fork.rail ? 1.35 : 0)
+        // Use only the remaining metres of this tick on the new road.
+        // The harbour branch compresses 2.74 km into 737 m of station.
+        if (this.outside && fork.rail) {
+          const joint = this.v >= 0 ? fork.start : fork.end
+          this.s = advanceStation(fork, joint, this.s - joint, true)
+        }
+      }
       this.v += this.belt - belt
     }
     this.point = this.track.at(this.s, this.outside)
@@ -614,8 +634,9 @@ export class Ride {
       this.shiftZ *= left <= 0 ? 0 : smooth(left / 110) / smooth((left + Math.max(0, this.v) * dt) / 110)
     }
     const edge = deckHalfWidth - 0.49
-    if (fork && level && Math.abs(this.u) > inner) this.crossSeam(fork, edge)
+    if (fork && (level || fork.rail) && Math.abs(this.u) > inner) this.crossSeam(fork, edge)
     const side = Math.sign(this.u)
+    const lip = this.lip
     if (Math.abs(this.u) > edge) {
       // Candyworks shelters the belts from rain, but its walls are well
       // beyond the edge of the deck. Only a real tunnel contains a car.
@@ -632,17 +653,19 @@ export class Ride {
         return false
       }
       if (this.du * side > 0) {
-        this.impact = Math.abs(this.du) * 1.24
-        car.gel.hit(-side, 0, -side, 0, this.impact)
-        this.v *= this.track.alpine ? 1 - clamp(0.086 + this.impact * 0.019, 0.1, 0.48) : 0.91
-        this.du = -side * Math.max(1.22, this.impact * 0.45)
+        // A flush crossing still guides cars onto the road beyond it,
+        // but has no raised edge to rebound against.
+        this.impact = Math.abs(this.du) * 1.24 * lip
+        if (this.impact) car.gel.hit(-side, 0, -side, 0, this.impact)
+        this.v *= this.track.alpine ? 1 - clamp(0.086 + this.impact * 0.019, 0.1, 0.48) : 1 - 0.09 * lip
+        this.du = -side * Math.max(1.22 * lip, this.impact * 0.45)
       }
       this.u = side * (deckHalfWidth - 0.53)
     } else if (Math.abs(this.u) > inner) {
       // A rounded lip redirects an oblique strike. A fast car can climb it.
-      this.du -= side * gravity * 0.47 * smooth((Math.abs(this.u) - inner) / 1.36) * dt
+      this.du -= side * lip * gravity * 0.47 * smooth((Math.abs(this.u) - inner) / 1.36) * dt
     }
-    this.roll = damp(this.roll, side * chamfer(this.u) * 0.83, 14, dt)
+    this.roll = damp(this.roll, side * lip * chamfer(this.u) * 0.83, 14, dt)
     this.pitch = 0
     this.pose(car)
     const landing = this.track.gap

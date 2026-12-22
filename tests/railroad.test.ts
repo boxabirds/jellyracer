@@ -4,9 +4,20 @@ import { Game } from '../src/game/game.ts'
 import { Car, STEP, neutral } from '../src/game/physics.ts'
 import { cars } from '../src/game/cars.ts'
 import { Circuit, courseKm } from '../src/game/circuit.ts'
+import { PowerField } from '../src/game/powers.ts'
+import { touches } from '../src/game/pickups.ts'
 import { attach, recoverSky } from '../src/game/ride.ts'
-import { railroadId, services, nextTrain, trainAt, yard, yardSound } from '../src/game/railroad.ts'
-import { railroadTrack as track, stationEntry, stationExit } from '../src/game/skyway.ts'
+import {
+  junctionZ,
+  railEdge,
+  railroadId,
+  services,
+  nextTrain,
+  trainAt,
+  yard,
+  yardSound,
+} from '../src/game/railroad.ts'
+import { onTrack, railroadTrack as track, stationEntry, stationExit } from '../src/game/skyway.ts'
 import { advanceStation, roadMetres } from '../src/game/candy.ts'
 const f = track.fork!
 const outside = (metres: number) => advanceStation(f, f.start, metres, true)
@@ -33,6 +44,116 @@ test('The station loop is 4 km by road or 2 km on the tracks, with the same mand
     assert.ok(Math.abs(length - roadMetres(f, c.length, wide)) < 0.1)
   }
 })
+test('All four Y junctions share a level seam until there is space for two kerbs', () => {
+  const home = track.exit - (yard.grid - junctionZ)
+  for (const [r, corner, sign, straight, join] of [
+    [yard.turnout, f.start, 1, track, f.start],
+    [yard.turnout, f.end, -1, track, f.end],
+    [yard.north, track.cityExit, 1, stationExit, 0],
+    [yard.north, home, -1, stationEntry, stationEntry.exit],
+  ] as const) {
+    for (let d = 0; d < 2 * Math.sqrt(r * 8.87); d += 0.25) {
+      const a = corner + sign * 2 * r * Math.atan(d / (2 * r))
+      const b = advanceStation(straight.fork, join, sign * d, true)
+      const left = railEdge(track, a, false, -1)
+      const right = railEdge(straight, b, true, 1)
+      assert.equal(left.rise + right.rise, 0)
+      const p = onTrack(track.at(a), -left.width)
+      const q = onTrack(straight.at(b, true), right.width)
+      assert.ok(Math.hypot(p.x - q.x, p.z - q.z) < 0.001)
+      assert.ok(Math.abs(p.y - yard.y) + Math.abs(q.y - yard.y) < 0.00001)
+    }
+  }
+})
+
+test('The wheels stay level on both edges crossing the tracks and joining the express line', () => {
+  const car = new Car(cars[0])
+  for (const side of [-1, 1]) {
+    for (const [joint, sign] of [
+      [f.start, 1],
+      [f.end, -1],
+    ]) {
+      for (let dz = -5; dz <= 5; dz += 0.25) {
+        const at = advanceStation(f, joint, sign * (yard.turnout + dz), true)
+        const ride = attach(car, at, side * 7.2, 50, track, true)
+        assert.equal(ride.height, yard.y)
+      }
+      const curve = joint + sign * ((yard.turnout * Math.PI) / 2 - 40)
+      const ride = attach(car, curve, side * 7.2, 50, track)
+      if (side < 0) assert.equal(ride.height, yard.y)
+      else assert.ok(ride.height > yard.y)
+    }
+  }
+})
+
+test('A slide across either split preserves travel and clears the flush crossing without a kerb strike', () => {
+  const car = new Car(cars[1])
+  for (const [joint, sign] of [
+    [f.start, 1],
+    [f.end, -1],
+  ]) {
+    const ride = attach(car, advanceStation(f, joint, sign * 57, true), 7.15, 40, track, true)
+    const { x, z } = car
+    ride.drive(car, neutral(), 0, 1, STEP)
+    assert.ok(!ride.outside)
+    assert.ok(Math.abs(Math.hypot(car.x - x, car.z - z) - 40 * STEP) < 0.005)
+    const crossing = attach(car, advanceStation(f, joint, sign * yard.turnout, true), 7, 43, track, true)
+    crossing.u = 8.2
+    crossing.du = 6
+    crossing.drive(car, neutral(), 0, 1, STEP)
+    assert.equal(crossing.impact, 0)
+    assert.ok(crossing.v > 42)
+  }
+})
+
+test('The harbour stocks all four powers every lap, exclusively on the long road', () => {
+  const c = new Circuit(railroadId)
+  const car = new Car(cars[0])
+  for (const [pace, count] of [32, 24, 16].entries()) {
+    const field = new PowerField(c, pace)
+    const items = field.items.filter((p) => p.outside)
+    assert.equal(items.length, count)
+    assert.ok(field.items.every((p) => p.outside || p.s < f.start || p.s > f.end))
+    assert.deepEqual(field.kit.stock, [0, 0, 0, 0])
+    let prev = f.start
+    const byKind = [0, 0, 0, 0]
+    for (const item of items) {
+      byKind[item.kind]++
+      const at = roadMetres(f, item.s, true)
+      assert.ok(at - prev > 70 && at - prev < 175)
+      prev = at
+      assert.ok(Math.abs(item.z - yard.z) > 32)
+      attach(car, item.s, item.u, 60, track)
+      assert.equal(field.pickup(car, false), undefined)
+      assert.ok(!touches(item, car.x, car.z, item.s, item.u, true))
+      attach(car, advanceStation(f, item.s, -4, true), item.u, 60, track, true)
+      assert.equal(field.pickup(car, false), undefined)
+      attach(car, item.s, 0, 60, track, true)
+      assert.equal(field.pickup(car, false), item)
+      assert.equal(field.kit.stock[item.kind], 1)
+      field.kit.stock[item.kind]--
+      assert.equal(field.pickup(car, false), undefined)
+    }
+    assert.ok(roadMetres(f, f.end, true) - prev < 80)
+    assert.deepEqual(byKind, [count / 4, count / 4, count / 4, count / 4])
+    field.nextLap()
+    assert.equal(field.pickup(car, false), items.at(-1))
+    const rival = field.rival(car).kit
+    assert.equal(field.pickup(car, false, rival), items.at(-1))
+  }
+})
+
+test('Entering the long road spends one tick of distance, even across the station scale change', () => {
+  for (const speed of [28, 69, 118]) {
+    const car = new Car(cars[1])
+    const ride = attach(car, f.start - 0.05, 0, speed, track)
+    const z = car.z
+    ride.drive(car, neutral(), 0, 1, STEP)
+    assert.ok(ride.outside)
+    assert.ok(Math.abs(car.z - z - ride.v * STEP) < 0.003)
+  }
+})
+
 test('Both crossings and the shortcut react to the actual carriages and recover on a valid road', () => {
   for (const [s, wide] of [
     [outside(120), true],

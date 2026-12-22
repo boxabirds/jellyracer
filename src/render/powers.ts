@@ -183,7 +183,7 @@ export async function makePowers(stage: Stage, painted: T.Material) {
         }
         const { body, floor } = entry.pool[entry.used++]
         body.visible = floor.visible = true
-        const p = item.deck ? trackFor(item.road!)!.at(item.s) : undefined
+        const p = item.deck ? trackFor(item.road!)!.at(item.s, item.outside) : undefined
         orient(floor, p, item.heading)
         floor.position.set(item.x, item.y + 0.112, item.z)
         floor.scale.set(5.16, 1, 5.16)

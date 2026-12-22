@@ -1317,7 +1317,8 @@ export class Interface {
       if (belt === 'fork' || belt === 'rail') {
         const options = document.createElement('span')
         options.className = 'beltOptions'
-        options.innerHTML = belt === 'rail' ? '<b>↑ Road</b><b>Rails →</b>' : '<b>← Fast</b><b>Short →</b>'
+        options.innerHTML =
+          belt === 'rail' ? '<b>↑ Power-ups</b><b>Rails →</b>' : '<b>← Fast</b><b>Short →</b>'
         byId('nextTurn').replaceChildren(caption, options)
       } else byId('nextTurn').replaceChildren(caption, detail)
       this.lastUI = id

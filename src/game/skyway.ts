@@ -1,6 +1,6 @@
 import { mix, smooth, TAU } from './math.ts'
 import { passHeight } from './valley.ts'
-import { railroadId, railLoop, yard, junctionZ } from './railroad.ts'
+import { railroadId, railLoop, yard, junctionZ, levelRun } from './railroad.ts'
 import { approaches } from './world.ts'
 
 import { buildCandy, candyId, type Fork } from './candy.ts'
@@ -199,6 +199,8 @@ export class Skyway {
     const side = Math.sign(change)
     const centre = advance(p, axis(a + Math.PI / 2), radius * side)
     const len = radius * Math.abs(change)
+    const flat = this.closed ? levelRun(radius) : 0
+    const ramp = this.closed ? Math.min(55, len / 2 - flat) : 55
     this.heading += change
     return this.draw(
       kind,
@@ -207,7 +209,8 @@ export class Skyway {
       (t) => {
         const h = a + change * t
         const lateral = axis(h + Math.PI / 2)
-        const roll = side * bank * smooth((Math.min(t, 1 - t) * len) / 55)
+        const reach = Math.min(t, 1 - t) * len
+        const roll = side * bank * (ramp / 55) * smooth((reach - flat) / ramp)
         const up = advance(vec(0, Math.cos(roll), 0), lateral, Math.sin(roll))
         return { pos: advance(centre, lateral, -radius * side), forward: axis(h), up }
       },

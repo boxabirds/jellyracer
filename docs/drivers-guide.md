@@ -54,6 +54,8 @@ The HUD shows how far you slid. The Sakura recorded 21.37 metres in this run. Th
 
 [Start a five-lap race](https://jellyracer.away.software/?map=railroad&view=city&rounds=5) at Fizzy Junction. Stay left or centre to follow the mint road across two level crossings. Flashing red lights and a bell warn of an approaching train. The minimap marks the front of each train in yellow.
 
+The waterfront road has extra bottles every lap. There are 32 on Cruise, 24 on Sport and 16 on Pro, with glue, oil, smoke and Ice Blast in rotation. Use a charge when both slots for that power are full to make room for the next bottle. You can save charges for a shortcut on the next lap.
+
 Steer right at the split for the orange shortcut. Both lines count towards the same lap. The road is 4 km and the rails are 2 km. A train can knock you off either line. On the tracks you'll recover before the split. At a crossing you'll recover just up the road. The timetable continues between laps, so check the lights on each approach.
 
 In free roam, take the southwest ramp from Sakura. Go straight at the north junction to return to the city or steer right there for another loop.

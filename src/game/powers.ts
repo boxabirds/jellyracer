@@ -129,7 +129,7 @@ export class PowerField {
     const road = r ? trackId(r.track) : undefined
     for (const item of this.items) {
       if (item.road !== road) continue
-      if (kit.stock[item.kind] >= maxCharges || !touches(item, car.x, car.z, r?.s, r?.u)) continue
+      if (kit.stock[item.kind] >= maxCharges || !touches(item, car.x, car.z, r?.s, r?.u, r?.outside)) continue
       if (!collect(kit, item)) continue
       if (roam) this.returns.set(item.id, this.clock + 30)
       return item

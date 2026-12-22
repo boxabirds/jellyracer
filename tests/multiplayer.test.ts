@@ -3,6 +3,7 @@ import test from 'node:test'
 import { Circuit } from '../src/game/circuit.ts'
 import { Game } from '../src/game/game.ts'
 import { candyId } from '../src/game/candy.ts'
+import { railroadId } from '../src/game/railroad.ts'
 import { skyway, towerId, towerTrack, alpineId, alpineTrack, candyTrack } from '../src/game/skyway.ts'
 import { attach } from '../src/game/ride.ts'
 import { neutral } from '../src/game/physics.ts'
@@ -1098,6 +1099,57 @@ test('The room resolves Ice Blast once for every seat, counting only drivers ahe
   const last = group.sockets[1].latest
   group.tell(0, { type: 'power', pose: pose(0), start, action: { use: 3 } })
   assert.equal(last, group.sockets[1].latest)
+})
+
+test('Waterfront pickups require the right branch and survive room hibernation', () => {
+  const group = session({ ...lobby(2), course: railroadId })
+  group.ready(0)
+  group.ready(1)
+  const start = group.advance(40)
+  const circuit = new Circuit(railroadId)
+  const bottle = layout(circuit, group.room.pace).find((p) => p.outside && p.kind === 1)!
+  function power(outside: boolean, action: Action) {
+    const { pos, forward } = circuit.track!.at(bottle.s, outside)
+    const pose: Pose = [
+      pos.x,
+      pos.z,
+      Math.atan2(forward.x, -forward.z),
+      forward.x * 35,
+      forward.z * 35,
+      0,
+      4200,
+      4,
+      1,
+      0,
+      0,
+      0,
+      0,
+      bottle.s,
+      bottle.s,
+      0,
+      35,
+      0,
+      pos.y,
+      0,
+      0,
+      0,
+      0,
+      outside ? 3 : 0,
+    ]
+    const peer = group.sockets[1]
+    const before = peer.latest
+    group.tell(0, { type: 'power', start, pose, action })
+    return peer.latest !== before
+  }
+  power(false, { take: bottle.id })
+  assert.ok(!power(false, { use: 1 }))
+  power(true, { take: bottle.id })
+  group.wake()
+  assert.ok(power(true, { use: 1 }))
+  const packet = group.sockets[1].latest
+  assert.ok(packet?.type === 'pose' && 'kind' in packet && packet.kind === 1 && packet.pose[23] === 3)
+  power(true, { take: bottle.id })
+  assert.ok(!power(true, { use: 1 }))
 })
 
 test('Five continuous station laps wrap the deck at the line and award only one finish', () => {

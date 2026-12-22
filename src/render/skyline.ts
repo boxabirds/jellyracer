@@ -3,6 +3,7 @@ import {
   attribute,
   cameraPosition,
   cubeTexture,
+  float,
   normalWorld,
   positionGeometry,
   positionWorld,
@@ -12,6 +13,7 @@ import {
   uv,
   vec2,
   vec3,
+  vec4,
 } from 'three/tsl'
 import { buildSpire, spirePaving } from './spire.ts'
 import { ruralTerrain } from '../game/terrain.ts'
@@ -35,10 +37,10 @@ import {
   type TrackPoint,
 } from '../game/skyway.ts'
 import { belts, discharge, feed, inFactory, roadMetres, type Fork } from '../game/candy.ts'
-import { yard, junctionZ } from '../game/railroad.ts'
+import { railEdge, yard, junctionZ } from '../game/railroad.ts'
 import { chamfer } from '../game/ride.ts'
 import type { Game } from '../game/game.ts'
-import { clamp, random } from '../game/math.ts'
+import { clamp, random, smooth } from '../game/math.ts'
 import type { Stage } from './stage.ts'
 import { ACTORS, CITY, DETAILS, material, shader } from './gpu.ts'
 import { Batch } from './mesh.ts'
@@ -119,7 +121,7 @@ function deck(
   edges = profile,
   fork?: Fork,
   outside = false,
-  road?: Skyway,
+  railway?: Skyway,
 ) {
   const start = b.pos.length / 3
   const before = fork && frame.s < fork.belt
@@ -130,41 +132,24 @@ function deck(
   const lane = fork?.rail ? 2 : 1
   const pink = fork && !outside ? lane : 0
   const mint = fork && outside ? lane : 0
+  const left = railway && railEdge(railway, frame.s, outside, -1)
+  const right = railway && railEdge(railway, frame.s, outside, 1)
+  // Fade both half-chevrons until there is room for two complete arrows.
+  const arrows = left && right ? smooth((Math.min(left.width, right.width) - 1.4) / 1.8) : 1
   for (const [x, y, rx, ry, mode] of edges) {
-    const p = onTrack(frame, x, y + 0.038)
-    const n = advance(advance({ x: 0, y: 0, z: 0 }, frame.right, rx), frame.up, ry)
-    // Each Y-junction has a flush seam until there's space for rails.
-    if (fork?.rail) {
-      // The through road and the turnout share a flush Y. Cut the
-      // adjacent shoulders at the bisector until both lanes fit.
-      const east = frame.s < (fork.start + fork.end) / 2
-      const south = 420 - p.x
-      const delta = south - (yard.z - yard.turnout)
-      if (delta < 70) {
-        const r = yard.turnout
-        const side = east ? -1 : 1
-        const halfGap = (r - Math.sqrt(Math.max(0, r * r - delta * delta))) * 0.5
-        const bisector = (east ? yard.east : yard.west) + 22 + side * halfGap
-        if ((p.z - bisector) * side * (outside ? 1 : -1) > 0) {
-          p.z = bisector
-          p.y = frame.pos.y + Math.min(0, y) + 0.038
-        }
-      }
-      if (outside && Math.abs(south - yard.z) < 8) p.y = yard.y + Math.min(y, 0) + 0.038
-    } else if (road?.railroad) {
-      // North junctions join the two city spurs to the station ring.
-      const delta = junctionZ - (420 - p.x)
-      if (delta >= 0 && delta < 73) {
-        const east = p.z > (yard.east + yard.west) / 2 + 22
-        const half = (yard.north - Math.sqrt(yard.north ** 2 - delta ** 2)) / 2
-        const side = east ? -1 : 1
-        const edge = (east ? yard.east : yard.west) + 22 + side * half
-        if ((p.z - edge) * side * (road.spur ? 1 : -1) > 0) {
-          p.z = edge
-          p.y = yard.y + Math.min(0, y) + 0.038
-        }
-      }
-    } else if (before || after) {
+    const edge = x < 0 ? left : right
+    // Trim each inside edge to the same Y seam. Use the actual lane
+    // offset for UVs too, or the whole barrier gets painted on the cut.
+    const u = edge ? Math.sign(x) * Math.min(Math.abs(x), edge.width) : x
+    const rise = edge?.rise ?? 1
+    const top = y >= 0
+    const p = onTrack(frame, u, (top ? y * rise : y) + 0.038)
+    const n = advance(
+      advance({ x: 0, y: 0, z: 0 }, frame.right, top ? rx * rise : rx),
+      frame.up,
+      top ? 1 + (ry - 1) * rise : ry,
+    )
+    if (before || after) {
       const side = outside ? -1 : 1
       const d = before ? (p.z - feed) * side : (discharge - p.x) * side
       if (d < 0) {
@@ -173,7 +158,9 @@ function deck(
         p.y = frame.pos.y + Math.min(0, y) + 0.038
       }
     }
-    emit(b, p, n, x, metres, mode, seal, pink, mint)
+    // A negative seal fades raised kerb paint to bare pavement at openings.
+    const marking = edge ? (x ? rise : arrows) - 1 : seal
+    emit(b, p, n, u, metres, top ? mode * rise : mode, marking, pink, mint)
   }
   if (start) stitch(b, start, edges.length)
 }
@@ -246,12 +233,16 @@ function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Materi
   const jump = skyway.gap
   const rim = new District()
   const batch = (a: number, b: number, pipe: boolean, fork?: Fork, outside = false) => {
+    // Common approach slabs end at full width. Cut only the two
+    // departing branches, including the north spurs into the city.
+    const railway = skyway.railroad && (skyway.spur || fork || a === skyway.cityExit) ? skyway : undefined
     const segments = Math.ceil((b - a) / 151)
     for (let j = 0; j < segments; j++) {
       const begin = a + ((b - a) * j) / segments,
         end = a + ((b - a) * (j + 1)) / segments
       const geo = new Batch()
-      const density = pipe ? 2.35 : fork?.rail && outside ? 0.9 : 1.62
+      const junction = railway && (j === 0 || j === segments - 1)
+      const density = junction ? (outside ? 0.38 : 0.8) : pipe ? 2.35 : fork?.rail && outside ? 0.9 : 1.62
       const count = Math.ceil((end - begin) / density)
       for (let k = 0; k <= count; k++) {
         const s = begin + ((end - begin) * k) / count
@@ -262,7 +253,7 @@ function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Materi
           // below the car to accommodate long and short trajectories.
           const f = (jump!.end + 141 - s) / 116
           deck({ ...frame, pos: advance(frame.pos, frame.up, -f * f * 45) }, geo, 1)
-        } else deck(frame, geo, skyway.enclosure(s), profile, fork, outside, skyway)
+        } else deck(frame, geo, skyway.enclosure(s), profile, fork, outside, railway)
       }
       const part = new T.Mesh(geo.geometry(), deckMaterial)
       part.layers.set(ACTORS)
@@ -275,10 +266,10 @@ function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Materi
         // Preserve the exact loop and spiral silhouettes on the skyline.
         // Under the city the road is hidden by the ground and the quay.
         const far = new Batch()
-        const n = Math.ceil((end - begin) / 5)
+        const n = Math.ceil((end - begin) / (junction ? (outside ? 0.5 : 1.6) : 5))
         for (let i = 0; i <= n; i++) {
           const s = begin + ((end - begin) * i) / n
-          deck(skyway.at(s, outside), far, skyway.enclosure(s), distantProfile, fork, outside, skyway)
+          deck(skyway.at(s, outside), far, skyway.enclosure(s), distantProfile, fork, outside, railway)
         }
         const silhouette = new T.Mesh(far.geometry(), deckMaterial)
         silhouette.layers.set(ACTORS)
@@ -291,7 +282,12 @@ function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Materi
     const fork = skyway.fork
     batch(skyway.entry, fork.start, false)
     for (const outside of [false, true]) batch(fork.start, fork.end, false, fork, outside)
-    batch(fork.end, skyway.exit, false)
+    if (fork.rail) {
+      const home = skyway.exit - (yard.grid - junctionZ)
+      batch(fork.end, skyway.cityExit, false)
+      batch(skyway.cityExit, home, false)
+      batch(home, skyway.exit, false)
+    } else batch(fork.end, skyway.exit, false)
     return
   }
   if (jump) {
@@ -821,6 +817,9 @@ export function buildSkyline(
   const asphalt = texture(stage.grain)
   const drivers = uniform(new T.Vector4(-100, 0, -100, 0))
   const others = uniform(new T.Vector4(-100, 0, -100, 0))
+  // A headlight beam spans both sides of a station junction. Use world
+  // coordinates here so that the light and shadow cross the seam too.
+  const aim = [uniform(new T.Vector4()), uniform(new T.Vector4())]
   const snow = skyway.alpine ? snowSheet(skyway) : new Uint8Array(snowWidth)
   const powder = new T.DataTexture(snow, snowWidth, snow.length / snowWidth, T.RedFormat)
   powder.magFilter = powder.minFilter = T.LinearFilter
@@ -849,6 +848,8 @@ export function buildSkyline(
         : [
             vec3(candyTrack.fork!.belt, belts.inside.length, belts.outside.length),
             vec2(belts.inside.velocity, belts.outside.velocity),
+            float(Number(skyway.railroad)),
+            ...(skyway.railroad ? aim : [vec4(0), vec4(0)]),
           ]),
     ),
   )
@@ -935,15 +936,24 @@ export function buildSkyline(
       const a = game.drivers[i]?.ride,
         b = game.drivers[i + 1]?.ride
       const pair = i === 0 ? drivers : others
+      if (track.railroad) {
+        for (let k = 0; k < 2; k++) {
+          const car = game.drivers[i + k]
+          const ride = car?.ride
+          const lit = ride?.track.railroad && !ride.air
+          pair.value.setComponent(2 * k, car?.x ?? 0)
+          pair.value.setComponent(2 * k + 1, car?.z ?? 0)
+          const direction = aim[i / 2].value
+          direction.setComponent(2 * k, lit ? Math.sin(car.heading) : 0)
+          direction.setComponent(2 * k + 1, lit ? -Math.cos(car.heading) : 0)
+        }
+        continue
+      }
       const grounded = (s: number) => !skyway.dive || s < skyway.gap!.start || s > skyway.gap!.end + 114
       pair.value.set(
-        (a?.track === track || (!!a?.track.spur && track.closed)) && !a.air && grounded(a.s)
-          ? a.metres + (a.outside ? 10000 : 0)
-          : -100,
+        a?.track === track && !a.air && grounded(a.s) ? a.metres + (a.outside ? 10000 : 0) : -100,
         a?.u ?? 0,
-        (b?.track === track || (!!b?.track.spur && track.closed)) && !b.air && grounded(b.s)
-          ? b.metres + (b.outside ? 10000 : 0)
-          : -100,
+        b?.track === track && !b.air && grounded(b.s) ? b.metres + (b.outside ? 10000 : 0) : -100,
         b?.u ?? 0,
       )
     }
