@@ -16,7 +16,7 @@ export class Nitro {
     return this.remaining ? this.remaining / this.duration : 1 - this.cooldown / this.recharge
   }
   fire(car: Car) {
-    if (!this.ready || car.speed < -0.35 || car.ride?.air || car.ride?.jump) return false
+    if (!this.ready || car.frozen || car.speed < -0.35 || car.ride?.air || car.ride?.jump) return false
     this.duration = this.remaining = car.spec.nitro.duration
     this.recharge = car.spec.nitro.recharge
     return true

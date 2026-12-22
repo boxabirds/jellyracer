@@ -49,14 +49,14 @@ type DeckPose = [
   roll: number,
   pitch: number,
   vertical: number,
-  mode: number, // 0 on road, 1 jumping, 2 falling, 3 on the outside conveyor
+  mode: number, // 0 on road, 1 jumping, 2 falling, 3 on the outer fork
 ]
 // The last field is only sent while visiting another district during a race.
 export type SkyPose = DeckPose | [...DeckPose, detourCourse: number]
 export type Pose = StreetPose | SkyPose
 type PoseUpdate = { type: 'pose'; now: number; start: number; pose: Pose; slot?: number; nitro?: number }
 // Older browsers can still read the deployment pose during a rolling release.
-export type PowerUpdate = PoseUpdate & { slot: number; kind: Power }
+export type PowerUpdate = PoseUpdate & { slot: number; kind: Power; targets?: number[] }
 export type Update =
   | PowerUpdate
   | { type: 'state'; slot: number; room: Room; now: number; ticket?: string }

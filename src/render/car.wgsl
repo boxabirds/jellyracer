@@ -1,5 +1,5 @@
 fn fittings(p:vec3f,eye:vec3f,local:vec3f,normal:vec3f,dye:vec4f,
-  sun:vec3f,wx:vec4f,night:f32,drive:vec4f,env:texture_cube<f32>,es:sampler,
+  sun:vec3f,wx:vec4f,night:f32,drive:vec4f,ice:f32,env:texture_cube<f32>,es:sampler,
   sticker:texture_2d<f32>,ss:sampler) -> vec4f {
   let n=normalize(normal);
   let v=normalize(eye-p);
@@ -36,5 +36,6 @@ fn fittings(p:vec3f,eye:vec3f,local:vec3f,normal:vec3f,dye:vec4f,
     color=base*(lit+.44)+coat;
   }
   color*=.29+.71*smoothstep(-.05,.39,p.y);
+  if (ice > 0.) { color=crystallise(color,local,n,eye-p,ice); }
   return vec4f(mist(color,p,eye,sun,wx,night),1.);
 }

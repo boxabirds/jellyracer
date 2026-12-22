@@ -42,6 +42,7 @@ L/R Shift   Handbrake drift while steering
 1           Glue for five seconds while driving
 2           Drop an oil slick behind your car
 3           Smoke exhaust for five seconds
+4           Ice Blast freezes cars and oil up to 100 metres ahead
 R           Back to track in solo play
 Tab         Driver view or return to your last chase view
 C / V       Chase, wide or cockpit view / hold to look back
@@ -76,13 +77,16 @@ Everyone starts empty. Drive through jelly bottles to collect up to two
 charges of each power. Bottles return every lap. Cruise has the most.
 Check the rear-view mirror in the cockpit for oil and smoke. An oil slick
 lasts 12 seconds and overrides glue. On a gamepad, hold LB and use
-D-pad left for glue, down for oil or right for smoke.
+D-pad left for glue, down for oil, right for smoke or up for Ice Blast.
 
-All eight courses run through one city. In free roam, press G, open
+All nine courses run through one city. In free roam, press G, open
 City map, choose a course and select Drive there for directions.
 Head northwest to visit Mochi Mall or north to climb Pearl Spire.
 Drive south for Nova City, west for Meadow Run or east for Alpine Escape.
 At Sugar Pier in the southeast, the eastbound ramp leads to Candyworks.
+
+Take the southwest ramp to Fizzy Junction. In Railroad Peril, cross the
+tracks twice by road or turn right into the rail shortcut to save 2 km.
 
 For a first run try the Ramune RS on Neon Loop. Pin Central Line in free roam
 and drive straight ahead. Mochi will meet you beside the star.

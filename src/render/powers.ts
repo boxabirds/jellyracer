@@ -11,6 +11,7 @@ import { powerArt } from '../ui/power-art.ts'
 import { ACTORS, POWERS, artTexture, canvas2d, material, shader } from './gpu.ts'
 import { Batch, sculta } from './mesh.ts'
 import type { Stage } from './stage.ts'
+import { makeIce } from './ice.ts'
 import { makeExhaust } from './exhaust.ts'
 import slickSource from './slick.wgsl?raw'
 
@@ -75,6 +76,7 @@ function orient(mesh: T.Object3D, p: TrackPoint | undefined, heading: number) {
 function film(stage: Stage) {
   const env = cubeTexture(stage.probe.texture)
   const life = uniform(0)
+  const frozen = uniform(0)
   const m = material(
     'Oil film',
     shader(
@@ -87,6 +89,7 @@ function film(stage: Stage) {
       sampler(env),
       stage.light.weather,
       life,
+      frozen,
     ),
   )
   m.transparent = true
@@ -103,6 +106,7 @@ function film(stage: Stage) {
   let last: Slick | undefined
   function update(s: Slick) {
     life.value = s.left
+    frozen.value = Number(!!s.frozen)
     if (s === last && s.s === lastStation) return
     lastStation = s.s
     last = s
@@ -133,10 +137,11 @@ function film(stage: Stage) {
 export async function makePowers(stage: Stage, painted: T.Material) {
   const parts = await sculta('refill')
   const exhaust = makeExhaust(stage)
+  const ice = makeIce(stage)
   const bottles = powerArt.map(({ color, path }, i) => {
     const geo = new Batch()
       .model(parts, {
-        gel: [[0x1df38c, 0xff8f0a, 0xaf5aff][i], 4],
+        gel: [[0x1df38c, 0xff8f0a, 0xaf5aff, 0x0bbdff][i], 4],
         neck: [color, 4],
         cap: [0x453770, 4],
         ridge: [color, 6],
@@ -217,6 +222,7 @@ export async function makePowers(stage: Stage, painted: T.Material) {
       g.translateY(0.126)
       g.scale.set(3.85, 1, c.spec.half * 2.92)
     }
+    ice(game, racing)
     exhaust(game, camera)
   }
 }

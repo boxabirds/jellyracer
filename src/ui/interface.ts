@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
 import type { Sound } from '../audio/sound.ts'
 import { cars } from '../game/cars.ts'
+import { nextTrain, railRisk, yard } from '../game/railroad.ts'
 import { belts } from '../game/candy.ts'
 import { braking } from '../game/circuit.ts'
 import { arcade } from '../game/mall.ts'
@@ -632,7 +633,7 @@ export class Interface {
             A: this.game.mode === 'roam' && this.pad.rear ? 'Enter' : 'Space',
             Y: 'KeyC',
             L3: 'KeyB',
-            Up: 'KeyR',
+            Up: this.pad.rear ? 'Digit4' : 'KeyR',
             Down: this.pad.rear ? 'Digit2' : 'KeyT',
             Left: this.pad.rear ? 'Digit1' : 'Slash',
             Right: this.pad.rear ? 'Digit3' : 'KeyM',
@@ -712,7 +713,7 @@ export class Interface {
       if (code === 'Space') this.start(true)
       this.selector()
     } else if (code === 'Space') game.boost()
-    else if (/^(Digit|Numpad)[123]$/.test(code)) {
+    else if (/^(Digit|Numpad)[1234]$/.test(code)) {
       const id = (Number(code.at(-1)) - 1) as Power
       if (!game.usePower(id) && !game.powers.kit.stock[id]) this.note('Collect ' + powers[id].toLowerCase())
     } else if (code === 'KeyN') this.sound.radio.next()
@@ -1015,7 +1016,8 @@ export class Interface {
     const s = r?.s ?? lap.s
     let goal = skyway.sections.find((p) => p.end > s && p.start < skyway.exit && p.kind !== 'road')
     if (r?.air) {
-      if (r.air.eliminated) this.direction('flag', false, 'OFF TRACK', 'DNF', true)
+      if (r.air.cause === 'train') this.direction('reset', false, 'TRAIN HIT', 'Rejoining', true)
+      else if (r.air.eliminated) this.direction('flag', false, 'OFF TRACK', 'DNF', true)
       else this.direction('reset', false, 'RECOVERING', 0, false)
       return
     }
@@ -1043,7 +1045,64 @@ export class Interface {
       this.direction('straight', false, 'AIRBORNE', Math.max(0, goal ? goal.end - s : 0), false)
       return
     }
-    if (skyway.fork) {
+    if (skyway.fork?.rail) {
+      const { start, end } = skyway.fork
+      const time = this.game.railTime
+      if (s < 58) {
+        this.direction('straight', false, 'FIZZY JUNCTION', start - s, false)
+        return
+      }
+      if (!goal && s > end) {
+        this.direction(
+          'flag',
+          false,
+          lap.finalLap ? 'FINISH' : 'NEXT LAP',
+          Math.max(0, skyway.exit - s),
+          false,
+        )
+        return
+      }
+      if (s >= start - 221 && s < start) {
+        const speed = Math.max(22, player.groundSpeed)
+        const risky = railRisk(time + (start - s + 160) / speed, speed)
+        this.direction('fork', false, risky ? 'TRAIN NEAR' : 'SAVE 2 KM', '', risky, 'rail')
+        return
+      }
+      if (s >= start && s < end && r) {
+        if (!r.outside) {
+          const section = r.point.section
+          const picking = section.kind === 'turn'
+          const leaving = s > end - 190
+          const eta = nextTrain(player.x, time)
+          const danger = eta < 2.8 && !leaving && player.z > yard.z - 20
+          this.direction(
+            picking ? 'turn' : 'straight',
+            false,
+            danger ? 'TRAIN NEAR' : leaving ? 'REJOIN' : picking ? 'RAIL SHORTCUT' : 'TWIN TRACKS',
+            Math.max(0, section.end - s),
+            danger,
+          )
+        } else {
+          const east = player.x > (yard.west + yard.east) * 0.5
+          const gap = east ? yard.z - player.z : player.z - yard.z
+          if (gap > -8 && gap < 175) {
+            const eta = nextTrain(east ? yard.east : yard.west, time)
+            const danger = eta < 4
+            this.direction('straight', false, danger ? 'TRAIN NEAR' : 'CROSSING', Math.max(0, gap), danger)
+          } else {
+            const part = r.point.section
+            this.direction(
+              part.turn ? 'turn' : 'straight',
+              part.turn < 0,
+              part.name.toUpperCase(),
+              Math.max(0, (part.end - s) / skyway.fork.rail.ratio),
+              false,
+            )
+          }
+        }
+        return
+      }
+    } else if (skyway.fork) {
       const { start, coast, end } = skyway.fork
       if (s < skyway.entry + 44) {
         this.direction('straight', false, 'CANDYWORKS', skyway.entry + 44 - s, false)
@@ -1243,7 +1302,7 @@ export class Interface {
     label: string,
     instruction: number | string,
     brake: boolean,
-    belt?: 'fork' | 'mint' | 'pink',
+    belt?: 'fork' | 'mint' | 'pink' | 'rail',
   ) {
     byId('navigation').classList.toggle('brake', brake)
     byId('navigation').classList.toggle('detour', typeof instruction === 'string' && !belt)
@@ -1255,10 +1314,10 @@ export class Interface {
       caption.textContent = label
       if (belt) byId('navigation').dataset.belt = belt
       else delete byId('navigation').dataset.belt
-      if (belt === 'fork') {
+      if (belt === 'fork' || belt === 'rail') {
         const options = document.createElement('span')
         options.className = 'beltOptions'
-        options.innerHTML = '<b>← Fast</b><b>Short →</b>'
+        options.innerHTML = belt === 'rail' ? '<b>↑ Road</b><b>Rails →</b>' : '<b>← Fast</b><b>Short →</b>'
         byId('nextTurn').replaceChildren(caption, options)
       } else byId('nextTurn').replaceChildren(caption, detail)
       this.lastUI = id

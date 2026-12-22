@@ -151,7 +151,7 @@ try {
     )
   }
   for (const stock of await each((p) => p.evaluate(() => game.powers.kit.stock)))
-    assert.deepEqual(stock, [0, 0, 0])
+    assert.deepEqual(stock, [0, 0, 0, 0])
   if (full) {
     await each((p, i) =>
       p.evaluate((index) => {
@@ -316,7 +316,7 @@ try {
     console.log('Personal stock, shared slick and smoke across all clients', active)
     assert.deepEqual(
       active.map((row) => row[0]),
-      ['000', '000', '000', '000'],
+      ['0000', '0000', '0000', '0000'],
     )
     for (const value of active) assert.deepEqual(value.slice(1), [2.18, 18.2])
     await shot(a, 'powers')
@@ -385,7 +385,7 @@ try {
       game.powers.clouds.length,
     ]),
   ))
-    assert.deepEqual(kit, [1, laps, 0, 0, 0, 0, 0, 0])
+    assert.deepEqual(kit, [1, laps, 0, 0, 0, 0, 0, 0, 0])
   assert.ok(racers.every((p) => p.url() === url))
   await each((p) => p.locator('#nitro').waitFor())
   await mode('race')

@@ -1,5 +1,5 @@
 fn confection(p:vec3f,eye:vec3f,local:vec3f,normal:vec3f,vn:vec3f,dye:vec4f,
-  sun:vec3f,wx:vec4f,night:f32,drive:vec4f,env:texture_cube<f32>,es:sampler,
+  sun:vec3f,wx:vec4f,night:f32,drive:vec4f,ice:f32,env:texture_cube<f32>,es:sampler,
   sticker:texture_2d<f32>,ss:sampler,uv:vec2f,behind:texture_2d<f32>,bs:sampler,exitMap:texture_2d<f32>,xs:sampler,
   viewMatrix:mat4x4f,modelMatrix:mat4x4f,sunMatrix:mat4x4f,sunMap:texture_2d<f32>,water:vec3f) -> vec4f {
   // Transport the smooth Sculta normal with the deformed triangle. This
@@ -110,6 +110,7 @@ fn confection(p:vec3f,eye:vec3f,local:vec3f,normal:vec3f,vn:vec3f,dye:vec4f,
   result+=coat+vec3f(1.,.77,.72)*stray*.123+rim*vec3f(.158,.096,.149);
   result+=vec3f(.839,1.07,1.56)*sparkle;
   result*=mix(.51,1.,smoothstep(.0,.39,p.y));
+  if (ice > 0.) { result=crystallise(result,local,n,eye-p,ice); }
   return vec4f(mist(result,p,eye,sun,wx,night),1.);
 }
 

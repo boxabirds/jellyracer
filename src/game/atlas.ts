@@ -17,6 +17,7 @@ export const colours = [
   '#ffb143',
   '#66ff99',
   '#83b5ff',
+  '#ff9745',
 ]
 
 export function extent(points: readonly XZ[], pad = 0): Bounds {
@@ -98,6 +99,7 @@ function survey() {
       district,
       points,
       belts,
+      extra: fork?.rail?.extra ?? !!fork,
       bounds,
       grid: points[0],
       gates: circuit.gates,
@@ -122,7 +124,7 @@ function survey() {
     }
   }
   const bounds = extent(
-    routes.flatMap((r) => r.points),
+    routes.flatMap((r) => [...r.points, ...(r.belts?.outside ?? [])]),
     90,
   )
   return { routes, bounds }

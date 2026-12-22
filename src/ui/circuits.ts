@@ -15,8 +15,9 @@ const el = (id: string) => document.getElementById(id)!
 // from Nova. Keep the stroke and chequered start marker in display units.
 function outline(course: Circuit) {
   const pts = course.points
-  const xs = pts.map((p) => p.x),
-    zs = pts.map((p) => p.z)
+  const all = [...pts, ...Array.from(course.track?.fork?.outside.values() ?? [], (p) => p.pos)]
+  const xs = all.map((p) => p.x),
+    zs = all.map((p) => p.z)
   const l = Math.min(...xs),
     t = Math.min(...zs),
     w = Math.max(...xs) - l,
@@ -50,7 +51,7 @@ function poster(i: number) {
     <img alt="" draggable="false" data-src="/circuits/${courses[i].key}.jpg">
     <div class="posterType"><b>${number(i)}</b> <span>${courses[i].feature}</span></div>
     <div class="trackTime" id="best${i}" hidden></div>
-    <div class="posterCopy"><h3>${c.name}</h3><div data-length="${c.length}" data-fork="${!!c.track?.fork}" data-gates="${c.gates.length}"></div></div>
+    <div class="posterCopy"><h3>${c.name}</h3><div data-length="${c.length}" data-fork="${c.track?.fork?.rail?.extra ?? !!c.track?.fork}" data-gates="${c.gates.length}"></div></div>
     ${outline(c)}
   </article>`
 }
@@ -152,7 +153,11 @@ export class CircuitPicker {
     const laps = this.game.rounds
     for (const card of this.cards) {
       const info = card.querySelector<HTMLElement>('[data-length]')!
-      const km = courseKm(Number(info.dataset.length), laps, info.dataset.fork === 'true')
+      const km = courseKm(
+        Number(info.dataset.length),
+        laps,
+        Number(info.dataset.fork) || info.dataset.fork === 'true',
+      )
       const detail = laps > 1 ? laps + ' laps' : info.dataset.gates + ' gates'
       info.innerHTML = `${km} <i></i> ${detail}`
     }

@@ -35,6 +35,8 @@ try {
     await run('cursor')
     await run('nitro')
     await run('powers')
+    await run('ice')
+    await run('railroad')
     await run('mirror')
     await run('puddles')
     await run('rejoin')

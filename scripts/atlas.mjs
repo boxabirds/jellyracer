@@ -47,7 +47,7 @@ try {
     window.markers = {}
     const fill = CanvasRenderingContext2D.prototype.fillText
     CanvasRenderingContext2D.prototype.fillText = function (label, x, y, ...more) {
-      if (this.canvas.id === 'atlasPlot' && /^0[1-8]$/.test(label))
+      if (this.canvas.id === 'atlasPlot' && /^0[1-9]$/.test(label))
         window.markers[Number(label) - 1] = { x, y }
       return fill.call(this, label, x, y, ...more)
     }
@@ -118,7 +118,7 @@ try {
     })
     console.log('Chart', width, height, state)
     assert.deepEqual(state.bad, [])
-    assert.equal(state.markers, 8)
+    assert.equal(state.markers, 9)
     if (width === 1440 || width === 390) {
       const { x, y } = await page.evaluate(() => markers[6])
       await page.tap('#atlasPlot', { position: { x, y } })
@@ -164,10 +164,16 @@ try {
   await page.mouse.wheel(0, -300)
   await page.waitForFunction(() => !document.getElementById('atlasOut').disabled)
   await key('0')
+  await key('9')
+  await check(8)
   await key('8')
   await check(7)
   await key('ArrowRight')
+  await check(8)
+  await key('ArrowRight')
   await check(0)
+  await key('ArrowLeft')
+  await check(8)
   await key('ArrowLeft')
   await check(7)
   await page.selectOption('#atlasPace', 'Cruise')

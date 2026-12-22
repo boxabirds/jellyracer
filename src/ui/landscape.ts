@@ -1,5 +1,7 @@
 import { random, TAU } from '../game/math.ts'
 import { plazas } from '../game/places.ts'
+import { stationEntry, stationExit } from '../game/skyway.ts'
+import { yard } from '../game/railroad.ts'
 import { bankZ } from '../game/valley.ts'
 import { approaches } from '../game/world.ts'
 import { arcade } from '../game/mall.ts'
@@ -238,6 +240,20 @@ export function landscape(g: Brush, scale: number) {
     oval(g, x - r * 0.29, z - r * 0.45, r * 0.36, r * 0.19, '#ffffffb2')
   }
   for (let i = 0; i < 3; i++) fill(g, rect(857 + 53 * i, 1525, 36, 53, 7), i % 2 ? '#f975a5' : '#ffe3a8')
+  const freight = rect(-1827, 1080, 1236, 695, 87)
+  island(g, freight, gradient(g, 1080, 1775, '#503059', '#30254c'), '#f69261')
+  for (const spur of [stationEntry, stationExit]) {
+    const road = new Path2D()
+    for (let i = 0; i < spur.points.length; i += 6) road.lineTo(spur.points[i].pos.x, spur.points[i].pos.z)
+    stroke(g, road, '#1b1441', 22)
+    stroke(g, road, '#c9b9dd', 7)
+  }
+  for (const k of [-1, 1]) {
+    fill(g, rect(-1355, yard.z + k * 66 - 24, 290, 48, 9), k === 1 ? '#48e3d5' : '#ff6282')
+    for (let i = 0; i < 6; i++) fill(g, rect(-1343 + i * 46, yard.z + k * 66 - 19, 34, 38, 7), '#fffee96c')
+    fill(g, rect(yard.mouthW, yard.z + k * 12 - 3, yard.mouthE - yard.mouthW, 6, 2), '#ffdfa3')
+  }
+  for (let x = yard.mouthW; x < yard.mouthE; x += 24) fill(g, rect(x, yard.z - 19, 4, 38, 1), '#ffdfa3')
   island(g, downtown, '#261a47', '#afaffe')
   buildings(g, downtown, -360, 360, -420, 420, 120, true)
   buildings(g, downtown, arcade.west, arcade.east, arcade.north, arcade.cross, 120, true)

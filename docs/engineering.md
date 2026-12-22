@@ -32,7 +32,7 @@ The modelling language is [Sculta](https://github.com/wrong-nebula/sculta). The 
 - **Race and tour.** Gates only count in order in the intended direction. A recovery cannot award a missed gate. The free-roam guide computes shortest paths over junctions and plaza entrances, checks line segments against the actual street geometry and updates the connection as you drive. In a race, `src/game/rejoin.ts` uses the same graph to approach the next gate from the correct side. If the next gate is over the harbour, it routes to the ramp entrance. One path drives the HUD instructions, road arrows and both maps.
 - **Circuit picker.** Play opens a swipeable carousel with a route drawn from the same centreline and gates that the scorer uses. The game stores best splits and the highest trophy separately. The next-circuit button looks for the next unclaimed trophy and wraps around the list. Run `npm run covers` to render the circuit posters from fixed game cameras. Rebuild to include the updated JPEGs in the production bundle.
 
-## One city, eight courses
+## One city, nine courses
 
 Mochi Mall on the northwest quay, Pearl Spire, Nova City, Candyworks, the western countryside and the eastern mountains are present in the same scene. The outer roads share a local survey convention. Each district in [world.ts](../src/game/world.ts) has a quarter-turn and a translation that place its roads, cars, rail crossings and scenery on the central grid. The start camera uses the first point and tangent of the selected circuit. The two outside cars determine the centre and width of the shot. It frames the occupied lanes from the first draw and eases into the driver's chase view by 120 ms before the signal.
 
@@ -43,12 +43,19 @@ Mochi Mall on the northwest quay, Pearl Spire, Nova City, Candyworks, the wester
 | Skyline Rush | South | 0, 348 | −240, 348 |
 | Meadow Run | West | −288, 180 | −288, −60 |
 | Alpine Escape | East | 288, −60 | 288, 180 |
+| Railroad Peril | South from Fizzy Junction | −370, 420 | −370, 300 |
 
 When a car reaches a ramp, the simulation projects its velocity onto the deck tangent and lateral axis. The car's current road determines the suspension, lighting, spray, tunnel acoustics and contact with other cars. Only the selected course awards gates. The low part of each bridge has a solid base in the street collision field. Routing uses that same field to find a clear approach.
 
 [The course map](../src/game/atlas.ts) samples the driving centrelines, tunnel sections and gates. It separates overlapping route colours on shared straights and eases the offsets back towards the turns. **Drive there** plans a path from the current street to the approach side of a ramp, the arcade or the first turn of the two central street courses. Each destination is distinct even where starting lines coincide. Switching routes preserves the car, crowd, power-ups and elapsed time.
 
 The browser checks in [grid-camera.mjs](../scripts/grid-camera.mjs), [atlas.mjs](../scripts/atlas.mjs) and [shared-city.mjs](../scripts/shared-city.mjs) run as part of `npm run test:browser`. They project the cars through the actual camera, exercise touch and keyboard controls, and drive a continuous 32 km trip through Mochi Mall and all five districts. The road trip uses steering, throttle and braking to get back to Sakura Central and checks for resets and position jumps.
+
+## Railroad Peril
+
+The station ring is the first race run entirely on a raised road. Two city spurs connect free roam to the loop. The rail route measures 2 km. The waterfront route measures 4 km. Both advance through the same five gates. Keep physical travel in metres separate from the shared lap station when working on oil, steering or network prediction. The train survey in [railroad.ts](../src/game/railroad.ts) also drives impacts, signals, horns and map markers. The room clock keeps the timetable running across all laps.
+
+Run `node scripts/railroad.mjs` against the preview to test both routes. For the four-seat ice and branch check, point `URL` at a local Worker and run `node scripts/rail-online.mjs`.
 
 ## Skyline Rush
 
@@ -115,6 +122,8 @@ The eastern mountains face across Sakura City towards Meadow Run. Distant tiles 
 ## Power-ups
 
 `src/game/pickups.ts` lays out bottles every 130, 220 or 365 metres from the 100 m mark. It skips jumps and inversions. The race simulation and the Worker share the pickup test. The road coordinate and lane offset separate different levels of a spiral. Every driver starts with zero charges. All three AI drivers, human players and the room use the same collection rules. Each driver's bitset of collected bottles clears at the line. The stock of up to two charges per type carries over until the end of the race.
+
+Ice Blast uses a 100 m forward cone from the nose, computed in the road frame by [ice.ts](../src/game/ice.ts). The room resolves hits from poses and sends the same list to all drivers. Frozen cars coast at 7.5 percent grip for two seconds, then have 2.5 seconds of immunity. Frozen oil remains harmless for the rest of its lifetime. Run `node scripts/ice.mjs` to check the shell, blast, oil and thaw.
 
 `src/game/powers.ts` simulates the oil and smoke at the same fixed step as the tyres. Glue rotates the velocity along the steered heading on streets. On a banked road it supplies the lateral force required by the bend. Oil takes priority over glue, kicks the car sideways on contact and cuts the available tyre force to 16 percent. The remaining charge time keeps counting down.
 

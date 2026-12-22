@@ -58,7 +58,8 @@ fn skyway(p:vec3f,norm:vec3f,eye:vec3f,coord:vec2f,paint:vec4f,driver:vec4f,othe
   // The road stores two lane flags. Only the separate tube mesh above
   // carries RGB. Signed speed and distance must never enter the gel colour.
   let outside=paint.b>.5;
-  let conveyor=paint.g>.5 || outside;
+  let yard=max(paint.g,paint.b)>1.5;
+  let conveyor=(paint.g>.5 || outside) && !yard;
   let dye=select(vec3f(1.97,.041,.34),vec3f(.007,1.31,.872),outside);
   if(paint.w>.5){
     let ribGlow=1.-smoothstep(.013,.041,frame);
@@ -107,6 +108,12 @@ fn skyway(p:vec3f,norm:vec3f,eye:vec3f,coord:vec2f,paint:vec4f,driver:vec4f,othe
   col+=outer*(.144+1.12*pulse)*amber+bead*vec3f(1.9,1.767,1.107);
   col+=vec3f(.83,.852,.966)*(stripe+dash*.64*smoothstep(.108,.188,frame))*(1.-down*.31);
   col+=arrow*(.405+pulse*1.88)*mix(a,vec3f(.817,1.271,.17),.36);
+  if(yard) {
+    let accent=select(vec3f(1.49,.35,.03),vec3f(.017,1.02,.83),outside);
+    let warning=step(.5,fract((m+x*.73)*.32));
+    col=mix(col,accent*(.23+.87*warning)+mirror*.085,guard*.84);
+    col+=accent*(.084*arrow+.38*stripe+.54*edgeLight)*(.6+wet);
+  }
   if(conveyor){
     // The UV follows physical metres along each belt, including the
     // longer outer arc. Both share the same starting station.

@@ -18,4 +18,10 @@ export const powerArt = [
     path: 'M9 16h8a5 5 0 1 0-.8-9.9A5.6 5.6 0 0 0 5.5 8a4 4 0 0 0-1.1 7.9M2 20h10M16 20h2M5.5 8c2.6 0 3.6 1.5 3.8 3',
     help: 'Block the view behind you for 5 seconds',
   },
+  {
+    color: '#7ceaff',
+    label: 'Ice',
+    path: 'M12 2v20M9 4l3 3 3-3M9 20l3-3 3 3M3.34 7l17.32 10M3.7 10.6l4.1-1.1-1.1-4M17.3 18.5l-1.1-4 4.1-1.1M3.34 17l17.32-10M3.7 13.4l4.1 1.1-1.1 4M17.3 5.5l-1.1 4 4.1 1.1',
+    help: 'Freeze cars for 2 seconds and neutralise oil up to 100 m ahead',
+  },
 ]

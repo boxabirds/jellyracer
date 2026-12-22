@@ -116,7 +116,7 @@ try {
       )
   }, 66)
   await until("document.getElementById('settings').title.includes('live')")
-  assert.deepEqual(await run('[game.lap.rounds,...game.powers.kit.stock]'), [2, 0, 0, 0])
+  assert.deepEqual(await run('[game.lap.rounds,...game.powers.kit.stock]'), [2, 0, 0, 0, 0])
   await key('Escape', 'Escape')
   await key('KeyP', 'p')
   await key('KeyH', 'h')

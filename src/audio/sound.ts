@@ -1,3 +1,4 @@
+import { yardSound } from '../game/railroad.ts'
 import { nearbyTrain } from '../game/rail.ts'
 import { presses } from '../game/moulds.ts'
 import motorUrl from './motor.js?url'
@@ -87,7 +88,15 @@ export class Sound {
       void this.ctx?.suspend()
     }
   }
-  update(car: Car, rival: Car | null, rain: number, wet: number, gain: number, time: number) {
+  update(
+    car: Car,
+    rival: Car | null,
+    rain: number,
+    wet: number,
+    gain: number,
+    time: number,
+    railTime = time,
+  ) {
     if (!this.enabled || !this.worklet) return
     const c = Math.cos(car.heading),
       s = Math.sin(car.heading)
@@ -131,7 +140,9 @@ export class Sound {
       gain: gain * this.volume,
       player: state(car, 1),
       other,
-      rail: nearbyTrain(car.x, car.z, car.heading, time),
+      rail: car.ride?.track.closed
+        ? yardSound(car.x, car.z, car.elevation, car.heading, railTime)
+        : nearbyTrain(car.x, car.z, car.heading, time),
       factory:
         car.ride?.track.candy && car.ride.tube > 0
           ? presses(car.x, car.elevation + 1.2, car.z, car.heading, time, car.ride.tube)
@@ -144,6 +155,9 @@ export class Sound {
       tunnel: this.tunnel,
       wipe: this.wipe,
     })
+  }
+  ice(near: boolean) {
+    if (this.enabled) this.worklet?.port.postMessage({ ice: near ? 1 : 0.28 })
   }
   splash(strength: number, pan: number) {
     if (this.enabled) this.worklet?.port.postMessage({ splash: clamp(strength), pan })

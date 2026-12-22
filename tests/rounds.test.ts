@@ -59,7 +59,7 @@ test('The line advances the driver without pausing, changing speed, spending sto
   assert.equal(g.countdown, -5)
   assert.ok(g.timer > 62 && g.player.speed > 23 && g.player.vz < -23)
   assert.equal(g.powers.available(0), true)
-  assert.deepEqual(g.powers.kit.stock, [1, 0, 0])
+  assert.deepEqual(g.powers.kit.stock, [1, 0, 0, 0])
   assert.ok(g.nitro.remaining > 4 && g.player.glued && g.player.smoke > 4 && g.powers.slicks.length === 1)
   assert.deepEqual(
     events.filter((e) => ['start', 'lap', 'finish'].includes(e)),

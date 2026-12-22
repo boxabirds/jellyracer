@@ -13,13 +13,13 @@ import { hairpin } from '../src/game/snow.ts'
 const street = (x = 0, z = 0) => new Car(cars[0]).place(x, z, 0)
 const drive = { ...neutral(), gas: 1 }
 
-test('Every circuit offers all three powers, with steadily more refills at easier difficulties', () => {
+test('Every circuit offers all four powers, with steadily more refills at easier difficulties', () => {
   for (const i of courses.keys()) {
     const c = new Circuit(i)
     const maps = [0, 1, 2].map((level) => layout(c, level))
     assert.ok(maps[0].length > maps[1].length && maps[1].length > maps[2].length, c.name)
     for (const map of maps) {
-      assert.equal(new Set(map.map((item) => item.kind)).size, 3)
+      assert.equal(new Set(map.map((item) => item.kind)).size, 4)
       for (const item of map) {
         assert.ok(item.s < c.length)
         assert.equal(map[item.id], item)
@@ -67,7 +67,7 @@ test('Power buttons respect the countdown, pause, recovery, finish and rematches
   assert.ok(!game.usePower(1))
   game.rounds = 2
   game.start(true)
-  assert.deepEqual(game.powers.kit.stock, [0, 0, 0])
+  assert.deepEqual(game.powers.kit.stock, [0, 0, 0, 0])
   for (const id of [0, 1, 2] as const) assert.ok(!game.usePower(id))
   game.mode = 'race'
   for (const id of [0, 1, 2] as const) assert.ok(!game.usePower(id))
@@ -75,7 +75,7 @@ test('Power buttons respect the countdown, pause, recovery, finish and rematches
     game.player.place(item.x, item.z, item.heading)
     assert.equal(game.powers.pickup(game.player, false), item)
   }
-  assert.deepEqual(game.powers.kit.stock, [1, 1, 1])
+  assert.deepEqual(game.powers.kit.stock, [1, 1, 1, 0])
   game.mode = 'countdown'
   assert.ok(!game.usePower(2))
   game.mode = 'race'
@@ -93,13 +93,13 @@ test('Power buttons respect the countdown, pause, recovery, finish and rematches
   assert.equal(game.powers.slicks[0].left, 12)
   game.paused = false
   game.recover()
-  assert.deepEqual(game.powers.kit.stock, [0, 0, 0])
+  assert.deepEqual(game.powers.kit.stock, [0, 0, 0, 0])
   assert.ok(collect(game.powers.kit, game.powers.items[4]))
   game.finish()
   assert.ok(!game.usePower(1))
   game.start(true)
   assert.equal(game.mode, 'countdown')
-  assert.deepEqual(game.powers.kit.stock, [0, 0, 0])
+  assert.deepEqual(game.powers.kit.stock, [0, 0, 0, 0])
   assert.equal(game.powers.clouds.length + game.powers.slicks.length, 0)
   assert.equal(game.player.glue + game.player.oil + game.player.smoke, 0)
 })
@@ -109,7 +109,7 @@ test('Refills work in free roam and reappear after thirty seconds. Staying at a 
   g.start(false)
   const car = g.player,
     field = g.powers
-  assert.deepEqual(field.kit.stock, [0, 0, 0])
+  assert.deepEqual(field.kit.stock, [0, 0, 0, 0])
   const p = field.items[0]
   car.place(p.x, p.z, p.heading)
   assert.equal(field.pickup(car, true), p)
@@ -133,7 +133,7 @@ test('A boosted driver still gets the refill at the fastest supported street spe
   game.player.vz = -166
   game.player.speed = 166
   game.frame(neutral(), 0.065)
-  assert.deepEqual(game.powers.kit.stock, [1, 0, 0])
+  assert.deepEqual(game.powers.kit.stock, [1, 0, 0, 0])
   assert.ok(!game.powers.available(item.id))
 })
 
@@ -283,7 +283,7 @@ function collectForRival(field: PowerField, car: Car, kind: number) {
   car.x = x
   car.z = z
   assert.ok(field.available(bottle.id))
-  assert.deepEqual(field.kit.stock, [0, 0, 0])
+  assert.deepEqual(field.kit.stock, [0, 0, 0, 0])
 }
 
 test('A rival only deploys defensive powers under pursuit on Sport and Pro', () => {

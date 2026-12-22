@@ -1,3 +1,4 @@
+import { cone, icePose, inBlast, iceDuration, thawProtection } from '../../src/game/ice.ts'
 import { Circuit, courses } from '../../src/game/circuit.ts'
 import { cars } from '../../src/game/cars.ts'
 import {
@@ -106,7 +107,7 @@ function validPose(p: unknown, circuit: Circuit, car: number, nitro = 0): p is P
       Math.abs(p[20]) > 50 ||
       Math.abs(p[21]) > 50 ||
       Math.abs(p[22]) > limit ||
-      (skyway.candy
+      (skyway.fork
         ? p[23] !== 0 && p[23] !== 2 && !(p[23] === 3 && onFork(skyway.fork, p[14]))
         : ![0, 1, 2].includes(p[23]))
     )
@@ -115,8 +116,9 @@ function validPose(p: unknown, circuit: Circuit, car: number, nitro = 0): p is P
   const position = { x: p[0], z: p[1] }
   const local = p.length !== 14 && skyway ? skyway.approach.toLocal(position) : position
   return (
-    Math.abs(local.x) < (skyway?.alpine ? 1650 : skyway?.candy ? 1320 : skyline ? 755 : 600) &&
-    Math.abs(local.z) < (skyway?.alpine ? 2800 : skyline ? 1750 : 650) &&
+    Math.abs(local.x) <
+      (skyway?.railroad ? 1900 : skyway?.alpine ? 1650 : skyway?.candy ? 1320 : skyline ? 755 : 600) &&
+    Math.abs(local.z) < (skyway?.alpine ? 2800 : skyway?.railroad ? 1850 : skyline ? 1750 : 650) &&
     Math.abs(p[2]) < 100000 &&
     Math.hypot(p[3], p[4]) < limit &&
     Math.abs(p[5]) < 20 &&
@@ -148,6 +150,18 @@ export function crosses(route: Circuit, next: number, pose: Pose, elapsed: numbe
   const dx = pose[0] - gate.x
   const dz = pose[1] - gate.z
   const skyway = route.track
+  if (skyway && skyway.closed && gate.s === skyway.exit) {
+    // An intermediate lap wraps the ride before the client publishes.
+    const d = pose[14] ?? -100
+    return (
+      pose.length === 24 &&
+      pose[23] === 0 &&
+      pose[16] > 0 &&
+      ((d >= 0 && d < 3.8) || Math.abs(d - gate.s) < 3.8) &&
+      Math.hypot(dx, dz) < 12 &&
+      Math.abs(pose[18] - skyway.at(0).pos.y) < 9
+    )
+  }
   if (skyway && gate.s > skyway.entry && gate.s < skyway.exit) {
     return (
       pose.length === 24 &&
@@ -171,6 +185,8 @@ export class RaceRoom {
   private sockets = new Map<Socket, number>()
   private last = Array<number>(MAX_DRIVERS).fill(0)
   private order = new RaceOrder()
+  private poses: (Pose | undefined)[] = []
+  private protectedUntil: number[] = []
   private kits = Array.from({ length: MAX_DRIVERS }, loadout)
   private tickets: (string | undefined)[] = []
   private away = new Set<number>()
@@ -317,6 +333,8 @@ export class RaceRoom {
       delete room.retired
       room.gates.fill(0)
       this.last.fill(0)
+      this.poses = []
+      this.protectedUntil = []
       this.kits = Array.from({ length: MAX_DRIVERS }, loadout)
       this.pickups = layout(this.circuit, room.pace)
     }
@@ -406,9 +424,31 @@ export class RaceRoom {
       if (isPower(use) && take === undefined) {
         if (!kit.stock[use] || (use === 1 && !oilHasRoad(pose[14], trackFor(pose[24] ?? room.course)))) return
         kit.stock[use]--
+        // A single snapshot resolves simultaneous blasts and range boundaries.
+        // The shooter supplies only the trigger, never a list of opponents.
+        let targets: number[] | undefined
+        if (use === 3) {
+          const aim = cone(icePose(pose, room.course), cars[room.players[slot]!.car].half)
+          targets = racingSlots(room).filter((id) => {
+            const other = this.poses[id]
+            if (id === slot || !other || this.away.has(id) || now < this.protectedUntil[id]) return false
+            if (other[23] === 1 || other[23] === 2 || !inBlast(aim, icePose(other, room.course))) return false
+            this.protectedUntil[id] = now + (iceDuration + thawProtection) * 1000
+            return true
+          })
+        }
         for (const [peer, id] of this.sockets) {
-          if (slot !== id)
-            send(peer, { type: 'pose', slot, kind: use, start: room.start, pose, now, nitro: data.nitro })
+          if (slot !== id || use === 3)
+            send(peer, {
+              type: 'pose',
+              slot,
+              kind: use,
+              targets,
+              start: room.start,
+              pose,
+              now,
+              nitro: data.nitro,
+            })
         }
       } else if (Number.isInteger(take) && use === undefined) {
         const item = (this.pickups ??= layout(this.circuit, room.pace))[take]
@@ -434,6 +474,7 @@ export class RaceRoom {
       }
       if (room.gates[slot] % count === 0) this.kits[slot].collected.length = 0
     } else if (now - this.last[slot] < 20) return
+    this.poses[slot] = pose
     this.last[slot] = now
     const previous = room.order ?? occupied(room)
     const active = previous.filter((i) => !room.retired?.includes(i))

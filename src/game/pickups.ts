@@ -3,9 +3,9 @@ import type { Circuit } from './circuit.ts'
 import { onTrack, trackId, type Axis, type Skyway } from './skyway.ts'
 import type { Pose } from '../net/protocol.ts'
 
-export const powers = ['Glue', 'Oil slick', 'Smoke'] as const
-export type Power = 0 | 1 | 2
-export const isPower = (id: unknown): id is Power => id === 0 || id === 1 || id === 2
+export const powers = ['Glue', 'Oil slick', 'Smoke', 'Ice Blast'] as const
+export type Power = 0 | 1 | 2 | 3
+export const isPower = (id: unknown): id is Power => id === 0 || id === 1 || id === 2 || id === 3
 export const maxCharges = 2
 export const glueDuration = 5
 export const smokeDuration = 5
@@ -46,7 +46,7 @@ export type Pickup = Axis & {
 
 // A driver can pick up each capsule once per lap. Keeping a personal
 // bitset also means every slot fits in its own hibernating socket record.
-export const loadout = () => ({ stock: [0, 0, 0], collected: [] as number[] })
+export const loadout = () => ({ stock: powers.map(() => 0), collected: [] as number[] })
 export type Loadout = ReturnType<typeof loadout>
 export const spent = (kit: Loadout, id: number) => !!(kit.collected[id >> 5] & (1 << (id & 31)))
 
@@ -54,16 +54,16 @@ export function layout(circuit: Circuit, difficulty: number) {
   const result: Pickup[] = []
   const track = circuit.track
   const spacing = [130, 220, 365][difficulty]
-  for (let s = 100; s < circuit.length - 42; s += spacing) {
+  function place(s: number, ice: boolean) {
     const deck = !!track && s >= track.entry && s < track.exit
-    if (track?.fork && s > track.fork.start - 60 && s < track.fork.end + 15) continue
+    if (track?.fork && s > track.fork.start - (track.closed ? 32 : 60) && s < track.fork.end + 15) return
     const p = deck ? track.at(s) : undefined
     // Don't put refills out of reach on a jump or inside a stunt.
-    if (p && (p.up.y < 0.83 || p.section.kind === 'roll' || p.section.kind === 'loop')) continue
-    if (track?.gap && s > track.gap.start - 12 && s < track.gap.end + (track.dive ? 110 : 32)) continue
+    if (p && (p.up.y < 0.83 || p.section.kind === 'roll' || p.section.kind === 'loop')) return
+    if (track?.gap && s > track.gap.start - 12 && s < track.gap.end + (track.dive ? 110 : 32)) return
     const id = result.length
-    const kind = (id % 3) as Power
-    const u = [-2.1, 2.1, 0, 2.1, -2.1, 0][id % 6]
+    const kind = ice ? 3 : ((id % 3) as Power)
+    const u = ice ? (s === 154 ? -2.1 : 0) : [-2.1, 2.1, 0, 2.1, -2.1, 0][id % 6]
     const road = circuit.sample(s)
     const point = p
       ? onTrack(p, u)
@@ -83,6 +83,9 @@ export function layout(circuit: Circuit, difficulty: number) {
       kind,
     })
   }
+  // Append the new bottles so existing pickup IDs and driving lines stay stable.
+  for (let s = 100; s < circuit.length - 42; s += spacing) place(s, false)
+  for (let s = 154; s < circuit.length - 42; s += spacing * 3) place(s, true)
   return result
 }
 
@@ -103,7 +106,7 @@ export function touches(item: Pickup, x: number, z: number, s?: number, u?: numb
 
 export function collect(kit: Loadout, item: Pickup) {
   if (kit.stock[item.kind] >= maxCharges || spent(kit, item.id)) return false
-  kit.stock[item.kind]++
+  kit.stock[item.kind] = (kit.stock[item.kind] ?? 0) + 1
   kit.collected[item.id >> 5] |= 1 << (item.id & 31)
   return true
 }

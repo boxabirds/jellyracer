@@ -4,7 +4,8 @@ import { lanesX, lanesZ, northPier } from '../game/map.ts'
 import { arcade } from '../game/mall.ts'
 import type { Game } from '../game/game.ts'
 import { distance, TAU } from '../game/math.ts'
-import { highways } from '../game/skyway.ts'
+import { services, trainAt, yard } from '../game/railroad.ts'
+import { roads } from '../game/skyway.ts'
 import { bankZ } from '../game/valley.ts'
 
 export function district(x: number, z: number) {
@@ -23,7 +24,7 @@ export class Minimap {
   g: CanvasRenderingContext2D
   roads = new Path2D()
   route = new Path2D()
-  decks = highways.map((track) => {
+  decks = roads.map((track) => {
     const path = new Path2D()
     const bounds = new DOMRect()
     let left = Infinity,
@@ -49,6 +50,8 @@ export class Minimap {
         const p = track.points[i].pos
         inside.lineTo(p.x, p.z)
         outside.lineTo(q.pos.x, q.pos.z)
+        left = Math.min(left, q.pos.x)
+        bottom = Math.max(bottom, q.pos.z)
         right = Math.max(right, q.pos.x)
         top = Math.min(top, q.pos.z)
       }
@@ -188,10 +191,28 @@ export class Minimap {
     for (const { track, split } of this.decks) {
       if (!split || p.ride?.track !== track) continue
       g.lineWidth = 9
-      g.strokeStyle = '#ff67ad'
+      g.strokeStyle = track.railroad ? '#ff9e2e' : '#ff67ad'
       g.stroke(split.inside)
       g.strokeStyle = '#47ffe0'
       g.stroke(split.outside)
+    }
+    if (p.ride?.track.closed && Math.abs(p.z - yard.z) < 265) {
+      g.fillStyle = '#d6bdff9c'
+      for (const k of [-1, 1]) g.fillRect(yard.mouthW, yard.z + k * 5 - 1, yard.mouthE - yard.mouthW, 2)
+      for (let x = yard.mouthW; x < yard.mouthE; x += 12) g.fillRect(x, yard.z - 7, 1.7, 14)
+      // The nose is yellow, the trailing carriages red. A driver can
+      // see both the direction and how long the crossing is occupied.
+      for (let i = 0; i < services.length; i++) {
+        const t = trainAt(i, game.railTime)
+        const side = Math.sign(t.speed),
+          z = t.z + side * 4
+        g.fillStyle = '#211234'
+        g.fillRect(t.x - t.half - 2, z - 6, t.half * 2 + 4, 12)
+        g.fillStyle = '#ff4a6f'
+        g.fillRect(t.x - t.half, z - 4, t.half * 2, 8)
+        g.fillStyle = '#fff883'
+        g.fillRect(t.x + side * t.half, z - 4, -11 * side, 8)
+      }
     }
     if (routeVisible) {
       const { path } = game.rejoin

@@ -202,7 +202,7 @@ export class RaceLine {
     const { path } = game.rejoin,
       mesh = this.detour
     mesh.visible = path.length > 1
-    this.path.visible = !mesh.visible
+    this.path.visible = !mesh.visible && !game.circuit.track?.closed
     if (!mesh.visible) return
     const pose = this.pose
     let total = 0,
@@ -257,7 +257,7 @@ export class RaceLine {
       ahead = lap.passed === 0 ? 3.5 : 0
     this.stripe.position.set(
       start.x + Math.sin(start.heading) * ahead,
-      0.038,
+      circuit.track?.closed ? circuit.track.at(0).pos.y + 0.069 : 0.038,
       start.z - Math.cos(start.heading) * ahead,
     )
     this.stripe.rotation.y = -start.heading

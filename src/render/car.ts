@@ -21,6 +21,7 @@ import { random, smooth, TAU } from '../game/math.ts'
 import { ACTORS, EXIT, artTexture, canvas2d, material, shader } from './gpu.ts'
 import { Batch, sculta, type Palette, type Part } from './mesh.ts'
 import type { Stage } from './stage.ts'
+import frost from './frost.wgsl?raw'
 import common from './common.wgsl?raw'
 import elastic from './elastic.wgsl?raw'
 import gelCode from './gel.wgsl?raw'
@@ -173,6 +174,7 @@ export class Vehicle {
   state = uniform(new T.Vector4())
   film = uniform(new T.Vector3())
   flow = uniform(0)
+  ice = uniform(0)
   jets: { mesh: T.Mesh; x: number; y: number }[] = []
   cage = new T.DataTexture(new Float32Array(3 * 5 * 4), 3, 5, T.RGBAFormat, T.FloatType)
   spec: CarSpec
@@ -187,6 +189,7 @@ export class Vehicle {
       light.weather,
       light.night,
       this.state,
+      this.ice,
       env,
       sampler(env),
       sticker,
@@ -195,13 +198,21 @@ export class Vehicle {
     const tint = attribute('pigment', 'vec4')
     const solid = material(
       spec.name + ' trim',
-      shader(carCode + common, positionWorld, cameraPosition, positionGeometry, normalWorld, tint, ...args),
+      shader(
+        carCode + frost + common,
+        positionWorld,
+        cameraPosition,
+        positionGeometry,
+        normalWorld,
+        tint,
+        ...args,
+      ),
     )
     const exits = texture(stage.backfaces.texture)
     const gel = material(
       spec.name + ' jelly',
       shader(
-        gelCode + common,
+        gelCode + frost + common,
         positionWorld,
         cameraPosition,
         positionGeometry,
@@ -244,7 +255,15 @@ export class Vehicle {
     this.body.add(chassis)
     const mat = material(
       spec.name + ' tyres',
-      shader(carCode + common, positionWorld, cameraPosition, positionGeometry, normalWorld, tint, ...args),
+      shader(
+        carCode + frost + common,
+        positionWorld,
+        cameraPosition,
+        positionGeometry,
+        normalWorld,
+        tint,
+        ...args,
+      ),
     )
     this.root.add(this.body)
     const jet = material(
@@ -326,7 +345,8 @@ export function syncCar(visual: Vehicle, car: Car, beads: number) {
   visual.cage.needsUpdate = true
   visual.state.value.set(car.brake, car.spec.tail - 0.198, car.shift > 0.08 ? 1 : 0, car.heading)
   visual.film.value.set(beads, car.speed, car.travelled)
-  visual.flow.value = car.ride?.air ? 0 : car.nitro * Math.min(1, Math.max(0, car.speed) / 42)
+  visual.ice.value = smooth(car.frozen / 0.35)
+  visual.flow.value = car.ride?.air || car.frozen ? 0 : car.nitro * Math.min(1, Math.max(0, car.speed) / 42)
   for (const { mesh, x, y } of visual.jets) {
     mesh.visible = visual.flow.value > 0.001
     if (!mesh.visible) continue

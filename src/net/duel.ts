@@ -134,7 +134,7 @@ export class Duel {
       r.shiftZ += (expected - r.point.pos.z - r.shiftZ) * t
     } else r.shiftZ = 0
     if (air) {
-      if (!r.air) r.leave(car, 'edge')
+      if (!r.air) r.leave(car, track.railroad ? 'train' : 'edge')
       // The area presented to the water depends on orientation. Match
       // the free rotation to the same instant as the projected position.
       if (!r.air!.bounces && r.air!.floor < 0 && p[18] > 0) {

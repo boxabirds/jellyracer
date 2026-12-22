@@ -70,7 +70,7 @@ test('Mochi, Tora and Sumi all need bottles and spend only their own charges', (
   const { powers, soloRivals } = g
   const all = [powers.kit, ...soloRivals.map((b) => powers.rival(b.car).kit)]
   assert.equal(new Set(all).size, 4)
-  for (const kit of all) assert.deepEqual(kit, { stock: [0, 0, 0], collected: [] })
+  for (const kit of all) assert.deepEqual(kit, { stock: [0, 0, 0, 0], collected: [] })
   const [mochi, tora, sumi] = soloRivals
   const oil = powers.items.find((b) => b.kind === 1)!
   for (const rival of soloRivals) {
@@ -80,7 +80,7 @@ test('Mochi, Tora and Sumi all need bottles and spend only their own charges', (
     assert.equal(powers.use(car, 1, powers.rival(car).kit), false)
     const input = rival.controls([car], powers, 2, 0, 10, STEP)
     assert.ok(Number.isFinite(input.turn))
-    assert.deepEqual(powers.rival(car).kit.stock, [0, 1, 0])
+    assert.deepEqual(powers.rival(car).kit.stock, [0, 1, 0, 0])
   }
   powers.nextLap(tora.car)
   assert.ok(powers.rival(mochi.car).kit.collected.length)
@@ -101,7 +101,7 @@ test('Mochi, Tora and Sumi all need bottles and spend only their own charges', (
   assert.equal(powers.slicks.length, 1)
   assert.equal(powers.slicks[0].owner, sumi.car)
   g.restart()
-  for (const bot of g.soloRivals) assert.deepEqual(g.powers.rival(bot.car).kit.stock, [0, 0, 0])
+  for (const bot of g.soloRivals) assert.deepEqual(g.powers.rival(bot.car).kit.stock, [0, 0, 0, 0])
   assert.equal(g.powers.slicks.length, 0)
 })
 

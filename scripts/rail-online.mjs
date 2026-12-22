@@ -1,0 +1,112 @@
+// A short four-seat test on an isolated invite, against Wrangler or a release.
+import assert from 'node:assert/strict'
+import { setTimeout as delay } from 'node:timers/promises'
+import { newCode } from '../src/net/protocol.ts'
+import { Circuit } from '../src/game/circuit.ts'
+import { layout } from '../src/game/pickups.ts'
+import { railroadId } from '../src/game/railroad.ts'
+
+const origin = new URL(process.env.URL || 'http://127.0.0.1:8787').origin
+const circuit = new Circuit(railroadId)
+const ice = layout(circuit, 0).find((p) => p.kind === 3)
+const code = newCode()
+const seats = []
+let error
+async function waitFor(done) {
+  const end = Date.now() + 15000
+  while (!done()) {
+    if (error) throw error
+    if (Date.now() > end) throw Error('Timed out waiting for ' + done)
+    await delay(30)
+  }
+}
+try {
+  for (let i = 0; i < 4; i++) {
+    const url = new URL('/api/rooms/' + code, origin)
+    url.protocol = url.protocol === 'http:' ? 'ws:' : 'wss:'
+    if (!i) url.search = '?create=1&rounds=5&course=' + railroadId + '&pace=0'
+    const ws = new WebSocket(url, { headers: { Origin: origin } })
+    const seat = { ws, send: (data) => ws.send(JSON.stringify(data)), poses: [] }
+    seats.push(seat)
+    ws.onerror = (e) => {
+      error = Error(e.message || 'Room connection failed')
+    }
+    ws.onmessage = (e) => {
+      const update = JSON.parse(e.data)
+      if (update.type === 'state') seat.room = update.room
+      if (update.type === 'error') error = Error(update.reason)
+      if (update.type === 'pose') {
+        if (update.kind === 3) seat.ice = update
+        else seat.poses[update.slot] = update.pose
+      }
+    }
+    await waitFor(() => seat.room)
+  }
+  for (const [i, s] of seats.entries())
+    s.send({
+      type: 'ready',
+      name: ['Nova', 'Mira', 'Kai', 'Momo'][i],
+      car: i,
+      ready: true,
+      rounds: 5,
+      continuous: true,
+    })
+  await waitFor(() => seats.every((s) => s.room?.start))
+  const start = seats[0].room.start
+  for (const { room } of seats) {
+    assert.equal(room.rounds, 5)
+    assert.equal(room.course, railroadId)
+    assert.equal(room.start, start)
+  }
+  const pose = (s, passed = 1, outside = false) => {
+    const p = circuit.track.at(s, outside)
+    const { x, z, y } = p.pos,
+      f = p.forward
+    return [
+      x,
+      z,
+      Math.atan2(f.x, -f.z),
+      f.x * 41,
+      f.z * 41,
+      0,
+      5300,
+      3,
+      1,
+      0,
+      0,
+      0,
+      passed,
+      s,
+      s,
+      0,
+      41,
+      0,
+      y,
+      0,
+      0,
+      0,
+      0,
+      +outside * 3,
+    ]
+  }
+  await delay(Math.max(0, start - Date.now() + 1500))
+  for (const s of seats) s.send({ type: 'pose', start, pose: pose(circuit.gates[0].s) })
+  await waitFor(() => seats.every((s) => s.room.gates.every((n) => n === 1)))
+  await delay(75)
+  for (const [i, s] of seats.entries())
+    s.send({ type: 'pose', start, pose: pose(ice.s + [0, 23, 91, -21][i]) })
+  await waitFor(() => seats[0].poses[3]?.[14] === ice.s - 21)
+  seats[0].send({ type: 'power', start, pose: pose(ice.s), action: { take: ice.id } })
+  seats[0].send({ type: 'power', start, pose: pose(ice.s), action: { use: 3 } })
+  await waitFor(() => seats.every((s) => s.ice))
+  for (const s of seats) assert.deepEqual(s.ice.targets, [1, 2])
+  await delay(60)
+  seats[0].send({ type: 'pose', start, pose: pose(535, 1, true) })
+  await waitFor(() => seats.slice(1).every((s) => s.poses[0]?.[23] === 3))
+  console.log(
+    'Four WebSockets agree on the five-lap grid, first gate, Ice Blast targets and outer route at',
+    origin,
+  )
+} finally {
+  for (const s of seats) s.ws.close(1000)
+}

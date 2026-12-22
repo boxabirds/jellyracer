@@ -62,8 +62,9 @@ export class Chase {
     // On tall displays the boom extends past the viaduct supports.
     // Keep the lights on their underside clear of the countdown.
     const underRail = Math.abs(c) < 0.01 && lines.some((line) => Math.abs(line.z - start.z) < 1.7)
-    view.position.set(x - dx, underRail ? 3.42 : 2.75 + 0.14 * distance, z - dz)
-    view.lookAt(x + 0.25 * dx, 1, z + 0.25 * dz)
+    const deck = drivers[0]?.elevation ?? 0
+    view.position.set(x - dx, deck + (underRail ? 3.42 : 2.75 + 0.14 * distance), z - dz)
+    view.lookAt(x + 0.25 * dx, deck + 1, z + 0.25 * dz)
     camera.position.lerp(view.position, t)
     camera.quaternion.slerp(view.quaternion, t)
     camera.fov += 6 * t

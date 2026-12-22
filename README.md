@@ -18,9 +18,9 @@ Choose one of four cars and race [**Mochi, Tora and Sumi**](docs/drivers-guide.m
 
 ## Pick a circuit
 
-All eight courses share one city. Open [**City & surrounds**](https://jellyracer.away.software/?view=city) or press **G** in the garage to see where they overlap. Choose a numbered route, zoom into **City** or select **Fit course**. The chequered flag marks the grid and broken lines trace tunnels.
+All nine courses share one city. Open [**City & surrounds**](https://jellyracer.away.software/?view=city) or press **G** in the garage to see where they overlap. Choose a numbered route, zoom into **City** or select **Fit course**. The chequered flag marks the grid and broken lines trace tunnels.
 
-[![The eight courses around Sakura City, with Pearl Spire to the north, Nova City to the south, Candyworks to the southeast, Meadow Run to the west and Alpine Escape to the east](docs/city-and-surrounds.jpg)](https://jellyracer.away.software/?view=city)
+[![The nine courses around Sakura City, with Pearl Spire to the north, Nova City to the south, Candyworks to the southeast, Meadow Run to the west and Alpine Escape to the east](docs/city-and-surrounds.jpg)](https://jellyracer.away.software/?view=city)
 
 Try a road trip in **Free roam**. Head northwest to [Mochi Mall](https://jellyracer.away.software/?view=city&map=mall) and drive under the giant shopkeeper. The middle exit takes you back towards Mint Station. Head east to the boulevard and turn north for Pearl Spire. After the tunnel, turn east towards Glacier Bridge for Alpine Escape. Come back down, keep going west to Meadow Run, then head south for the loops in Nova City. From there, head to Sugar Pier and follow the striped gantry to Candyworks. Press **G**, select **City map**, choose a course and press **Drive there** for directions from your current position.
 
@@ -35,6 +35,7 @@ Click a circuit to open it in the garage. Press **Space** to race or **F** to ex
 | [Mall Chase](https://jellyracer.away.software/?map=mall) | 2.52 km | The only race through Mochi Mall, with stacks of shoppers to dodge |
 | [Spire Dive](https://jellyracer.away.software/?map=spire) | 4.74 km | A spiral climb and a rooftop jump into a tunnel |
 | [Meadow Run](https://jellyracer.away.software/?map=country) | 4.13 km | Two bridges, orchards and grass that slows your car |
+| [Railroad Peril](https://jellyracer.away.software/?map=railroad&view=city&rounds=5) | 2.00 or 4.00 km | Cross the railway twice or risk a 2 km shortcut along the tracks |
 | [Alpine Escape](https://jellyracer.away.software/?map=alpine) | 13.86 km | A 448 m summit, snow patches and ten hairpins |
 
 [![The Sakura GT descending towards Meadow Run and the city on Alpine Escape](public/circuits/alpine.jpg)](https://jellyracer.away.software/?map=alpine)
@@ -50,13 +51,14 @@ Click a circuit to open it in the garage. Press **Space** to race or **F** to ex
 | Glue for five seconds | **1** while driving |
 | Drop an oil slick | **2** while driving |
 | Smoke exhaust for five seconds | **3** while driving |
+| Ice Blast freezes cars and oil up to 100 m ahead | **4** while driving |
 | Switch between chase and cockpit | **Tab** |
 | Toggle windscreen wipers | **E** |
 | Open map or return to the track | **G** for the map, **R** to recover in solo play |
 | Change weather or lighting | **T** or **L** |
 | Skip a song or mute | **N** or **M** |
 
-Every driver starts with empty [power-up](docs/drivers-guide.md#power-ups) slots. Drive through jelly bottles to collect glue, oil and smoke. Cruise has the most bottles. Saved charges carry over the line and the bottles return each lap. Check the cockpit mirror to see what's behind you.
+Every driver starts with empty [power-up](docs/drivers-guide.md#power-ups) slots. Drive through jelly bottles to collect glue, oil, smoke and Ice Blast. Cruise has the most bottles. Saved charges carry over the line and the bottles return each lap. Check the cockpit mirror to see what's behind you.
 
 In multiplayer the clock keeps running while you open Settings or switch tabs. To pause solo play, press **Esc** or **P**.
 

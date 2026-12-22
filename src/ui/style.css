@@ -2068,12 +2068,20 @@ body:has(.photographing) #world:active {
 #navigation[data-belt='pink'] {
   --belt: var(--belt-pink);
 }
+#navigation[data-belt='rail'] {
+  --belt-pink: #ffad43;
+  --belt: #fff7ed;
+}
+#navigation[data-belt='rail'].brake {
+  --belt: #ff7697;
+}
 #navigation[data-belt='fork'] {
   --belt: #fff7ed;
 }
 #navigation[data-belt] #guidance {
   background: var(--belt);
 }
+#navigation[data-belt='rail'] #guidance,
 #navigation[data-belt='fork'] #guidance {
   background: linear-gradient(100deg, var(--belt-mint) 35%, var(--belt-pink) 65%);
 }

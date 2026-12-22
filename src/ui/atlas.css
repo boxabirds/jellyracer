@@ -168,7 +168,7 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: #8176a8 transparent;
-  grid-template-rows: repeat(8, minmax(45px, 1fr));
+  grid-template-rows: repeat(9, minmax(45px, 1fr));
   gap: clamp(1px, 0.5dvh, 6px);
   flex: 1;
   max-height: 625px;
@@ -579,7 +579,7 @@
     font-size: 10px;
   }
   #atlasCourses {
-    grid-template-rows: repeat(8, minmax(44px, 1fr));
+    grid-template-rows: repeat(9, minmax(44px, 1fr));
     gap: 2px;
   }
   .atlasList {

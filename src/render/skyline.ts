@@ -35,6 +35,7 @@ import {
   type TrackPoint,
 } from '../game/skyway.ts'
 import { belts, discharge, feed, inFactory, roadMetres, type Fork } from '../game/candy.ts'
+import { yard, junctionZ } from '../game/railroad.ts'
 import { chamfer } from '../game/ride.ts'
 import type { Game } from '../game/game.ts'
 import { clamp, random } from '../game/math.ts'
@@ -111,20 +112,59 @@ const distantProfile = profile.filter(
     Math.abs(u) === 8.87 ||
     (!u && y < 0),
 )
-function deck(frame: TrackPoint, b: Batch, seal: number, edges = profile, fork?: Fork, outside = false) {
+function deck(
+  frame: TrackPoint,
+  b: Batch,
+  seal: number,
+  edges = profile,
+  fork?: Fork,
+  outside = false,
+  road?: Skyway,
+) {
   const start = b.pos.length / 3
   const before = fork && frame.s < fork.belt
   const after = fork && frame.s > fork.coast
   const metres = roadMetres(fork, frame.s, outside)
   // The rounded lip shares triangles with the deck. Keep the two lane
   // flags constant across every vertex, including the underside and LOD.
-  const pink = fork && !outside ? 1 : 0
-  const mint = fork && outside ? 1 : 0
+  const lane = fork?.rail ? 2 : 1
+  const pink = fork && !outside ? lane : 0
+  const mint = fork && outside ? lane : 0
   for (const [x, y, rx, ry, mode] of edges) {
     const p = onTrack(frame, x, y + 0.038)
     const n = advance(advance({ x: 0, y: 0, z: 0 }, frame.right, rx), frame.up, ry)
     // Each Y-junction has a flush seam until there's space for rails.
-    if (before || after) {
+    if (fork?.rail) {
+      // The through road and the turnout share a flush Y. Cut the
+      // adjacent shoulders at the bisector until both lanes fit.
+      const east = frame.s < (fork.start + fork.end) / 2
+      const south = 420 - p.x
+      const delta = south - (yard.z - yard.turnout)
+      if (delta < 70) {
+        const r = yard.turnout
+        const side = east ? -1 : 1
+        const halfGap = (r - Math.sqrt(Math.max(0, r * r - delta * delta))) * 0.5
+        const bisector = (east ? yard.east : yard.west) + 22 + side * halfGap
+        if ((p.z - bisector) * side * (outside ? 1 : -1) > 0) {
+          p.z = bisector
+          p.y = frame.pos.y + Math.min(0, y) + 0.038
+        }
+      }
+      if (outside && Math.abs(south - yard.z) < 8) p.y = yard.y + Math.min(y, 0) + 0.038
+    } else if (road?.railroad) {
+      // North junctions join the two city spurs to the station ring.
+      const delta = junctionZ - (420 - p.x)
+      if (delta >= 0 && delta < 73) {
+        const east = p.z > (yard.east + yard.west) / 2 + 22
+        const half = (yard.north - Math.sqrt(yard.north ** 2 - delta ** 2)) / 2
+        const side = east ? -1 : 1
+        const edge = (east ? yard.east : yard.west) + 22 + side * half
+        if ((p.z - edge) * side * (road.spur ? 1 : -1) > 0) {
+          p.z = edge
+          p.y = yard.y + Math.min(0, y) + 0.038
+        }
+      }
+    } else if (before || after) {
       const side = outside ? -1 : 1
       const d = before ? (p.z - feed) * side : (discharge - p.x) * side
       if (d < 0) {
@@ -163,7 +203,7 @@ function footings(group: T.Group, city: T.Material, track: Skyway) {
   const { start, end, half } = rampBase
   for (const returning of [false, true]) {
     if (returning && track.dive) continue // The underground return has its own cutting.
-    d.at(returning ? quay.x : 0, quay.endZ)
+    d.at(returning ? track.approach.returnLane : 0, quay.endZ)
     const height = (s: number) => track.at(returning ? track.exit - s : track.entry + s).pos.y
     const colour = returning ? cerise : mint
     // The road underside extends 1.24 m below the centreline.
@@ -202,7 +242,7 @@ function footings(group: T.Group, city: T.Material, track: Skyway) {
 }
 
 function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Material, skyway: Skyway) {
-  if (!skyway.candy) footings(group, city, skyway)
+  if (!skyway.candy && !skyway.spur) footings(group, city, skyway)
   const jump = skyway.gap
   const rim = new District()
   const batch = (a: number, b: number, pipe: boolean, fork?: Fork, outside = false) => {
@@ -211,7 +251,7 @@ function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Materi
       const begin = a + ((b - a) * j) / segments,
         end = a + ((b - a) * (j + 1)) / segments
       const geo = new Batch()
-      const density = pipe ? 2.35 : 1.62
+      const density = pipe ? 2.35 : fork?.rail && outside ? 0.9 : 1.62
       const count = Math.ceil((end - begin) / density)
       for (let k = 0; k <= count; k++) {
         const s = begin + ((end - begin) * k) / count
@@ -222,7 +262,7 @@ function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Materi
           // below the car to accommodate long and short trajectories.
           const f = (jump!.end + 141 - s) / 116
           deck({ ...frame, pos: advance(frame.pos, frame.up, -f * f * 45) }, geo, 1)
-        } else deck(frame, geo, skyway.enclosure(s), profile, fork, outside)
+        } else deck(frame, geo, skyway.enclosure(s), profile, fork, outside, skyway)
       }
       const part = new T.Mesh(geo.geometry(), deckMaterial)
       part.layers.set(ACTORS)
@@ -238,7 +278,7 @@ function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Materi
         const n = Math.ceil((end - begin) / 5)
         for (let i = 0; i <= n; i++) {
           const s = begin + ((end - begin) * i) / n
-          deck(skyway.at(s, outside), far, skyway.enclosure(s), distantProfile, fork, outside)
+          deck(skyway.at(s, outside), far, skyway.enclosure(s), distantProfile, fork, outside, skyway)
         }
         const silhouette = new T.Mesh(far.geometry(), deckMaterial)
         silhouette.layers.set(ACTORS)
@@ -262,7 +302,7 @@ function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Materi
       false,
     )
   } else batch(skyway.entry, skyway.exit, false)
-  if (skyway.rural) return
+  if (skyway.rural || skyway.spur) return
   const bar = (p: Axis, q: Axis, r: number, c: number, k = 0) =>
     rim.rod([p.x, p.y, p.z], [q.x, q.y, q.z], r, c, k)
   for (const [a, b] of skyway.covers) {
@@ -838,6 +878,10 @@ export function buildSkyline(
   )
   mat.side = T.DoubleSide
   infrastructure(group, mat, city, skyway)
+  if (track.closed) {
+    infrastructure(group, mat, city, new Skyway('railroad', true, 'in'))
+    infrastructure(group, mat, city, new Skyway('railroad', true, 'out'))
+  }
   const nova = skyway.variant === 'skyline'
   const splash = nova ? cushions(group, stage, city, skyway) : undefined
   const landscape = skyway.alpine
@@ -891,8 +935,9 @@ export function buildSkyline(
     // from 60 m away. Keep the near terrain and trees across the inlet.
     const riding = game.viewCar.ride?.track
     const near =
-      (pos.z < -228 && Math.abs(pos.x) < (track.candy ? 1500 : 760)) ||
+      (pos.z < -228 && Math.abs(pos.x) < (track.railroad ? 2050 : track.candy ? 1500 : 760)) ||
       riding === track ||
+      (track.closed && !!riding?.spur) ||
       (track.alpine && riding === candyTrack)
     if (near !== !!interior.parent) {
       if (near) group.add(interior)
@@ -916,9 +961,13 @@ export function buildSkyline(
       const pair = i === 0 ? drivers : others
       const grounded = (s: number) => !skyway.dive || s < skyway.gap!.start || s > skyway.gap!.end + 114
       pair.value.set(
-        a?.track === track && !a.air && grounded(a.s) ? a.metres + (a.outside ? 10000 : 0) : -100,
+        (a?.track === track || (!!a?.track.spur && track.closed)) && !a.air && grounded(a.s)
+          ? a.metres + (a.outside ? 10000 : 0)
+          : -100,
         a?.u ?? 0,
-        b?.track === track && !b.air && grounded(b.s) ? b.metres + (b.outside ? 10000 : 0) : -100,
+        (b?.track === track || (!!b?.track.spur && track.closed)) && !b.air && grounded(b.s)
+          ? b.metres + (b.outside ? 10000 : 0)
+          : -100,
         b?.u ?? 0,
       )
     }

@@ -41,7 +41,7 @@ function markup() {
           .routes.map(
             (
               r,
-            ) => `<button type="button" data-course="${r.id}" style="--route:${r.colour}" aria-label="${r.name} · ${courseKm(r.length, 1, !!r.belts)} per lap">
+            ) => `<button type="button" data-course="${r.id}" style="--route:${r.colour}" aria-label="${r.name} · ${courseKm(r.length, 1, r.extra)} per lap">
           <b>${key(r.id)}</b><span>${r.name}</span><small>${km(r.length)}${r.belts ? '+' : ''}</small>
         </button>`,
           )
@@ -173,11 +173,12 @@ export class CourseBrowser {
     const laps = game.mode === 'garage' ? game.rounds : game.viewLap.rounds
     const best = personal.time < Infinity ? ' · Best ' + this.time(personal.time) : ''
     byId('atlasName').textContent = r.name
-    byId('atlasDesc').textContent = r.belts ? r.feature + ' · ' + candyEdges[game.difficulty] : r.feature
+    byId('atlasDesc').textContent =
+      r.belts && typeof r.extra !== 'number' ? r.feature + ' · ' + candyEdges[game.difficulty] : r.feature
     byId('atlasLength').textContent =
       r.district +
       ' grid · ' +
-      courseKm(r.length, laps, !!r.belts) +
+      courseKm(r.length, laps, r.extra) +
       (laps > 1 ? ' · ' + laps + ' laps' : ' · ' + r.gates.length + ' gates') +
       best
     const photo = byId<HTMLImageElement>('atlasPhoto')
@@ -220,7 +221,7 @@ export class CourseBrowser {
     else if (code === 'KeyF' && this.game.mode === 'garage') byId('atlasRoam').click()
     else if (code === 'Enter' || code === 'Space')
       byId(this.game.mode === 'garage' ? 'atlasRace' : 'atlasResume').click()
-    else if (/^Digit[1-8]$/.test(code)) this.select(Number(code.slice(-1)) - 1)
+    else if (/^Digit[1-9]$/.test(code)) this.select(Number(code.slice(-1)) - 1)
   }
   private destination(fit: Fit) {
     const full = atlas()

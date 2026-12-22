@@ -7,6 +7,25 @@
   gap: 7px;
   font-variant-numeric: tabular-nums;
 }
+#powers.frozen::before {
+  content: '';
+  position: absolute;
+  inset: -9px;
+  pointer-events: none;
+  border-radius: 23px;
+  border: 2px solid #c5fbff;
+  box-shadow:
+    0 0 19px #40caff,
+    inset 0 0 19px #48d5ff;
+}
+#hud:has(#powers.frozen):not(.spectating)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 8vmin 1vmin #46d9ffbc;
+  background: radial-gradient(ellipse at center, transparent 49%, #67deff4a 85%, #f0feffb3 100%);
+}
 #hud.spectating #powers {
   display: none;
 }

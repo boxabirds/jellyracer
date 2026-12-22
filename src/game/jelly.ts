@@ -7,6 +7,13 @@ export class Gel {
   points = new Float32Array(3 * 5 * 4)
   velocity = new Float32Array(3 * 5 * 4)
   private frame = 0
+  rigid = false
+  solidify() {
+    this.rigid = true
+    this.points.fill(0)
+    this.velocity.fill(0)
+    this.contacts.clear()
+  }
   private contacts = new Map<object, { frame: number; frequency: number }>()
   // Same coordinates and bilinear interpolation as the shell vertex shader.
   // Wheel hubs follow horizontal motion while the tyres stay on the ground.
@@ -38,12 +45,13 @@ export class Gel {
     // Limit preload after a recovery, or an overlap present at the grid.
     // The inner chassis also limits how far the gelatin can compress.
     const travel = Math.min(pair ? 0.88 : 0.461, start ? approach * dt : Infinity, depth)
-    const rate = contact.frequency,
+    const rate = this.rigid ? 151 : contact.frequency,
       loss = (pair ? 0.176 : 0.223) * rate
     const dv = (dt * (rate * rate * travel + 2 * loss * closing)) / (1 + dt * loss)
     return { speed: Math.max(0, dv), push: depth - travel, impact: start ? approach : 0 }
   }
   press(x: number, z: number) {
+    if (this.rigid) return
     for (let j = 0; j < 5; j++)
       for (let i = 0; i < 3; i++) {
         const dx = i - 1 - x,
@@ -57,6 +65,7 @@ export class Gel {
       }
   }
   hit(x: number, z: number, nx: number, nz: number, closing: number) {
+    if (this.rigid) return
     const energy = clamp(closing * 0.068, 0, 1.2)
     for (let j = 0; j < 5; j++)
       for (let i = 0; i < 3; i++) {
@@ -72,6 +81,7 @@ export class Gel {
       }
   }
   step(dt: number, ax: number, ay: number, heave: number) {
+    if (this.rigid) return
     if (++this.frame % 60 === 0) {
       for (const [object, contact] of this.contacts)
         if (this.frame - contact.frame > 1) this.contacts.delete(object)

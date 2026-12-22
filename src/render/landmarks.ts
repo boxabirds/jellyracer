@@ -7,6 +7,8 @@ import type { Obstacle } from '../game/collision.ts'
 import type { Stage } from './stage.ts'
 import { ACTORS } from './gpu.ts'
 import { Batch, sculta, type Palette } from './mesh.ts'
+import { buildRailroad } from './railroad.ts'
+import type { makeSigns } from './signs.ts'
 import { District } from './district.ts'
 
 const pearl = 0xdadcf9,
@@ -251,8 +253,10 @@ export async function landmarks(
   collisions: Obstacle[],
   far: District,
   near: T.Mesh[],
+  tiles: ReturnType<typeof makeSigns>['tiles'],
 ) {
   const [railcar, ferry, cabin] = await Promise.all(['railcar', 'ferry', 'cabin'].map(sculta))
+  const railroad = buildRailroad(stage, mat, tiles, railcar, transport)
   skyline(stage, mat, far, near)
   const lines = viaducts(stage, mat, collisions)
   const cabins = new Batch().model(cabin, transport).geometry()
@@ -279,7 +283,8 @@ export async function landmarks(
     return { mesh, side, dir }
   })
   const wagon = new T.Matrix4()
-  return (time: number) => {
+  return (time: number, railTime: number) => {
+    railroad(railTime)
     rotate(time)
     trains.forEach((train, i) => {
       const z = lines[i]

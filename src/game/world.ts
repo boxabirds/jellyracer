@@ -22,6 +22,7 @@ function approach(direction: string, x: number, z: number, cos: number, sin: num
   }
 }
 export const approaches = {
+  railroad: approach('Southwest', -22, 420, 0, -1, 120),
   candy: approach('Southeast', 22, 420, 0, 1, -120),
   tower: approach('North', 0, 0, 1, 0),
   skyline: approach('South', 0, 0, -1, 0),

@@ -522,7 +522,7 @@ test('A frozen browser cannot cancel the race, block a finish or keep the other 
     assert.equal(JSON.stringify(group.sockets[1].latest).includes(tickets[0]), false)
     const attachment = group.sockets[1].saved as { away?: { ticket: string; kit: { stock: number[] } }[] }
     assert.equal(attachment.away?.[0].ticket, tickets[0])
-    assert.deepEqual(attachment.away?.[0].kit.stock, [1, 0, 0])
+    assert.deepEqual(attachment.away?.[0].kit.stock, [1, 0, 0, 0])
     for (let lap = 0; lap < 2; lap++) {
       for (const [i, gate] of circuit.gates.entries()) {
         const passed = lap * circuit.gates.length + i + 1
@@ -1064,4 +1064,83 @@ test('four identical cars have independent suspension, controls, timestamps and 
   assert.equal(game.drivers.length, 3)
   assert.equal(game.place, 2)
   assert.equal(game.rival, game.opponents[0].car)
+})
+
+test('The room resolves Ice Blast once for every seat, counting only drivers ahead', () => {
+  const group = session(lobby(4))
+  for (let i = 0; i < 4; i++) group.ready(i)
+  const start = group.advance(12)
+  const bottle = layout(new Circuit(0), 1).find((p) => p.kind === 3)!
+  const pose = (ahead: number): Pose => [
+    bottle.x,
+    bottle.z - ahead,
+    0,
+    0,
+    -33,
+    0,
+    4700,
+    3,
+    1,
+    0,
+    0,
+    0,
+    0,
+    bottle.s + ahead,
+  ]
+  for (const [i, z] of [0, 40, 98, -11].entries()) group.tell(i, { type: 'pose', start, pose: pose(z) })
+  group.tell(0, { type: 'power', pose: pose(0), start, action: { take: bottle.id } })
+  group.tell(0, { type: 'power', pose: pose(0), start, action: { use: 3 } })
+  for (const peer of group.sockets) {
+    const packet = peer.latest
+    assert.ok(packet?.type === 'pose' && 'kind' in packet && packet.kind === 3)
+    assert.deepEqual(packet.targets, [1, 2])
+  }
+  const last = group.sockets[1].latest
+  group.tell(0, { type: 'power', pose: pose(0), start, action: { use: 3 } })
+  assert.equal(last, group.sockets[1].latest)
+})
+
+test('Five continuous station laps wrap the deck at the line and award only one finish', () => {
+  const g = session({ ...lobby(2), rounds: 5, course: 8 })
+  g.ready(0)
+  g.ready(1)
+  const start = g.advance(400)
+  const c = new Circuit(8),
+    track = c.track!
+  for (let i = 0; i < 5; i++)
+    for (const gate of c.gates) {
+      const passed = g.room.gates[0] + 1
+      const s = gate.s === c.length && i < 4 ? 0 : gate.s
+      const p = track.at(s)
+      const pose: Pose = [
+        gate.x,
+        gate.z,
+        gate.heading,
+        p.forward.x * 47,
+        p.forward.z * 47,
+        0,
+        4200,
+        4,
+        1,
+        0,
+        0,
+        0,
+        passed,
+        s,
+        s,
+        0,
+        47,
+        0,
+        p.pos.y,
+        0,
+        0,
+        0,
+        0,
+        0,
+      ]
+      g.tell(0, { type: 'pose', start, pose })
+      assert.equal(g.room.gates[0], passed)
+      if (passed < 25) assert.equal(g.room.winner, -1)
+    }
+  assert.equal(g.room.winner, 0)
 })

@@ -14,6 +14,9 @@ import {
   alpineTrack,
   countryTrack,
   candyTrack,
+  railroadTrack,
+  stationEntry,
+  stationExit,
   highways,
   rampIslands,
   skyway,
@@ -50,7 +53,7 @@ test('The countdown frames all occupied lanes from every seat before settling be
                   c = Math.cos(start.heading)
                 const p = new Vector3(
                   car.x + c * side + s * along,
-                  0.86,
+                  car.elevation + 0.86,
                   car.z + s * side - c * along,
                 ).project(cam)
                 assert.ok(
@@ -60,7 +63,7 @@ test('The countdown frames all occupied lanes from every seat before settling be
               }
           for (let i = 32; i >= 0; i--) {
             pose(i / 10)
-            const p = new Vector3(driver.x, 0.86, driver.z).project(cam)
+            const p = new Vector3(driver.x, driver.elevation + 0.86, driver.z).project(cam)
             assert.ok(Math.abs(p.x) < 0.96 && Math.abs(p.y) < 0.96 && p.z > 0 && p.z < 1)
             if (i <= 1) assert.ok(Math.abs(p.x) < 0.001)
           }
@@ -69,9 +72,10 @@ test('The countdown frames all occupied lanes from every seat before settling be
   }
 })
 
-test('The five outer circuits have separate entrances, returns and aligned grids', () => {
+test('The six outer circuits have separate entrances, returns and aligned grids', () => {
   const joints = new Set<string>()
   const expected = new Map([
+    [railroadTrack, [-910, 1047, -370, 420, -370, 300]],
     [towerTrack, [0, 12, 0, -348, 240, -348]],
     [candyTrack, [300, 420, 370, 420, 370, 300]],
     [skyway, [0, -12, 0, 348, -240, 348]],
@@ -83,13 +87,13 @@ test('The five outer circuits have separate entrances, returns and aligned grids
     const { entry, exit } = track.approach
     const grid = circuit.sample(0)
     assert.deepEqual([grid.x, grid.z, entry.x, entry.z, exit.x, exit.z], expected.get(track))
-    assert.ok(Math.abs(angle(grid.heading - entry.heading)) < 1e-6)
+    assert.ok(Math.abs(angle(grid.heading - (track.closed ? Math.PI : entry.heading))) < 1e-6)
     assert.ok(distance(grid, track.at(track.length).pos) < 0.001)
     for (const [s, location] of [
       [track.entry, entry],
       [track.exit, exit],
     ] as const) {
-      const p = track.at(s)
+      const p = track.closed ? (s === 0 ? stationEntry.at(0) : stationExit.at(stationExit.exit)) : track.at(s)
       assert.ok(distance(location, p.pos) < 0.001 && Math.abs(p.pos.y) < 0.001)
       assert.ok(Math.abs(angle(roadYaw(p) - location.heading)) < 0.005)
       assert.ok(lanesX.includes(location.x) || lanesZ.includes(location.z))
@@ -100,7 +104,7 @@ test('The five outer circuits have separate entrances, returns and aligned grids
       assert.ok(railHeight + railRise(pos.x, -60) - pos.y > 5, track.variant + ' rail clearance at ' + s)
     }
   }
-  assert.equal(joints.size, 10)
+  assert.equal(joints.size, 12)
 })
 
 function enter(g: Game, track: typeof skyway, offset = -2.4) {
@@ -114,7 +118,7 @@ function enter(g: Game, track: typeof skyway, offset = -2.4) {
   return c.ride!
 }
 
-test('One free roam session enters and leaves all five districts without a course reload', () => {
+test('One free roam session enters and leaves all six districts without a course reload', () => {
   const g = new Game()
   g.start(false)
   const car = g.player,
@@ -128,7 +132,8 @@ test('One free roam session enters and leaves all five districts without a cours
     assert.ok(r.v > 37.5 && Math.abs(r.u + 2.4) < 0.03)
     assert.equal(g.circuit === grid && g.crowd === crowd, true)
     assert.ok(g.powers.items.some((item) => item.road === trackId(track)))
-    attach(car, track.exit - 0.036, 1.75, 33, track)
+    const exit = track.closed ? stationExit : track
+    attach(car, exit.exit - 0.036, 1.75, 33, exit)
     g.tick(neutral())
     assert.equal(!!car.ride, false)
     assert.ok(distance(track.approach.exit, car) < 2)
@@ -156,9 +161,10 @@ test('Every bridge has a solid base, an open cross street and room to join the d
     enter(g, road)
     for (let i = 0; i < 83; i++) g.tick({ ...neutral(), gas: 1 })
     assert.ok(g.player.ride && g.player.ride.s > road.entry + 24)
-    attach(g.player, road.exit - 0.04, 0, 34, road)
+    const exit = road.closed ? stationExit : road
+    attach(g.player, exit.exit - 0.04, 0, 34, exit)
     for (let i = 0; i < 31; i++) g.tick(neutral())
-    assert.equal(g.player.ride, undefined)
+    assert.ok(!g.player.ride)
     assert.ok(g.player.speed > 30)
   }
 })
@@ -203,7 +209,7 @@ test('An unrelated highway grants no gates. Recovery returns to the selected cou
     assert.ok(!g.onCourse(g.player, g.lap))
     assert.equal(r.track.variant, wrong.variant)
     g.recover()
-    assert.ok(!g.player.ride)
+    assert.equal(!!g.player.ride, !!g.circuit.track?.closed)
     assert.equal(g.lap.passed, 0)
     assert.ok(distance(g.player, g.circuit.sample(0)) < 4)
   }
@@ -277,7 +283,7 @@ test('Course browser fits every real gate in landscape and portrait and keeps zo
       assert.ok(distance(route.grid, c.sample(0)) < 0.01)
       for (const f of [bounds, route.bounds]) {
         const v = frame(f, w, h, 15)
-        for (const p of [...c.gates, ...route.points]) {
+        for (const p of [...c.gates, ...route.points, ...(route.belts?.outside ?? [])]) {
           assert.ok(Math.abs(p.x - v.x) * v.scale <= w / 2 - 14.99)
           assert.ok(Math.abs(p.z - v.z) * v.scale <= h / 2 - 14.99)
         }

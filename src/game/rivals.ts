@@ -1,3 +1,5 @@
+import { cone, icePoint, inBlast } from './ice.ts'
+import { railRisk, yard } from './railroad.ts'
 import { cars } from './cars.ts'
 import { Pilot, Progress, type Circuit, type RacingLine } from './circuit.ts'
 import { clamp, distance, smooth } from './math.ts'
@@ -81,7 +83,16 @@ export class Rival implements Driver, RacingLine {
   topSpeed = 0
   stuck = 0
   retired = 0
+  railTime = 0
+  avoidTracks = false
   get outside() {
+    if (this.car.ride?.track.railroad) {
+      if (this.avoidTracks || this.profile.name === 'Mochi') return true
+      if (this.profile.name === 'Tora') return false
+      const speed = clamp(this.car.speed, 28, 43)
+      const arrival = this.railTime + (yard.z - this.car.z + 43) / speed
+      return railRisk(arrival, speed)
+    }
     if (this.profile.name === 'Mochi') return true
     if (this.profile.name === 'Tora') return false
     return this.car.speed < 51 || !!this.car.oil
@@ -162,7 +173,7 @@ export class Rival implements Driver, RacingLine {
     let closest = reach
     let line: number | undefined
     for (const slick of field.slicks) {
-      if (slick.owner === car || slick.s !== undefined) continue
+      if (slick.frozen || slick.owner === car || slick.s !== undefined) continue
       const dx = slick.x - car.x,
         dz = slick.z - car.z
       if (Math.abs(dx) > reach || Math.abs(dz) > reach) continue
@@ -190,7 +201,8 @@ export class Rival implements Driver, RacingLine {
   private canBoost(near: Car | null, level: number) {
     const { car, lap, profile } = this
     const road = lap.circuit
-    if (!this.nitro.ready || car.oil || lap.off > 7 || car.speed > car.spec.top / 3.6) return false
+    if (!this.nitro.ready || car.frozen || car.oil || lap.off > 7 || car.speed > car.spec.top / 3.6)
+      return false
     const sprint = profile.name === 'Tora'
     const { multiplier } = car.spec.nitro
     const long = multiplier > 2
@@ -205,8 +217,9 @@ export class Rival implements Driver, RacingLine {
       const { s, track, jump, air, u } = car.ride
       if (jump || air || Math.abs(u) > 4 || car.speed < 17) return false
       if (track.gap && s < track.gap.end) return false
-      const hazard = track.sections.find((part) => part.radius && part.end > s)
-      room = (hazard?.start ?? track.exit) - s
+      const loop = car.ride.outside && track.fork?.rail
+      const hazard = (loop ? loop.parts : track.sections).find((part) => part.radius && part.end > s)
+      room = ((hazard?.start ?? track.exit) - s) / (loop ? loop.ratio : 1)
       run = long ? 365 : level === 2 ? 251 : 307
       // Carry the base car into the power band before spending a tank on
       // a long downhill or tunnel. The taller ratio multiplies that speed.
@@ -228,6 +241,7 @@ export class Rival implements Driver, RacingLine {
 
   controls(drivers: Car[], field: PowerField, level: number, wet: number, time: number, dt: number) {
     const { car, lap, profile, nitro } = this
+    this.railTime = time
     if (lap.finish) return brakeToStop(car)
     if (time < profile.launch[level]) return neutral()
     const { near, behind } = this.traffic(drivers)
@@ -238,6 +252,32 @@ export class Rival implements Driver, RacingLine {
     const bend = onDeck ? Math.abs(onDeck.point.sideBend) > 0.0001 : !!lap.circuit.sample(lap.s + 12).bend
     field.defend(car, behind, tactical ? level : sprint ? Math.min(level, 1) : 0)
     const { kit } = field.rival(car)
+    // Spend a real bottle to close a gap. Cruise leaves beginners alone.
+    if (
+      kit.stock[3] &&
+      level &&
+      time > 8 &&
+      (tactical || level === 2) &&
+      near &&
+      near.speed > 19 &&
+      !near.oil &&
+      !near.nitro &&
+      (near.ride
+        ? near.ride.point.section.kind === 'road' &&
+          near.ride.point.section.end - near.ride.s > near.speed * 2.8 &&
+          !near.ride.track.candy
+        : toGate - distance(car, near) > near.speed * 2.3 + 50) &&
+      !near.thaw &&
+      !near.frozen &&
+      !near.ride?.air &&
+      !near.ride?.jump &&
+      !onDeck?.jump &&
+      !onDeck?.air &&
+      distance(car, near) > (level === 1 ? 56 : 42) &&
+      inBlast(cone(icePoint(car), car.spec.half), icePoint(near))
+    ) {
+      field.use(car, 3, kit, drivers)
+    }
     if (kit.stock[0] && car.speed > 12 && !car.glued) {
       const approaching = onDeck
         ? Math.abs(onDeck.point.sideBend) > 0.017

@@ -93,7 +93,7 @@ const connect = async (slot) => {
           () => driver.send({ type: 'offTrack', start: room.start }),
         )
         game.start(true, duel)
-        assert.deepEqual(game.powers.kit.stock, [0, 0, 0])
+        assert.deepEqual(game.powers.kit.stock, [0, 0, 0, 0])
         driver.pilot = new Pilot(game.circuit)
       } else Object.assign(game.online.room, room)
       if (raceEnded(room) && game.racing) {

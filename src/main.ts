@@ -69,7 +69,9 @@ async function main() {
   const params = new URL(location.href).searchParams
   const map = params.get('map')
   const mapIndex = courses.findIndex(
-    (course) => course.key === (map === 'spire' ? 'tower' : map === 'candyworks' ? 'sugar' : map),
+    (course) =>
+      course.key ===
+      (map === 'rail' ? 'railroad' : map === 'spire' ? 'tower' : map === 'candyworks' ? 'sugar' : map),
   )
   if (mapIndex >= 0) game.route(mapIndex)
   const carId = params.get('car')
@@ -115,7 +117,7 @@ async function main() {
     if (event === 'count') sound.chime(param === 0 ? 935 : 498)
     if (event === 'nitro') ui.pad.pulse(0.42, 0.68, 210)
     if (event === 'pickup') {
-      sound.chime([1245, 1397, 1568][param])
+      sound.chime([1245, 1397, 1568, 1865][param])
       ui.note(powers[param] + '  +1')
       ui.pad.pulse(0.04, 0.36, 68)
     }
@@ -123,6 +125,18 @@ async function main() {
       sound.pop(0.52)
       ui.pad.pulse(0.13, 0.54, 113)
       if (param === 1) ui.note('Oil slick dropped')
+    }
+    if (event === 'ice' && source) {
+      const own = source === car
+      if (own || car.frozen || Math.hypot(source.x - car.x, source.z - car.z) < 90)
+        sound.ice(own || !!car.frozen)
+      if (own) {
+        const oil = game.powers.blasts.at(-1)?.oil
+        ui.note(param ? 'Frozen ×' + param : oil ? 'Oil frozen!' : 'Ice Blast!')
+      } else if (car.frozen) {
+        ui.note('Frozen! · Sliding')
+        ui.pad.pulse(0.56, 0.73, 240)
+      }
     }
     if (event === 'slick') {
       sound.pop(0.76)
@@ -148,6 +162,10 @@ async function main() {
         if (source === eye) chase.shake = power * 0.39
         if (source === car) ui.pad.pulse(0.65 * power, 0.41 * power, 247)
       }
+    }
+    if (event === 'train' && source === car) {
+      ui.note(car.ride?.outside ? 'Train hit! · Back to crossing' : 'Train hit! · Back to junction')
+      ui.pad.pulse(0.9, 0.72, 375)
     }
     if (event === 'impact' && source) {
       sound.hit(param)
@@ -279,7 +297,7 @@ async function main() {
     }
     crowd(game.crowd, ready)
     mall.update(stage.camera.position)
-    world.update(game.time)
+    world.update(game.time, game.railTime)
     marker.draw(game, photo.active)
     displayTour(game, photo.active)
     sprinkle(game)
@@ -337,6 +355,7 @@ async function main() {
       weather.water * (1 - cover) * (1 - 0.85 * snowfall),
       document.hidden || game.paused ? 0 : ready || results ? 0.55 : 1,
       game.time,
+      game.railTime,
     )
     cabin(
       game,

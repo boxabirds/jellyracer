@@ -51,7 +51,7 @@ try {
     }))
   const fresh = {
     drivers: ['yuzu', 'ramune', 'sakura', 'boba'],
-    power: Array.from({ length: 4 }, () => [0, 0, 0]),
+    power: Array.from({ length: 4 }, () => [0, 0, 0, 0]),
     field: '/ 4',
     portraits: 3,
   }

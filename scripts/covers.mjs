@@ -72,6 +72,17 @@ const shots = [
     eye: [-83.462, 63.307, -1470.92, -75.559, 64.311, -1474.61, 53, -0.046],
   },
   {
+    name: 'railroad',
+    course: 8,
+    car: 0,
+    sky: [530.9, -2.91],
+    sun: 1.43,
+    high: 0.22,
+    wet: 0.58,
+    t: 30.619,
+    eye: [-1178, 97.65, 1377.5, -1166, 97.52, 1370.93, 43, -0.041],
+  },
+  {
     name: 'alpine',
     course: 7,
     car: 0,
@@ -145,14 +156,14 @@ try {
       g.route(course)
       g.start(false)
       g.tour.found = new Set([0, 1, 2, 3, 4, 5, 6, 7])
-      g.time = g.crowd.time = t
+      g.time = g.crowd.time = g.timer = t
       if (sky) {
         const { track } = g.circuit
         const frame = track.approach
-        g.circuit.place(c, -2, track.entry - 0.03)
+        g.circuit.place(c, -2, track.closed ? 0 : track.entry - 0.03)
         c.vx = 60 * frame.sin
         c.vz = -60 * frame.cos
-        if (!track.candy) {
+        if (!track.candy && !track.railroad) {
           const from = frame.point(eye[0], eye[2]),
             target = frame.point(eye[3], eye[5])
           eye = [from.x, eye[1], from.z, target.x, eye[4], target.z, eye[6], eye[7]]

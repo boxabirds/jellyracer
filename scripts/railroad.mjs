@@ -1,0 +1,133 @@
+// Run genuine laps across both level crossings and down the express line.
+// The fixed-step race owns the clock even on a slow WebGPU adapter.
+import { launchBrowser } from './browser.mjs'
+import { mkdirSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { railroadId } from '../src/game/railroad.ts'
+const out = process.env.OUT || '.work/peril/shots'
+const touch = !!process.env.TOUCH
+mkdirSync(out, { recursive: true })
+const browser = await launchBrowser()
+try {
+  for (const outside of process.env.LINE ? [process.env.LINE === 'road'] : [true, false]) {
+    const name = outside ? 'road' : 'rail'
+    const [width, height] = touch ? (outside ? [390, 844] : [844, 390]) : [1280, 720]
+    const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch, isMobile: touch })
+    const issues = []
+    page.setDefaultTimeout(60000)
+    page.on('console', (m) => {
+      if (['warning', 'error'].includes(m.type())) issues.push(m.text().slice(0, 600))
+    })
+    page.on('pageerror', (e) => issues.push(e.message))
+    const url = new URL('/?map=railroad&view=city&rounds=1', process.env.URL || 'http://127.0.0.1:5173/')
+    await page.goto(url.href)
+    await page.waitForFunction(() => window.game && document.querySelector('#boot').hidden)
+    const shot = async (label) => {
+      await page.screenshot({ path: out + '/' + name + '-' + label + '.jpg', quality: 92 })
+      assert.deepEqual(issues, [])
+    }
+    await shot('atlas')
+    await page.selectOption('#atlasPace', 'Cruise')
+    await page.evaluate((outside) => {
+      game.weather.preset = outside ? 1 : 2
+      game.weather.night = +!outside
+      game.select(0)
+      game.frame = (input) => {
+        window.buttons = input
+      }
+    }, outside)
+    await page.click('#atlasRace')
+    await page.waitForFunction(() => game.mode === 'countdown')
+    assert.equal(await page.evaluate(() => game.course), railroadId)
+    await page.evaluate(async (outside) => {
+      const renderer = stage.renderer,
+        frame = renderer.getAnimationLoop()
+      await renderer.setAnimationLoop(null)
+      stage.motionBlur = false
+      const pilot = new game.pilot.constructor(game.circuit)
+      const plan = { outside, straight: 61, braking: 8, line: 0, evading: false }
+      const events = game.onEvent
+      const hits = []
+      let took,
+        respawns = 0
+      game.onEvent = (event, strength, source, other) => {
+        if (event === 'train' && source === car) hits.push(Math.round(game.lap.s))
+        if (event === 'reset') respawns++
+        events(event, strength, source, other)
+      }
+      const fork = game.circuit.track.fork
+      window.advance = async (s, extra = 0) => {
+        let n = 0
+        while (
+          game.mode !== 'results' &&
+          ((s > 0 && game.mode === 'countdown') || game.lap.s < s || extra > 0)
+        ) {
+          if (++n > 25000) break
+          if (extra > 0) extra--
+          const input =
+            game.mode === 'race'
+              ? pilot.drive(car, game.rival, game.weather.water, 0.93, 1 / 120, plan)
+              : { gas: 0, brake: 0, turn: 0, drift: false }
+          if (car.ride?.air) input.turn = 0
+          game.tick(input)
+          if (car.ride && !car.ride.air && car.ride.s > fork.start + 115 && car.ride.s < fork.end - 100)
+            took = car.ride.outside
+        }
+        if (game.mode !== 'results') events('reset', 1)
+        for (let i = 0; i < 4; i++) {
+          renderer.info.reset()
+          renderer._nodes.nodeFrame.update()
+          frame(5000 + game.time * 1000 + i * 16.667)
+          await renderer.backend.device.queue.onSubmittedWorkDone()
+          await new Promise(requestAnimationFrame)
+        }
+        return {
+          s: Math.round(game.lap.s),
+          time: +game.timer.toFixed(2),
+          x: Math.round(car.x),
+          z: Math.round(car.z),
+          took,
+          hits,
+          respawns,
+          mode: game.mode,
+          section: car.ride?.point.section.name,
+          instruction: document.querySelector('#nextTurn').innerText.replaceAll('\n', ' '),
+          heading: car.heading,
+          speed: car.speed,
+          roster: game.drivers.map((c) => [Math.round(c.x), Math.round(c.z)]),
+          passed: game.lap.passed,
+          won: game.lap.finish > 0,
+        }
+      }
+    }, outside)
+    const drive = async (s, label) => {
+      const sample = await page.evaluate((s) => window.advance(s), s)
+      await shot(label)
+      console.log(label, sample.s, sample.x, sample.z, sample.time, sample.instruction, sample.hits)
+      return sample
+    }
+    await drive(0, 'start')
+    await drive(87, 'grid')
+    await drive(115, 'hill')
+    const fork = await drive(147, 'choice')
+    assert.match(fork.instruction, /Rails/i)
+    await drive(outside ? 228 : 262, 'turn')
+    await drive(outside ? 234 : 303, 'east')
+    const chosen = await drive(401, 'entry')
+    assert.equal(chosen.took, outside)
+    await drive(453, 'train')
+    await drive(628, 'middle')
+    await drive(outside ? 896 : 804, 'west')
+    await drive(1036, 'merge')
+    await drive(1401, 'summit')
+    await drive(1735, 'return')
+    const results = await drive(5000, 'finish')
+    console.log(results)
+    assert.equal(results.mode, 'results')
+    assert.ok(results.won)
+    assert.equal(results.passed, 5)
+    await page.close()
+  }
+} finally {
+  await browser.close()
+}

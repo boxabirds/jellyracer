@@ -48,7 +48,7 @@ try {
   await click('course0')
   await click('startRace')
   await page.waitForFunction(() => game.mode === 'countdown')
-  assert.deepEqual(await page.evaluate(() => game.powers.kit.stock), [0, 0, 0])
+  assert.deepEqual(await page.evaluate(() => game.powers.kit.stock), [0, 0, 0, 0])
   await page.waitForFunction(() => document.getElementById('roundInfo').textContent)
   assert.equal(await page.innerText('#roundInfo').then((t) => t.toLowerCase()), 'lap 1 / 3')
   await shot('grid')

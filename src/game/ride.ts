@@ -17,6 +17,7 @@ import {
 import { angle, clamp, damp, smooth } from './math.ts'
 import { advanceStation, beltVelocity, factoryLanding, onFork, roadMetres, type Fork } from './candy.ts'
 import { driftSpeed, hairpin, snowAt, snowLine } from './snow.ts'
+import { nextTrain, trainContact, yard } from './railroad.ts'
 import { bankHeight } from './terrain.ts'
 import { floatTime, gravity, openWater, WaterEntry } from './harbour.ts'
 
@@ -25,7 +26,7 @@ export const inMouth = (x: number, z: number) =>
 export const pitchRate = 1.91
 export const rollRate = (offset: number) => (offset < 0 ? -2.94 : 2.94)
 
-type Cause = 'slow' | 'edge' | 'short'
+type Cause = 'slow' | 'edge' | 'short' | 'train'
 const inner = deckHalfWidth - 1.9
 export const chamfer = (u: number) => 0.51 * clamp((Math.abs(u) - inner) / 1.81) ** 2
 export const roadYaw = (f: TrackPoint) => Math.atan2(f.forward.x, -f.forward.z)
@@ -35,7 +36,13 @@ export const gripLimit = (p: TrackPoint, v: number, wet: number, grip: number) =
   const load = clamp(gLoad(p, v) / gravity, 0.4, 1.82)
   return gravity * grip * (1 - 0.125 * wet) * Math.sqrt(load)
 }
-export function speedPlan(s: number, pace: number, track: Skyway = skyway, plan?: RacingLine) {
+export function speedPlan(
+  s: number,
+  pace: number,
+  track: Skyway = skyway,
+  plan?: RacingLine,
+  outside = false,
+) {
   let desired = plan ? Math.max(44, plan.straight) : clamp(66 * pace, 44, 66)
   const braking = plan ? plan.braking / 9 : 1
   if (plan && track.gap && !track.dive && s < track.gap.end) desired = Math.min(desired, 66)
@@ -44,11 +51,30 @@ export function speedPlan(s: number, pace: number, track: Skyway = skyway, plan?
   // leaving very little lateral grip for steering on the return straight.
   const toStreet = Math.max(0, track.exit - s - 24)
   desired = Math.min(desired, Math.sqrt((plan ? 79 : 44 * pace) ** 2 + 2 * braking * 6.7 * toStreet))
+  const split = track.fork
+  const loop = outside && split?.rail
+  if (loop) {
+    // Braking distances are physical metres, even where the common
+    // lap station is compressed along the longer waterfront route.
+    for (const part of loop.parts) {
+      if (!part.radius || part.end < s) continue
+      const ahead = Math.max(0, (part.start - s) / loop.ratio - 23)
+      const target = Math.sqrt(part.radius * 13.7) * pace
+      desired = Math.min(desired, Math.sqrt(target ** 2 + braking * 15.2 * ahead))
+    }
+  }
   for (const sec of track.sections) {
+    if (loop && sec.start >= split!.start && sec.end <= split!.end) continue
     if (!sec.radius || sec.end < s || (!plan && sec.start > s + (track.alpine ? 400 : 260))) continue
     if (plan && (sec.kind === 'roll' || sec.kind === 'loop')) {
       // Both inversions twist sideways as the banking flattens.
       desired = Math.min(desired, Math.sqrt(64 ** 2 + 2 * braking * 8 * Math.max(0, sec.start - s - 23)))
+    }
+    if (track.railroad) {
+      const target = Math.sqrt(sec.radius * 12.55) * pace
+      const left = roadMetres(split, sec.start, outside) - roadMetres(split, s, outside)
+      desired = Math.min(desired, Math.sqrt(target ** 2 + braking * 15.2 * Math.max(0, left - 26)))
+      continue
     }
     if (track.candy) {
       // The bends on the street after the downhill have no banking.
@@ -215,6 +241,13 @@ export class Ride {
     car.speed = this.v
     car.lateral = this.du
   }
+  transfer(car: Car, track: Skyway, s: number) {
+    this.track = track
+    this.s = s
+    this.outside = false
+    this.point = track.at(s)
+    this.pose(car)
+  }
   leave(car: Car, cause: Cause) {
     const p = this.point
     const velocity = advance(advance({ x: 0, y: 0, z: 0 }, p.forward, this.v), p.right, this.du)
@@ -222,11 +255,31 @@ export class Ride {
     this.jump = false
     const platform = p.section.kind === 'loop' || p.section.kind === 'roll'
     let floor = platform ? this.track.at(p.section.start).pos.y - 5.3 : Math.min(-0.3, p.pos.y - 3)
+    if (cause === 'train') floor = yard.y
     if (this.track.candy) floor = factoryLanding(this.pos, this.pos, velocity)
     this.air = { cause, velocity, age: 0, floor, bounces: 0, settled: 0, initial: releaseFrame(this) }
     this.freeYaw = this.yaw
     this.impact = 0
     car.gel.hit(0.45, 0, 0.3, -0.5, 7)
+  }
+  // A moving coach sends the car away from the track and upwards.
+  // Let the existing ballistic and gelatin solvers handle every bounce.
+  train(car: Car, seconds: number) {
+    if (!this.track.railroad || this.air) return false
+    const t = trainContact(car, seconds)
+    if (!t) return false
+    const closing = Math.hypot(t.speed - car.vx, car.vz)
+    const side = Math.sign(car.z - t.z) || 1
+    this.leave(car, 'train')
+    const v = this.air!.velocity
+    v.x = clamp(t.speed * 0.39 + v.x * 0.08, -24, 24)
+    v.z = side * (10 + Math.min(7, closing * 0.08))
+    v.y = 9.1 + Math.min(5.7, closing * 0.058)
+    car.bounce = 1
+    this.impact = clamp(closing * 0.54, 9, 37)
+    car.gel.hit(0, -side, Math.sign(t.speed), side, this.impact)
+    this.pose(car)
+    return true
   }
   fall(car: Car, dt: number) {
     const a = this.air!
@@ -402,7 +455,7 @@ export class Ride {
     const wide = !this.outside
     const other = this.track.at(this.s, wide)
     const project = (origin: Axis, axis: Axis) => (pos.x - origin.x) * axis.x + (pos.z - origin.z) * axis.z
-    const s = clamp(this.s + project(other.pos, other.forward), f.start, f.end)
+    const s = clamp(advanceStation(f, this.s, project(other.pos, other.forward), wide), f.start, f.end)
     const next = this.track.at(s, wide)
     const u = project(next.pos, next.right)
     // Change frames before climbing a lip that is flush in the mesh.
@@ -444,6 +497,7 @@ export class Ride {
       this.grass = this.track.country ? loose : 0
       this.snow = this.track.alpine ? loose : 0
     }
+    if (car.frozen) input = { gas: 0, brake: 0, turn: 0, drift: false }
     const glued = car.glued
     if (glued && input.drift) input = { ...input, drift: false }
     const contact = glued ? 1 : 1 - 0.65 * this.snow - 0.31 * this.grass
@@ -455,8 +509,8 @@ export class Ride {
       gripLimit(p, speed, water, car.spec.grip) *
       (1 - 0.16 * film * smooth((Math.abs(speed) - 9) / 39)) *
       contact *
-      (car.oil ? 0.16 : 1)
-    this.steering = damp(this.steering, input.turn, 11.2, dt)
+      car.gripScale
+    this.steering = car.frozen ? 0 : damp(this.steering, input.turn, 11.2, dt)
     // Flick the rear into a hairpin, then keep driving the front wheels
     // along the tangent. Countersteering opens the arc. Releasing the
     // handbrake straightens the car before the next acceleration zone.
@@ -466,7 +520,7 @@ export class Ride {
         : undefined
     const slide = bend ? bend.turn * smooth((this.steering * bend.turn + 0.18) / 0.55) : 0
     this.driftAngle = damp(this.driftAngle, slide * smooth((speed - 8) / 14) * 0.51, slide ? 7.9 : 6.9, dt)
-    if (glued || car.oil) this.driftAngle = 0
+    if (glued || car.oil || car.frozen) this.driftAngle = 0
     const driftLock = Math.abs(this.driftAngle) / 0.51
     car.x = this.u
     car.z = -this.s
@@ -515,6 +569,7 @@ export class Ride {
       Math.min(2.14, Math.abs(this.du) * 0.115) +
       turf +
       this.snow * Math.abs(speed) * 0.058 +
+      (this.track.railroad && Math.abs(this.pos.z - yard.z) < 5.3 ? Math.abs(speed) * 0.046 : 0) +
       driftLock * 0.89
     this.v =
       belt +
@@ -547,7 +602,10 @@ export class Ride {
     if (fork) {
       if (!onFork(fork, this.s)) this.outside = false
       else if (!wasSplit)
-        this.outside = Math.abs(input.turn) > 0.28 ? input.turn < 0 : this.u + this.du * 0.23 < 0
+        // Keep going on the road unless the driver steers onto the
+        // turnout or lines up in the marked right lane.
+        this.outside =
+          Math.abs(input.turn) > 0.28 ? input.turn < 0 : this.u + this.du * 0.23 < (fork.rail ? 1.35 : 0)
       this.v += this.belt - belt
     }
     this.point = this.track.at(this.s, this.outside)
@@ -561,7 +619,8 @@ export class Ride {
     if (Math.abs(this.u) > edge) {
       // Candyworks shelters the belts from rain, but its walls are well
       // beyond the edge of the deck. Only a real tunnel contains a car.
-      const wall = this.track.rural || kind === 'tower' || (!this.track.candy && this.tube > 0.12)
+      const wall =
+        this.track.railroad || this.track.rural || kind === 'tower' || (!this.track.candy && this.tube > 0.12)
       const lost =
         open ||
         (!wall &&
@@ -611,7 +670,7 @@ export function attach(
 
 export function skyPilot(car: Car, other: Car | null, pace: number, plan?: RacingLine): Controls {
   const r = car.ride!
-  const target = speedPlan(r.s, pace, r.track, plan)
+  let target = speedPlan(r.s, pace, r.track, plan, r.outside)
   const bend = r.point.sideBend
   let aim = r.track.alpine ? clamp(bend * 103, -1.1, 1.1) : -clamp(bend * 224, -2.6, 2.6)
   if (plan && Math.abs(bend) < 0.0001 && !r.jump && r.up.y > 0.92) aim = plan.line
@@ -636,6 +695,20 @@ export function skyPilot(car: Car, other: Car | null, pace: number, plan?: Racin
   }
   const fork = r.track.fork
   if (fork && r.s < fork.start && r.s > fork.start - 98) aim = (plan?.outside ?? r.v < 51) ? -3.35 : 3.35
+  if (fork?.rail) {
+    if (r.s < fork.start && r.s > fork.start - 105) aim = (plan?.outside ?? true) ? -3.45 : 3.7
+    if (r.outside && plan?.railTime !== undefined) {
+      const east = car.x > (yard.east + yard.west) * 0.5
+      const gap = east ? yard.z - car.z : car.z - yard.z
+      if (gap > 8 && gap < 130) {
+        const eta = nextTrain(east ? yard.east : yard.west, plan.railTime)
+        const approach = gap / Math.max(10, r.v)
+        if (eta < approach + 0.58 && eta > approach - 3.8) {
+          target = Math.min(target, Math.sqrt(Math.max(0, gap - 11) * 16))
+        }
+      }
+    }
+  }
   const turn = clamp((aim - r.u) * 0.176 - r.du * 0.112 + bend * 6 + r.bankSteer, -1, 1)
   const diff = target - r.v
   if (r.track.alpine) {
@@ -673,6 +746,10 @@ export function recoverSky(car: Car, lap?: Progress) {
   let safe = launch ? (skyway.dive ? skyway.gap!.start - 116 : skyway.entry + 6) : r.s - 55
   if (skyway.dive && safe > skyway.gap!.start && safe < skyway.gap!.end + 141) safe = skyway.gap!.start - 116
   if (part.kind === 'loop' || part.kind === 'roll') safe = part.start - 122
+  // A train on the shortcut sends you back to the choice. Crossing hits
+  // on the loop restart just before that crossing, on the road.
+  if (r.air?.cause === 'train')
+    safe = r.outside ? advanceStation(skyway.fork, r.s, -78, true) : skyway.fork!.start - 92
   safe = clamp(safe, skyway.entry + 6, skyway.exit - 12)
   const point = skyway.at(safe, r.outside)
   car.place(point.pos.x, point.pos.z, roadYaw(point))

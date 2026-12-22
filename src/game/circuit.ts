@@ -12,9 +12,11 @@ import {
   countryTrack,
   alpineName,
   alpineTrack,
+  railroadTrack,
 } from './skyway.ts'
 import { extraLength, candyName, roadMetres } from './candy.ts'
-import { roadYaw, skyPilot } from './ride.ts'
+import { attach, roadYaw, skyPilot } from './ride.ts'
+import { railroadName } from './railroad.ts'
 import { mall, mallId } from './mall.ts'
 import { lapIndex, validRounds } from './rounds.ts'
 
@@ -88,13 +90,19 @@ export const courses = [
     feature: '10 hairpins · Snow drifts',
     corners: trackCorners(alpineTrack),
   },
+  {
+    name: railroadName,
+    key: 'railroad',
+    feature: 'Level crossings · Rail shortcut',
+    corners: trackCorners(railroadTrack),
+  },
 ]
-function rangeKm(metres: number, choices: number) {
+function rangeKm(metres: number, choices: number, extra = extraLength) {
   const km = (length: number) => (length / 1000).toFixed(2)
-  return km(metres) + (choices ? '–' + km(metres + extraLength * choices) : '') + ' km'
+  return km(metres) + (choices ? '–' + km(metres + extra * choices) : '') + ' km'
 }
-export function courseKm(metres: number, laps: number, fork = false) {
-  return rangeKm(metres * laps, fork ? laps : 0)
+export function courseKm(metres: number, laps: number, fork: boolean | number = false) {
+  return rangeKm(metres * laps, fork ? laps : 0, typeof fork === 'number' ? fork : extraLength)
 }
 
 /** Arcs tangent to the streets. s is arc length from the grid, in metres. */
@@ -112,7 +120,9 @@ export class Circuit {
   // Grid positions use the surveyed course tangent, including online seats.
   place(car: Car, lane: number, ahead = 0) {
     const p = this.sample(ahead)
-    return car.place(p.x + Math.cos(p.heading) * lane, p.z + Math.sin(p.heading) * lane, p.heading)
+    car.place(p.x + Math.cos(p.heading) * lane, p.z + Math.sin(p.heading) * lane, p.heading)
+    if (this.track?.closed) attach(car, mod(ahead, this.length), lane, 0, this.track)
+    return car
   }
   constructor(index = 0) {
     const course = courses[index]
@@ -287,7 +297,7 @@ export class Progress {
       outside && this.s >= f.start && this.s < f.coast
         ? roadMetres(f, f.coast, true) - roadMetres(f, this.s, true) - (f.coast - this.s)
         : 0
-    return rangeKm(remaining + extra, choices)
+    return rangeKm(remaining + extra, choices, f.rail?.extra)
   }
   get lapStart() {
     return this.splits[(this.round - 1) * this.circuit.gates.length - 1] ?? 0
@@ -410,6 +420,11 @@ export class Progress {
     this.clearDetour()
     this.off = 0
     const gate = this.circuit.gates[this.next - 1]
+    if (this.circuit.track?.closed) {
+      this.s = this.safe = gate?.s || 0
+      this.circuit.place(car, -2.2, this.s)
+      return
+    }
     const bend = this.circuit.corners[this.next]
     const cutoff = bend ? bend.s - 35 : this.goal.s - 19
     // A car can drive under the ramp or back out of its entrance.
@@ -433,6 +448,7 @@ export class Progress {
 // Speed in m/s, braking in m/s² and lateral offset in metres.
 export type RacingLine = {
   outside?: boolean
+  railTime?: number
   straight: number
   line: number
   braking: number

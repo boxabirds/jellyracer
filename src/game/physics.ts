@@ -54,8 +54,14 @@ export class Car {
   glue = 0
   oil = 0
   smoke = 0
+  frozen = 0
+  thaw = 0
+  iceCooldown = 0
+  get gripScale() {
+    return this.frozen ? 0.075 : this.oil ? 0.16 : 1
+  }
   get glued() {
-    return this.glue > 0 && !this.oil
+    return this.glue > 0 && !this.oil && !this.frozen
   }
   get driveRatio() {
     return 1 + (this.spec.nitro.multiplier - 1) * this.nitro
@@ -124,7 +130,8 @@ export class Car {
   step(input: Controls, wet: number, dt = STEP, traction = 1) {
     const { spec, vx, vz, heading } = this
     const glued = this.glued
-    if (this.oil) traction *= 0.16
+    if (this.frozen) input = neutral()
+    traction *= this.gripScale
     const { mass, axle, drive } = spec
     const s = Math.sin(heading),
       c = Math.cos(heading)
@@ -147,7 +154,8 @@ export class Car {
     if (glued) this.sliding = 0
     else if (input.drift) this.sliding = 1
     else if (this.slip < 0.23 || !input.turn) this.sliding = Math.max(0, this.sliding - dt * 1.9)
-    const adhesion = this.ride || this.oil || glued ? 0 : smooth((u - 4) / 9) * (1 - this.sliding)
+    const adhesion =
+      this.ride || this.oil || this.frozen || glued ? 0 : smooth((u - 4) / 9) * (1 - this.sliding)
     const lock = smooth((Math.abs(input.turn) - 0.42) / 0.58) * adhesion * smooth((a - 12) / 13)
     this.throttle = damp(this.throttle, demand * (1 - lock * 0.71), 15, dt)
     this.brake = Math.max(brake, this.hand)
@@ -174,6 +182,9 @@ export class Car {
     // Unequal water resistance pulls towards the wetter wheel.
     const waterDrag = mass * 0.00071 * driveSpeed * Math.min(55, driveAbs)
     const drag =
+      // Ice locks the wheels. The car still coasts on its incoming vector,
+      // shedding speed as the frozen shell ploughs through the air.
+      (this.frozen ? mass * driveSpeed * 0.32 : 0) +
       0.403 * driveSpeed * driveAbs +
       mass * 0.144 * Math.tanh(driveSpeed * 2) +
       waterDrag * (frontFilm * 0.7 + rearFilm * 0.3)

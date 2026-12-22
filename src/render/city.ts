@@ -374,7 +374,7 @@ export async function metropolis(stage: Stage) {
     return { mesh, bend, flavor }
   })
   const [animate, festival] = await Promise.all([
-    landmarks(stage, mat, collisions, skyline, blocksInTown),
+    landmarks(stage, mat, collisions, skyline, blocksInTown, tiles),
     buildPlazas(stage, mat, tiles, collisions),
   ])
   let previous = 0
@@ -383,10 +383,10 @@ export async function metropolis(stage: Stage) {
   distant.layers.set(DETAILS)
   distant.visible = false
   scene.add(distant)
-  function update(time: number) {
+  function update(time: number, railTime: number) {
     const dt = time - previous
     previous = time
-    animate(time)
+    animate(time, railTime)
     festival(time)
     const eye = stage.camera.position
     // Keep one distant outline of Sakura on approaches from any district.

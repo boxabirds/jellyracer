@@ -405,6 +405,9 @@ export class AirPath {
 class RailSound {
   constructor(rate) {
     this.rate = rate
+    this.bellAge = 0
+    this.whistle = 0
+    this.chime = 0
     this.deck = new Mode(rate, 96, 0.029)
     this.steel = new Mode(rate, 621, 0.011)
     this.path = new AirPath(rate)
@@ -413,12 +416,16 @@ class RailSound {
     this.angle = 0
   }
   update(train) {
+    if (train?.bell && !this.train?.bell) this.bellAge = 0
     this.train = train
     if (!train) return
     if (this.position === undefined || Math.abs(this.position - train.centre) > 2) {
       this.position = train.centre
       const s = this.position / train.pitch
-      this.previous = Math.max(0, 1 - Math.abs(Math.abs(s - Math.round(s)) * train.pitch - 3.749) * 16)
+      this.previous = Math.max(
+        0,
+        1 - Math.abs(Math.abs(s - Math.round(s)) * train.pitch - (train.axle ?? 3.749)) * 16,
+      )
     }
     // Follow the visual clock without steps at graphics frame boundaries.
     this.velocity = train.speed + 4 * (train.centre - this.position)
@@ -432,7 +439,7 @@ class RailSound {
       this.level += (train.volume - this.level) * Math.min(1, dt * 35)
       this.position += this.velocity * dt
       const s = this.position / train.pitch
-      const axle = Math.abs(s - Math.round(s)) * train.pitch - 3.749
+      const axle = Math.abs(s - Math.round(s)) * train.pitch - (train.axle ?? 3.749)
       const joint = Math.max(0, 1 - Math.abs(axle) * 16)
       const impulse = (joint - this.previous) * this.rate * 0.000049
       this.previous = joint
@@ -441,6 +448,25 @@ class RailSound {
       this.angle = (this.angle + Math.abs(train.speed) * 15.14 * dt) % 1
       const motor = 0.018 * Math.sin(tau * this.angle)
       value = (roll + rattle + motor) * this.level
+      if (train.axle) {
+        this.whistle = (this.whistle + dt) % 1
+        this.chime += ((train.bell || 0) - this.chime) * dt * 75
+        const phase = tau * this.whistle
+        const t = (this.bellAge = (this.bellAge + dt) % 0.42)
+        const knock = (1 - Math.exp(-t * 760)) * Math.exp(-t * 10.4)
+        value +=
+          0.105 *
+          this.chime *
+          knock *
+          (Math.sin(t * tau * 923) + 0.55 * Math.sin(t * tau * 1462) + 0.34 * Math.sin(t * tau * 2339))
+        value +=
+          0.056 *
+          train.horn *
+          (Math.sin(phase * 311) +
+            0.76 * Math.sin(phase * 392) +
+            0.65 * Math.sin(phase * 466) +
+            0.15 * Math.sin(phase * 933))
+      }
     }
     this.path.tick(value)
   }
@@ -500,6 +526,7 @@ export class Soundscape {
     this.wind = 0
     this.nitro = 0
     this.bottle = 0
+    this.ice = 0
     this.jets = new Mode(rate, 143, 0.0039)
     this.valve = new Mode(rate, 2180, 0.0006)
     this.sprayL = 0
@@ -553,6 +580,7 @@ export class Soundscape {
   }
   update(data) {
     if (data.mute) {
+      this.ice = 0
       this.splash = 0
       this.master = this.gain = 0
       return
@@ -560,6 +588,11 @@ export class Soundscape {
     if (data.tune) {
       this.tune = data.tune
       this.note = this.beat = 0
+      return
+    }
+    if (data.ice) {
+      this.ice = data.ice
+      this.chillTime = this.crystal = this.chillL = this.chillR = 0
       return
     }
     if (data.splash) {
@@ -681,6 +714,19 @@ export class Soundscape {
       this.gain += (this.master - this.gain) * dt * 14
       let outL = a + common + this.sprayL + drop + echoL * 0.86 + echoR * 0.23
       let outR = b + common + this.sprayR + drop * 0.8 + echoR * 0.86 + echoL * 0.23
+      if (this.ice) {
+        // Short icy crack followed by a widening gust and ringing glass.
+        const t = (this.chillTime += dt)
+        const env = this.ice * Math.min(1, t * 400) * Math.exp(-6 * t)
+        this.crystal += dt * tau * (1480 + 980 * Math.exp(-t * 32))
+        const chink = env * (0.13 * Math.sin(this.crystal) + 0.078 * Math.sin(this.crystal * 1.488))
+        const k = Math.min(0.78, dt * (2182 + 18140 * Math.exp(-t * 9)))
+        this.chillL += (noise - this.chillL) * k
+        this.chillR += (diffuse - this.chillR) * k
+        outL += chink + env * this.chillL * 0.66
+        outR += chink + env * this.chillR * 0.66
+        if (t >= 1.12) this.ice = 0
+      }
       if (this.splash) {
         // Underwater pressure pulse, then a wide wash as the sheet
         // breaks up, with a second softer patter as the spray falls back.

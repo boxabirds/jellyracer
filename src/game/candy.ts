@@ -13,6 +13,7 @@ export type Fork = {
   coast: number
   end: number
   outside: Map<number, TrackPoint>
+  rail?: { ratio: number; extra: number; parts: Section[] }
 }
 export const onFork = (f: Fork | undefined, s: number) => !!f && s >= f.start && s <= f.end
 const ratio = belts.inside.length / belts.outside.length
@@ -20,17 +21,18 @@ export const extraLength = belts.outside.length - belts.inside.length
 // Progress uses the inner station on both lines. The outside car must
 // travel 4/3 as far to sweep the same angle around the mixer.
 export const roadMetres = (f: Fork | undefined, s: number, outside: boolean) =>
-  outside && f ? s + clamp(s - f.belt, 0, f.coast - f.belt) * (1 / ratio - 1) : s
+  outside && f ? s + clamp(s - f.belt, 0, f.coast - f.belt) * (1 / (f.rail?.ratio ?? ratio) - 1) : s
 // Convert physical motion (including network prediction and oil trails) to
 // a station, splitting at both ends of the belt when one step crosses a joint.
 export function advanceStation(f: Fork | undefined, s: number, meters: number, outside: boolean) {
   if (!f || !outside) return s + meters
   const span = f.coast - f.belt
   const dest = roadMetres(f, s, true) + meters
-  return dest - clamp(dest - f.belt, 0, span / ratio) * (1 - ratio)
+  const factor = f.rail?.ratio ?? ratio
+  return dest - clamp(dest - f.belt, 0, span / factor) * (1 - factor)
 }
 export function beltVelocity(f: Fork | undefined, s: number, outside: boolean) {
-  if (!f || s < f.belt - 10 || s > f.coast + 10) return 0
+  if (!f || f.rail || s < f.belt - 10 || s > f.coast + 10) return 0
   return (
     (outside ? belts.outside : belts.inside).velocity *
     smooth((s - f.belt + 10) / 20) *

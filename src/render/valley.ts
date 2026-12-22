@@ -85,11 +85,14 @@ function backdrop(root: T.Group, city: T.Material, hills: Hills) {
     const a = i * 2.39996
     const far = i % 3 === 0
     const r = (far ? 1.24 : 1) * (0.91 + rng() * 0.22)
-    const x = Math.sin(a) * r * 796 + 35,
+    const oldX = Math.sin(a) * r * 796 + 35,
       z = -1095 + Math.cos(a) * r * 756
     if (z > -775) continue
     const h = (far ? 187 : 71) + rng() * (far ? 177 : 133),
       w = 109 + rng() * 106
+    // The southern peaks now sit beyond the new station. Leave a clear
+    // view from the orchard viaduct right through the level crossings.
+    const x = oldX - w < -550 ? Math.min(-2220 - w, oldX - 1640) : oldX
     const ground = hills.at(x, z) - 32
     summits.ball(x, ground, z, w, h, w * 0.872, tones[i % tones.length], 0)
     if (h > 164) {

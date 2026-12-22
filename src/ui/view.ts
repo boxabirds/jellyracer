@@ -38,6 +38,7 @@ const keys = [
   ['Glue · 5 seconds', '1'],
   ['Drop an oil slick', '2'],
   ['Smoke exhaust · 5 seconds', '3'],
+  ['Fire Ice Blast', '4'],
   ['Driver view', 'Tab'],
   ['Cycle cameras', 'C'],
   ['Wipers', 'E', 'B'],
@@ -224,11 +225,12 @@ export const view = `
       <section data-solo class="rivalProfiles"><h3>Meet your rivals</h3>${profiles}</section>
       <p>Hold Space, the lightning bolt or gamepad A through the countdown to boost at Go. Release before Go to save it. During the race, tap to boost. Hold either Shift key as you steer to drift.</p>
       <p>Standard nitro gives 2× speed for 5 seconds and recharges in 20 seconds. Boba Jet has the lowest base speed but gets 3× speed for 7.5 seconds and recharges in 15 seconds.</p>
-      <p>Press 1 for five seconds of glue, 2 to drop an oil slick or 3 for five seconds of smoke. A slick lasts 12 seconds and overrides glue. Tap the matching buttons on a phone. On a controller, hold LB and press D-pad left, down or right.</p>
+      <p>Press 1 for five seconds of glue, 2 to drop an oil slick or 3 for five seconds of smoke. Oil lasts 12 seconds and overrides glue.</p>
+      <p>Press 4 for Ice Blast. Freeze cars up to 100 m ahead for two seconds and make oil safe to cross. Tap the matching buttons on a phone. On a controller, hold LB and press D-pad left, down, right or up, respectively.</p>
       <p>You start empty. Drive through glowing bottles to collect up to two charges of each power. Everyone gets their own bottles each lap. Look for more on Cruise and fewer on Pro.</p>
       <p>Press Tab or tap the steering wheel for the driver's view. Use E or the windscreen button to switch the wipers on or off. They start automatically in rain on Cruise and Sport. On Pro you control them manually.</p>
       ${keys.map(([label, ...buttons]) => `<div class="keyrow" ${['R', 'Esc', 'H', 'L', 'T'].includes(buttons[0]) ? 'data-solo' : ''}><span>${label}</span><div>${buttons.map((b) => '<kbd>' + b + '</kbd>').join('')}</div></div>`).join('')}
-      <p>In the garage, press G to see every course across the city. Choose a route with 1–8, press Z to fit it, C for the city or 0 for the whole region. Drag to pan and pinch or scroll to zoom.</p>
+      <p>In the garage, press G to see every course across the city. Choose a route with 1–9, press Z to fit it, C for the city or 0 for the whole region. Drag to pan and pinch or scroll to zoom.</p>
       <p>Press 1–${cars.length} to choose a car. Press Enter to browse circuits, use the arrows to choose one and press Enter to race. Space starts a quick race. F opens free roam. Drag to turn the car, tap to wobble or hold E to rev.</p>
       <p>Press J in the garage to host a game or enter a friend’s six-digit code. For a group of three or four, set Wait for before everyone is ready. Rematch and Recent games reopen the same room.</p>
       <p>Pass through every gate in order. If you miss a turn, follow the cyan arrows back to the course. <span data-solo>In solo play, press R or tap Back to track to return to your last safe position. In free roam, open the map to find all eight jelly stars or practise drifting in the plazas.</span></p>

@@ -90,14 +90,14 @@ try {
   for (const n of ['1', '2', '3']) await key(n)
   assert.deepEqual(
     await page.evaluate(() => [...game.powers.kit.stock, car.glue, car.smoke, game.powers.slicks.length]),
-    [0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0],
   )
-  assert.equal(await page.locator('#powers [data-status=empty][aria-disabled=true]').count(), 3)
+  assert.equal(await page.locator('#powers [data-status=empty][aria-disabled=true]').count(), 4)
   await page.evaluate(() => {
     window.at(-2.1, -84.6)
     game.tick({ turn: 0, gas: 1, brake: 0, drift: false })
   })
-  assert.deepEqual(await page.evaluate(() => game.powers.kit.stock), [1, 0, 0])
+  assert.deepEqual(await page.evaluate(() => game.powers.kit.stock), [1, 0, 0, 0])
   assert.equal(await page.evaluate(() => game.powers.available(0)), false)
   await shot('taken')
   await key('1')
@@ -109,7 +109,7 @@ try {
   assert.ok(oilZ > -80 && oilZ < -77)
   await key('3')
   assert.equal(await page.evaluate(() => car.smoke), 5)
-  assert.equal(await page.evaluate(() => game.powers.kit.stock.join()), '0,0,0')
+  assert.equal(await page.evaluate(() => game.powers.kit.stock.join()), '0,0,0,0')
   await page.evaluate(() => {
     for (let i = 0; i < 60; i++) game.tick({ turn: 0, gas: 1, brake: 0, drift: false })
   })

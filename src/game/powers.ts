@@ -1,3 +1,4 @@
+import { cone, icePoint, inBlast, iceDuration, thawProtection, blastLife, type Cone } from './ice.ts'
 import type { Car } from './physics.ts'
 import { Circuit } from './circuit.ts'
 import { roadMetres, beltVelocity, advanceStation } from './candy.ts'
@@ -22,7 +23,8 @@ import {
   type Power,
 } from './pickups.ts'
 
-export type Slick = Location & { owner: Car; left: number }
+export type Slick = Location & { owner: Car; left: number; frozen?: boolean }
+export type Blast = { cone: Cone; age: number; hits: number; oil: number; owner: Car }
 export type Cloud = Axis & { owner: Car; age: number; phase: number }
 export const cloudLife = 1.9
 const decay = (t: number, dt: number) => (t > dt + 1e-9 ? t - dt : 0)
@@ -43,7 +45,8 @@ function moveOil(slick: Slick, dt: number) {
 }
 
 function onSlick(car: Car, slick: Slick) {
-  if (car === slick.owner || !!car.ride !== (slick.s !== undefined)) return false
+  if (slick.frozen || car.frozen || car === slick.owner || !!car.ride !== (slick.s !== undefined))
+    return false
   let along, side
   if (car.ride) {
     if (car.ride.air || car.ride.jump || slick.road !== trackId(car.ride.track)) return false
@@ -86,6 +89,8 @@ export class PowerField {
   readonly kit = loadout()
   readonly items: ReturnType<typeof layout>
   readonly slicks: Slick[] = []
+  readonly blasts: Blast[] = []
+  onBlast?: (burst: Blast) => void
   readonly clouds: Cloud[] = []
   private returns = new Map<number, number>()
   private clock = 0
@@ -131,18 +136,47 @@ export class PowerField {
     }
   }
   canUse(car: Car, kind: Power, kit = this.kit) {
-    if (!kit.stock[kind] || car.ride?.air || car.ride?.jump) return false
+    if (!kit.stock[kind] || car.frozen || car.ride?.air || car.ride?.jump) return false
     if (kind === 0) return !car.glue && !car.oil
     if (kind === 1) return oilHasRoad(car.ride?.s, car.ride?.track)
+    if (kind === 3) return !car.iceCooldown
     return !car.smoke
   }
-  use(car: Car, kind: Power, kit = this.kit) {
+  use(car: Car, kind: Power, kit = this.kit, drivers?: Car[]) {
     if (!this.canUse(car, kind, kit)) return false
     kit.stock[kind]--
-    this.apply(car, kind)
+    if (kind === 3) {
+      car.iceCooldown = blastLife
+      // In online play the room echoes the same hit list to all seats.
+      if (drivers) this.blast(car, drivers)
+    } else this.apply(car, kind)
     return true
   }
+  blast(owner: Car, drivers: Car[], age = 0, origin = icePoint(owner), confirmed?: Car[]) {
+    const aim = cone(origin, owner.spec.half)
+    const burst: Blast = { cone: aim, owner, age, hits: 0, oil: 0 }
+    for (const patch of this.slicks) {
+      if (patch.frozen) continue
+      const y = patch.s === undefined ? 0 : trackFor(patch.road!)!.at(patch.s, patch.outside).pos.y
+      if (inBlast(aim, { ...patch, y })) {
+        patch.frozen = true
+        burst.oil++
+      }
+    }
+    if (age >= iceDuration) return
+    for (const car of drivers) {
+      if (car === owner || car.frozen || car.thaw || car.ride?.air || car.ride?.jump) continue
+      if (confirmed ? !confirmed.includes(car) : !inBlast(aim, icePoint(car))) continue
+      car.frozen = iceDuration - age
+      car.gel.solidify()
+      car.steer = car.yaw = car.hand = car.throttle = 0
+      burst.hits++
+    }
+    if (age < blastLife) this.blasts.push(burst)
+    this.onBlast?.(burst)
+  }
   apply(car: Car, kind: Power, age = 0, source?: Location, circuit?: Circuit) {
+    if (kind === 3) return
     if (kind === 0) car.glue = decay(glueDuration, age)
     else if (kind === 2) car.smoke = decay(smokeDuration, age)
     else if (age < slickDuration) {
@@ -184,6 +218,8 @@ export class PowerField {
   }
   tick(drivers: Car[], dt: number, player: Car) {
     this.clock += dt
+    for (let i = this.blasts.length - 1; i >= 0; i--)
+      if ((this.blasts[i].age += dt) >= blastLife) this.blasts.splice(i, 1)
     for (const [id, ready] of this.returns) {
       if (this.clock + 1e-9 < ready) continue
       this.kit.collected[id >> 5] &= ~(1 << (id & 31))
@@ -200,6 +236,15 @@ export class PowerField {
     }
     let hit = false
     for (const car of drivers) {
+      car.iceCooldown = decay(car.iceCooldown, dt)
+      if (car.frozen) {
+        car.frozen = decay(car.frozen, dt)
+        if (!car.frozen) {
+          car.gel.rigid = false
+          car.thaw = thawProtection
+          car.gel.hit(0, 0, 0, -1, 4)
+        }
+      } else car.thaw = decay(car.thaw, dt)
       car.glue = decay(car.glue, dt)
       car.oil = decay(car.oil, dt)
       if (car.smoke) {

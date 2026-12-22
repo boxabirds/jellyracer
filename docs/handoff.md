@@ -4,7 +4,7 @@
 
 ## Where things stand
 
-The last gameplay request shipped in [v1.17.4](https://github.com/boxabirds/jellyracer/tree/v1.17.4). Cars that fall into the harbour now throw up spray, displace water and bob before recovery. The working tree was clean before this handoff. The most useful outstanding hardware check is the Windows 11 Chrome test at Candyworks below.
+The v1.18.0 update adds Ice Blast and the station loop. See [Railroad Peril](engineering.md#railroad-peril) for the new deck and test paths. The checks below record the previous v1.17.4 handoff. Use the production health endpoint and the repository history to identify the running build.
 
 | Checked at handoff | Result |
 | --- | --- |
@@ -50,7 +50,7 @@ Open [the local course map](http://127.0.0.1:5173/?view=city&map=skyline&rounds=
 
 ## Decisions to preserve
 
-**One connected world.** [All eight courses](engineering.md#one-city-eight-courses) are always present. Only Mall Chase routes through Mochi Mall. The car’s current road governs contact, lighting and acoustics. Only the selected course awards gates. Check road identity and height anywhere two roads overlap.
+**One connected world.** [All nine courses](engineering.md#one-city-nine-courses) are always present. Only Mall Chase routes through Mochi Mall. The car’s current road governs contact, lighting and acoustics. Only the selected course awards gates. Check road identity and height anywhere two roads overlap.
 
 | Course ID | Name | `?map=` | Landmark |
 | --- | --- | --- | --- |
@@ -62,10 +62,11 @@ Open [the local course map](http://127.0.0.1:5173/?view=city&map=skyline&rounds=
 | 5 | Spire Dive | `tower` | Rooftop jump into the shaft and tunnel |
 | 6 | Meadow Run | `country` | River bridges and grass that slows the car |
 | 7 | Alpine Escape | `alpine` | Snow, summit and hairpins |
+| 8 | Railroad Peril | `railroad` | Fizzy Junction, two crossings and a 2 km shortcut |
 
 `candyworks` and `spire` are URL aliases. Keep numeric IDs stable across saved progress, rooms and test scripts. Change the shared survey first when moving a road, then check scenery, collisions, navigation and the atlas together. If a redesign invalidates lap times, [records.ts](../src/game/records.ts) shows how to preserve trophies while starting fresh splits for a course.
 
-**Racing.** The round selector sets 1–10 continuous laps. The first driver through the last gate of the final lap wins. Solo races have three distinct rivals, Mochi, Tora and Sumi. They drive, boost and collect bottles. All drivers start with empty item slots. Keys 1, 2 and 3 use glue, oil and smoke respectively. Oil overrides glue. Standard nitro is 2× for 5 seconds with a 20-second recharge. Boba Jet trades base speed for 3× over 7.5 seconds with a 15-second recharge.
+**Racing.** The round selector sets 1–10 continuous laps. The first driver through the last gate of the final lap wins. Solo races have three distinct rivals, Mochi, Tora and Sumi. They drive, boost and collect bottles. All drivers start with empty item slots. Keys 1, 2, 3 and 4 use glue, oil, smoke and Ice Blast respectively. Oil overrides glue. Standard nitro is 2× for 5 seconds with a 20-second recharge. Boba Jet trades base speed for 3× over 7.5 seconds with a 15-second recharge.
 
 **Multiplayer.** Two to four drivers share a reusable six-digit room. `/012345` and `/012-345` resolve to the same room. Clients simulate their cars and predict peers from roughly 20 updates per second. The Durable Object validates gates and inventory and decides the winner. Settings, lost focus and switching tabs leave the race live. Preserve `continueOnline()`, background braking and the absence of online pause and reset. See [room behaviour](engineering.md#online-races-for-two-to-four-players).
 

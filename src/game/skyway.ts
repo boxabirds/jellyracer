@@ -1,5 +1,6 @@
 import { mix, smooth, TAU } from './math.ts'
 import { passHeight } from './valley.ts'
+import { railroadId, railLoop, yard, junctionZ } from './railroad.ts'
 import { approaches } from './world.ts'
 
 import { buildCandy, candyId, type Fork } from './candy.ts'
@@ -80,6 +81,9 @@ const bridgeHeight = (x: number, z: number) => passHeight(x, Math.max(-600, z))
 export class Skyway {
   variant: keyof typeof approaches
   fork?: Fork
+  get railroad() {
+    return this.variant === 'railroad'
+  }
   get candy() {
     return this.variant === 'candy'
   }
@@ -454,7 +458,55 @@ export class Skyway {
   get approach() {
     return approaches[this.variant]
   }
-  constructor(variant: Skyway['variant'] = 'skyline', local = false) {
+  readonly spur?: 'in' | 'out'
+  get closed() {
+    return this.railroad && !this.spur
+  }
+  cityExit = 0
+  private railway(gate: () => void) {
+    const q = Math.PI / 2
+    if (this.spur === 'in') {
+      this.pos = vec(0, 0, -348)
+      this.run('ramp', 'Signal Bridge', 372, 70)
+      this.arc('Switch Hill', 168, -q, 0.46)
+      this.run('ramp', 'Orchard viaduct', 245, yard.y)
+      this.run('road', 'Station approach', junctionZ - 833)
+    } else if (this.spur === 'out') {
+      this.pos = vec(420 - junctionZ, yard.y, yard.west + 22)
+      this.heading = q
+      this.run('road', 'West lookout', junctionZ - 472)
+      this.arc('Freight summit', 172, q, 0.48)
+      this.run('road', 'Valley view', 285)
+      this.run('ramp', 'Orchard descent', 451, 54)
+      this.run('ramp', 'Sakura return', 232, 0)
+    } else {
+      this.pos = vec(420 - yard.grid, yard.y, yard.east + 22)
+      this.heading = -q
+      this.run('road', 'Station straight', 89)
+      gate()
+      this.run('road', 'Choose your line', yard.z - yard.turnout - yard.grid - 89)
+      const first = this.points.length - 1
+      this.arc('Turn onto rails', yard.turnout, q, 0.24)
+      this.run('road', 'Twin tracks', yard.east - yard.west - 2 * yard.turnout)
+      this.arc('Leave the rails', yard.turnout, q, 0.24)
+      this.fork = railLoop(this.points, first, this.points.length - 1)
+      this.run('road', 'Junction merge', 96)
+      gate()
+      this.run('road', 'Signal bend', yard.z - yard.turnout - junctionZ - 96)
+      this.cityExit = this.length
+      this.arc('Signal bend', yard.north, q, 0.39)
+      gate()
+      this.run('road', 'Orchard overlook', yard.east - yard.west - 2 * yard.north)
+      gate()
+      this.arc('Home bend', yard.north, q, 0.39)
+      this.run('road', 'Station straight', yard.grid - junctionZ)
+      gate()
+    }
+    this.exit = this.length
+  }
+
+  constructor(variant: Skyway['variant'] = 'skyline', local = false, spur?: 'in' | 'out') {
+    this.spur = spur
     this.variant = variant
     if (this.candy) {
       const { covers, ...works } = buildCandy()
@@ -463,25 +515,28 @@ export class Skyway {
       return
     }
     const gate = () => this.gates.push(this.length)
-    this.run('road', 'Sakura Central', 206)
-    gate()
-    this.run('road', 'Mint Station', 154)
-    this.entry = this.length
-    if (variant === 'tower') this.spiral(gate)
-    else if (this.country) this.valley(gate)
-    else if (this.alpine) this.mountain(gate)
-    else this.nova(gate)
-    this.gap = this.sections.find((s) => s.kind === 'jump')
-    this.exit = this.length
-    gate()
-    this.run('road', 'Peach Heights', 379)
-    this.arc('Peach Heights', 29, Math.PI / 2, 0)
-    gate()
-    this.run('road', 'Sakura Central', 182)
-    this.arc('Sakura Central', 29, Math.PI / 2, 0)
-    gate()
-    this.run('road', 'Finish', 19)
-    gate()
+    if (this.railroad) this.railway(gate)
+    else {
+      this.run('road', 'Sakura Central', 206)
+      gate()
+      this.run('road', 'Mint Station', 154)
+      this.entry = this.length
+      if (variant === 'tower') this.spiral(gate)
+      else if (this.country) this.valley(gate)
+      else if (this.alpine) this.mountain(gate)
+      else this.nova(gate)
+      this.gap = this.sections.find((s) => s.kind === 'jump')
+      this.exit = this.length
+      gate()
+      this.run('road', 'Peach Heights', 379)
+      this.arc('Peach Heights', 29, Math.PI / 2, 0)
+      gate()
+      this.run('road', 'Sakura Central', 182)
+      this.arc('Sakura Central', 29, Math.PI / 2, 0)
+      gate()
+      this.run('road', 'Finish', 19)
+      gate()
+    }
     this.covers = this.makeCovers()
     for (let i = 1; i < this.points.length - 1; i++) {
       const b = this.points[i + 1],
@@ -523,7 +578,8 @@ export class Skyway {
     // with the same rigid transform, including scenery off the road.
     if (!local && !this.dive) {
       const t = this.approach
-      for (const p of this.points) {
+      const survey = this.fork ? [...this.points, ...this.fork.outside.values()] : this.points
+      for (const p of survey) {
         p.pos = { ...t.point(p.pos.x, p.pos.z), y: p.pos.y }
         p.forward = t.axis(p.forward)
         p.right = t.axis(p.right)
@@ -573,7 +629,7 @@ export class Skyway {
   // Cover starts before the road crosses grade and opens again after
   // daylight reaches the ramp. Damping for rain and audio follows it.
   private makeCovers(): [number, number][] {
-    if (this.rural) return []
+    if (this.rural || this.railroad) return []
     if (this.dive) {
       return [[this.gap!.end + 6, this.returnStation(quay.portalZ)]]
     }
@@ -597,7 +653,10 @@ export const towerTrack = new Skyway('tower')
 export const countryTrack = new Skyway('country')
 export const alpineTrack = new Skyway('alpine')
 export const candyTrack = new Skyway('candy')
-export const highways = [skyway, towerTrack, countryTrack, alpineTrack, candyTrack]
+export const railroadTrack = new Skyway('railroad')
+export const stationEntry = new Skyway('railroad', false, 'in')
+export const stationExit = new Skyway('railroad', false, 'out')
+export const highways = [skyway, towerTrack, countryTrack, alpineTrack, candyTrack, railroadTrack]
 // Street traffic can cross under the high ends of the bridges. The solid
 // plinth below each approach occupies the low part of the ramp, leaving
 // room for a car to cross the seam before switching contact surfaces.
@@ -614,9 +673,21 @@ export const rampIslands = highways.flatMap((track) => {
   })
   return [base(0), track.dive ? quayIsland : base(track.approach.returnLane)]
 })
-const roadIds = { candy: candyId, skyline: skylineId, tower: towerId, country: countryId, alpine: alpineId }
-export const trackId = (track: Skyway) => roadIds[track.variant]
-export const trackFor = (course: number) => highways.find((track) => trackId(track) === course)
+const roadIds = {
+  railroad: railroadId,
+  candy: candyId,
+  skyline: skylineId,
+  tower: towerId,
+  country: countryId,
+  alpine: alpineId,
+}
+// Spur IDs are for off-course poses and oil only. Keep lobby course
+// IDs contiguous, and the two unlisted roads out of the race picker.
+export const roads = [...highways, stationEntry, stationExit]
+export const entrances = highways.map((track) => (track.closed ? stationEntry : track))
+export const trackId = (track: Skyway) =>
+  track.spur === 'in' ? 254 : track.spur === 'out' ? 255 : roadIds[track.variant]
+export const trackFor = (course: number) => roads.find((track) => trackId(track) === course)
 export const trackCorners = (skyway: Skyway) =>
   skyway.gates.slice(0, -1).map((s) => {
     const { pos } = skyway.at(s)

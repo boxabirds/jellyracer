@@ -156,6 +156,7 @@ try {
         game.route(course)
         game.start(true)
         for (let n = 0; n < g.circuit.gates.length; n++) {
+          if (g.circuit.track?.closed) continue
           if (g.circuit.track && n > 1 && g.circuit.gates[n].s <= g.circuit.track.exit) continue
           g.lap.next = n
           for (const { x, z } of junctions) {

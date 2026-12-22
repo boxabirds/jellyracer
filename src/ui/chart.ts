@@ -36,9 +36,11 @@ const pins = [
   [0, -1150, -33, -3],
   [-1415, 200, -14, 9],
   [2540, -101, 17, -14],
+  [-1580, 1630, -27, 8],
 ]
 const landmarks = [
   [-1024, 205, 'Meadow Run', 'mill'],
+  [-1210, 1500, 'Fizzy Junction', 'rail'],
   [2124, 24, 'Alpine • 448 m', 'alps'],
   [spire.x, spire.z, 'Pearl Spire', 'spire'],
   [290, 957, 'Nova City', 'nova'],
@@ -84,7 +86,16 @@ function sight(g: Brush, kind: string, size: number) {
   g.shadowColor = '#0d0a24ae'
   g.shadowBlur = 7
   g.shadowOffsetY = 3
-  if (kind === 'candy') {
+  if (kind === 'rail') {
+    for (const k of [-1, 1]) {
+      path(g, 'M-7 11 L-17 24 H-12 L-4 11 Z M7 11 L17 24 H12 L4 11 Z', '#ffcf8b')
+      pill(g, k * 9 - 5, -21, 10, 10, 5, '#ffa440')
+    }
+    pill(g, -15, -18, 30, 34, 9, light(g, '#ffbd49', '#e32b60'), '#ffebc2')
+    pill(g, -12, -11, 24, 13, 4, light(g, '#23244c', '#5a83b2'))
+    for (const k of [-1, 1]) pill(g, k * 8 - 3, 6, 6, 5, 3, '#fff7bc')
+    pill(g, -6, -16, 12, 3, 1.5, '#fff8aa')
+  } else if (kind === 'candy') {
     g.rotate(-0.36)
     for (const dir of [-1, 1]) {
       g.save()
@@ -267,7 +278,7 @@ export function paintChart(g: Brush, opts: Options) {
   const belts = routes[selected].belts
   if (belts && s > 0.106) {
     for (const [points, colour] of [
-      [belts.inside, '#ff549d'],
+      [belts.inside, typeof routes[selected].extra === 'number' ? '#ff9e2e' : '#ff549d'],
       [belts.outside, '#4effe2'],
     ] as const) {
       g.beginPath()
@@ -338,9 +349,12 @@ export function paintChart(g: Brush, opts: Options) {
         // on a short phone in landscape. Bring the pin inside its route.
         [-61, -22],
         [-61, 22],
+        [61, -22],
+        [61, 22],
+        ...[54, -54, 92, -92, 130, -130].flatMap((x) => [0, -48, 48, -88, 88].map((y) => [x, y])),
       ]) {
-        const x = clamp(ax + ox * f, size * 0.65, w - size * 0.65),
-          y = clamp(ay + oy * f, size * 0.65, h - size * 0.65)
+        const x = clamp(ax + ox * f, size / 2 + 4, w - size / 2 - 4),
+          y = clamp(ay + oy * f, size / 2 + 4, h - size / 2 - 4)
         const box = { x, y, w: size, h: size }
         if (!free(box)) continue
         taken.push(box)

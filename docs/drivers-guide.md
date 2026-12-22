@@ -50,6 +50,14 @@ The HUD shows how far you slid. The Sakura recorded 21.37 metres in this run. Th
 
 [![Two jelly residents bouncing over the sliding Sakura GT](drift.jpg)](drift.mp4)
 
+## Railroad Peril
+
+[Start a five-lap race](https://jellyracer.away.software/?map=railroad&view=city&rounds=5) at Fizzy Junction. Stay left or centre to follow the mint road across two level crossings. Flashing red lights and a bell warn of an approaching train. The minimap marks the front of each train in yellow.
+
+Steer right at the split for the orange shortcut. Both lines count towards the same lap. The road is 4 km and the rails are 2 km. A train can knock you off either line. On the tracks you'll recover before the split. At a crossing you'll recover just up the road. The timetable continues between laps, so check the lights on each approach.
+
+In free roam, take the southwest ramp from Sakura. Go straight at the north junction to return to the city or steer right there for another loop.
+
 ## Power-ups
 
 Everyone starts empty, including all three AI drivers. Drive through a glowing bottle to collect one charge. The two bars under each button show how many charges you carry. You can save up to two of each. Press the matching number or tap its button to use one.
@@ -59,12 +67,13 @@ Everyone starts empty, including all three AI drivers. Drive through a glowing b
 | **1** | Green glue | Take a wet corner or snowy hairpin at speed. For five seconds, steering holds the line and overrides drift. You still have to steer clear of barriers. |
 | **2** | Amber oil | Leave a slick for the drivers chasing you. Your own slick is safe to cross. It lasts 12 seconds. Oil overrides glue and stays on a rival’s tyres for 2.25 seconds after they leave the slick. |
 | **3** | Purple smoke | Pour smoke from the exhaust for five seconds. The trail lingers briefly behind you and hides your name from drivers who lose sight of your car. |
+| **4** | Ice Blast | Freeze the cars up to 100 m ahead for two seconds. They slide without steering or boost. Frozen oil turns pale blue and becomes safe to cross. |
 
 On [Neon Loop](https://jellyracer.away.software/?map=neon), stay in the starting lane to collect the first glue bottle. Press **1** before the first right turn and keep the throttle down. After picking up an amber bottle, save **2** for a rival closing in behind you.
 
 ![A green glue bottle above the road and three empty power-up slots](refill.jpg)
 
-Every driver gets their own bottles. On Neon Loop there are 13 on Cruise, eight on Sport and five on Pro. Each bottle returns on your next lap. In free roam it returns after 30 seconds. Rivals back off in thick smoke and can slip on your oil. Drop a slick near a corner to give them less room to avoid it.
+Every driver gets their own bottles. On Neon Loop there are 18 on Cruise, 11 on Sport and seven on Pro. Each bottle returns on your next lap. In free roam it returns after 30 seconds. Rivals back off in thick smoke and can slip on your oil. Drop a slick near a corner to give them less room to avoid it.
 
 Press **Tab** or tap the steering wheel to switch to the cockpit. The rear-view mirror shows bottles you passed, oil slicks, smoke and a rival’s green glue glow. In portrait and on small screens, look just below your race position.
 
@@ -90,9 +99,9 @@ Free roam keeps Mochi as your companion. Friend rooms only include the people wh
 
 Open the [**City & surrounds** map](https://jellyracer.away.software/?view=city) with **G** in the garage or choose **City map** above the course previews. All eight courses use the same streets. The flag marks the start, arrows show the direction of travel and broken lines show tunnels.
 
-[![The eight courses on one map of the city and surrounds](city-and-surrounds.jpg)](https://jellyracer.away.software/?view=city)
+[![The nine courses on one map of the city and surrounds](city-and-surrounds.jpg)](https://jellyracer.away.software/?view=city)
 
-Tap a numbered marker or a course name to highlight a route. **City** zooms in on the downtown streets. **Fit course** frames your selection. Drag to pan and use the mouse wheel or pinch to zoom. On a keyboard, press **1–8** to select a course, **C** for the city, **Z** to fit your route and **0** to see every course again. Difficulty and lap count carry across to the previews.
+Tap a numbered marker or a course name to highlight a route. **City** zooms in on the downtown streets. **Fit course** frames your selection. Drag to pan and use the mouse wheel or pinch to zoom. On a keyboard, press **1–9** to select a course, **C** for the city, **Z** to fit your route and **0** to see every course again. Difficulty and lap count carry across to the previews.
 
 Neon Loop and Harbour Run start in Sakura Central. Mall Chase starts on the northwest quay. Sugar Rush takes the eastbound ramp at Sugar Pier to Candyworks. Drive north to Pearl Spire, south into Nova City for Skyline Rush, west over Sundew Bridge for Meadow Run or east over Glacier Bridge for Alpine Escape.
 
@@ -116,6 +125,7 @@ Every circuit is open from the start. Beat all three rivals on a circuit to put 
 | [Spire Dive](https://jellyracer.away.software/?map=tower) | 4.74 km | 15 |
 | [Meadow Run](https://jellyracer.away.software/?map=country) | 4.13 km | 15 |
 | [Alpine Escape](https://jellyracer.away.software/?map=alpine) | 13.86 km | 27 |
+| [Railroad Peril](#railroad-peril) | 2.00–4.00 km | 5 |
 
 The map marks your next gate in pink. The circuit picker remembers your best time and your highest trophy independently. The pacing options are **Cruise**, **Sport** and **Pro**. If you change pace mid-race, the lowest setting used counts for the trophy.
 
@@ -255,6 +265,7 @@ From left to right, look for **Nori** with the bell, **Ume** with rabbit ears, *
 | Glue | 1 while driving | LB + D-pad left |
 | Drop oil | 2 while driving | LB + D-pad down |
 | Smoke exhaust | 3 while driving | LB + D-pad right |
+| Ice Blast | 4 while driving | LB + D-pad up |
 | Start race from free roam | Enter | LB + A |
 | Driver view / previous exterior view | Tab | Y cycles cameras |
 | Chase, wide or cockpit / look back | C / hold V | Y / hold LB |

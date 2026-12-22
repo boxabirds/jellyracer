@@ -1,4 +1,4 @@
-import { highways } from './skyway.ts'
+import { entrances, railroadTrack, stationExit } from './skyway.ts'
 import { Tour } from './tour.ts'
 import { Rejoin } from './rejoin.ts'
 import { Companion } from './companion.ts'
@@ -13,6 +13,7 @@ import { Weather } from './weather.ts'
 import { mallRoof } from './mall.ts'
 import { Wipers } from './wipers.ts'
 import { Nitro } from './nitro.ts'
+import { icePose } from './ice.ts'
 import { PowerField } from './powers.ts'
 import { isPower, location, type Power } from './pickups.ts'
 import type { Duel } from '../net/duel.ts'
@@ -36,6 +37,8 @@ export type Notice =
   | 'pickup'
   | 'power'
   | 'slick'
+  | 'ice'
+  | 'train'
 export const difficulties = ['Cruise', 'Sport', 'Pro']
 export class Game {
   time = 0
@@ -85,6 +88,12 @@ export class Game {
   out = false
   obstacles?: ObstacleField
   onEvent: (notice: Notice, strength: number, car?: Car, second?: Car) => void = () => {}
+  get railTime() {
+    if (this.mode === 'countdown') return -this.countdown
+    if (this.mode === 'race') return this.timer
+    if (this.mode === 'results') return this.timer + this.celebration
+    return this.time
+  }
   get racing() {
     return this.mode === 'race' || this.mode === 'countdown'
   }
@@ -231,6 +240,7 @@ export class Game {
     this.paused = false
     this.route(this.course, online ? online.room.rounds : race ? this.rounds : 1)
     this.powers = new PowerField(this.circuit, this.difficulty, !race)
+    this.powers.onBlast = (burst) => this.onEvent('ice', burst.hits, burst.owner)
     this.weather.begin(online?.room.start)
     this.crowd = new Crowd(true)
     this.companion = new Companion()
@@ -282,16 +292,27 @@ export class Game {
       this.lap.finish
     )
       return false
-    if (!this.powers.use(this.player, kind)) return false
+    if (!this.powers.use(this.player, kind, this.powers.kit, this.online ? undefined : this.drivers))
+      return false
     this.online?.publish(this.player, this.lap, neutral(), true, { use: kind })
     this.onEvent('power', kind, this.player)
     return true
   }
   receivePower(event: PowerUpdate) {
     if (this.online?.room.start !== event.start || !this.racing) return
-    const car = this.opponents.find((o) => o.slot === event.slot)?.car
+    const car =
+      event.slot === this.online.slot ? this.player : this.opponents.find((o) => o.slot === event.slot)?.car
     if (!car) return
     const age = Math.max(0, this.online.elapsed - (event.now - event.start) / 1000)
+    if (event.kind === 3) {
+      const hits = event.targets
+        ?.map((id) =>
+          id === this.online!.slot ? this.player : this.opponents.find((o) => o.slot === id)?.car,
+        )
+        .filter((c): c is Car => !!c)
+      this.powers.blast(car, this.drivers, age, icePose(event.pose, this.course), hits)
+      return
+    }
     this.powers.apply(car, event.kind, age, location(event.pose), this.circuit)
   }
   get canRecover() {
@@ -317,7 +338,8 @@ export class Game {
     this.nitro.interrupt(this.player)
     this.onEvent('finish', +this.wonGame)
     for (const car of this.drivers) {
-      car.nitro = 0
+      car.nitro = car.frozen = 0
+      car.gel.rigid = false
       car.vx = car.vz = car.speed = car.lateral = car.yaw = car.slip = car.brake = 0
       if (car.ride) car.ride.du = car.ride.v = 0
       car.steer = car.hand = car.ax = car.ay = 0
@@ -332,7 +354,7 @@ export class Game {
       car.step(input, wet * (1 - this.roof(car)), dt)
       // Each entrance is a one-way joint. Carry forward and sideways
       // momentum across it, even if the selected course goes elsewhere.
-      for (const track of highways) {
+      for (const track of entrances) {
         const { entry, sin, cos } = track.approach
         const dx = car.x - entry.x,
           dz = car.z - entry.z
@@ -352,11 +374,16 @@ export class Game {
     const r = car.ride
     const falling = r.air
     const landed = r.drive(car, input, wet, this.difficulty, dt)
+    if (r.track.railroad && r.train(car, this.railTime)) {
+      if (bot) bot.avoidTracks = true
+      this.onEvent('train', r.impact, car)
+    }
     if (!falling && r.air) {
       // A difficulty change during the tumble must not change the result.
       r.air.eliminated =
         r.air.cause === 'edge' && this.difficulty === 2 && this.racing && this.onCourse(car, lap)
-      if (human) this.onEvent('fall', r.air.cause === 'edge' ? 1 : r.air.cause === 'short' ? 2 : 0)
+      if (human && r.air.cause !== 'train')
+        this.onEvent('fall', r.air.cause === 'edge' ? 1 : r.air.cause === 'short' ? 2 : 0)
     }
     if (r.impact > 1.75 && (human || distance(this.player, car) < 21)) {
       car.contact.x = car.x
@@ -384,6 +411,26 @@ export class Game {
         else this.finish()
       }
     }
+    // Off the racing line, the two city spurs meet the loop at its
+    // tangent points. Preserve forward and lateral speeds across the seam.
+    if (r.track.railroad && !r.air && !landed) {
+      if (r.track.spur === 'in' && r.s >= r.track.exit) {
+        const start = railroadTrack.sections.at(-1)!.start
+        r.transfer(car, railroadTrack, start + r.s - r.track.exit)
+      } else if (r.track.closed && !(this.racing && this.circuit.track?.closed)) {
+        if (r.s >= railroadTrack.exit) r.transfer(car, railroadTrack, r.s - railroadTrack.exit)
+        else if (
+          r.s >= railroadTrack.cityExit &&
+          r.s - r.v * dt < railroadTrack.cityExit &&
+          (!human || input.turn < 0.32)
+        )
+          r.transfer(car, stationExit, r.s - railroadTrack.cityExit)
+      }
+      if ((r.track.closed || r.track.spur === 'out') && r.s < 0) {
+        r.v = r.s = 0
+        r.pose(car)
+      }
+    }
     if (r.s < r.track.entry && !r.air) {
       car.ride = undefined
       const p = r.track.approach.point(r.u, -347.9)
@@ -393,7 +440,11 @@ export class Game {
   }
   onCourse(car: Car, lap: Progress) {
     if (!car.ride) return true
-    return car.ride.track === lap.circuit.track && lap.next > 0 && lap.goal.s <= car.ride.track.exit
+    return (
+      car.ride.track === lap.circuit.track &&
+      (lap.next > 0 || car.ride.track.closed) &&
+      lap.goal.s <= car.ride.track.exit
+    )
   }
   private score(lap: Progress, car: Car) {
     if (!car.ride) return lap.update(car, this.timer)
@@ -404,7 +455,11 @@ export class Game {
       lap.offerRecovery = true
     }
     const pass = active && advanceScore(lap, car.ride, this.timer)
-    if (car.ride.s >= car.ride.track.exit && !car.ride.air) car.ride = undefined
+    if (car.ride.s >= car.ride.track.exit && !car.ride.air) {
+      if (car.ride.track.closed) {
+        if (!lap.finish) car.ride.transfer(car, car.ride.track, car.ride.s - car.ride.track.exit)
+      } else car.ride = undefined
+    }
     return pass
   }
   // Keep short rendering stalls on the simulation clock. A local car
@@ -576,6 +631,7 @@ export class Game {
     }
     const drifting =
       !player.oil &&
+      !player.frozen &&
       !player.ride?.air &&
       !player.ride?.jump &&
       player.slip > 0.248 &&
@@ -596,7 +652,10 @@ export class Game {
       for (const bot of this.soloRivals) {
         if (bot.retired) continue
         if (!bot.lap.finish) bot.topSpeed = Math.max(bot.topSpeed, bot.car.groundSpeed)
-        if (this.score(bot.lap, bot.car) && !bot.lap.next) this.powers.nextLap(bot.car)
+        if (this.score(bot.lap, bot.car) && !bot.lap.next) {
+          this.powers.nextLap(bot.car)
+          bot.avoidTracks = false
+        }
         bot.recover(dt, this.timer)
       }
       const passed = this.score(this.lap, player)
@@ -616,7 +675,8 @@ export class Game {
       }
     } else {
       for (const car of [player, rival])
-        if (car.ride && car.ride.s >= car.ride.track.exit && !car.ride.air) car.ride = undefined
+        if (car.ride && !car.ride.track.closed && car.ride.s >= car.ride.track.exit && !car.ride.air)
+          car.ride = undefined
       const stop = player.ride ? -1 : this.tour.tick(player, this.time)
       if (stop >= 0) this.onEvent('star', stop)
       this.roamingDistance += player.groundSpeed * dt
