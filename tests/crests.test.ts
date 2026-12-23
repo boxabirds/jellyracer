@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { PerspectiveCamera } from 'three/webgpu'
+import { Chase } from '../src/render/camera.ts'
 import { cars } from '../src/game/cars.ts'
 import { Game } from '../src/game/game.ts'
 import { Car, neutral, STEP } from '../src/game/physics.ts'
@@ -81,6 +83,38 @@ test('Airborne cars reach their landing before switching to the street solver', 
     if (r.s >= railRace.exit && r.crest) over = true
   }
   assert.ok(over && !r.crest && !g.player.ride && g.lap.next === 5)
+})
+
+test('Sakura Return eases the camera through touchdown and back onto the street', () => {
+  const s = railRace.sections.find((p) => p.name === 'Sakura return')!.start + 2
+  for (const speed of [71, 135]) {
+    const g = new Game()
+    g.route(trackId(railRace))
+    g.start(true)
+    g.mode = 'race'
+    g.lap.next = railRace.gates.indexOf(railRace.exit)
+    const r = attach(g.player, s, 0, speed, railRace)
+    g.player.nitro = +(speed > 91)
+    const views = [0, 1, 2].map((view) => {
+      const chase = new Chase(new PerspectiveCamera(60, 16 / 9, 0.1, 1400))
+      chase.view = view
+      chase.step(g.player, STEP, true)
+      return { chase, q: chase.cam.quaternion.clone() }
+    })
+    let peak = 0
+    for (let i = 0; i < 5 / STEP && g.player.ride; i++) {
+      g.tick(neutral())
+      peak = Math.max(peak, r.lift)
+      for (const { chase, q } of views) {
+        const fov = chase.cam.fov
+        chase.step(g.player, STEP)
+        assert.ok(q.angleTo(chase.cam.quaternion) < 0.035)
+        assert.ok(Math.abs(fov - chase.cam.fov) < 0.45)
+        q.copy(chase.cam.quaternion)
+      }
+    }
+    assert.ok(peak > 4 && !r.crest && !g.player.ride)
+  }
 })
 
 test('Fast cars on rural bridges jump and touch down, and a tunnel roof contains a dive', () => {

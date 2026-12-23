@@ -3,9 +3,8 @@ import { angle, clamp, mix, smooth } from '../game/math.ts'
 import { factory, inFactory, offshore } from '../game/candy.ts'
 import { openWater } from '../game/harbour.ts'
 import type { Car } from '../game/physics.ts'
-import type { Axis } from '../game/skyway.ts'
 import { yard } from '../game/railroad.ts'
-import { quay } from '../game/skyway.ts'
+import { dot3, quay, type Axis } from '../game/skyway.ts'
 const right = new T.Vector3(),
   horizon = new T.Vector3(0, 1, 0),
   up = new T.Vector3(),
@@ -28,8 +27,7 @@ export function followSky(
   orbit: number,
   shock: number,
   extraFov = 0,
-  chaseHeading = car.heading,
-  chaseRoll = 0,
+  chase?: { heading: number; roll: number; motion: number },
 ) {
   const r = car.ride!
   const p = at.copy(r.pos)
@@ -39,7 +37,18 @@ export function followSky(
   // At the level crossing the road and railway use perpendicular
   // axes. Follow the chassis in world space through the whole turn.
   const crossing = r.track.railroad ? smooth((30 - Math.hypot(p.x - yard.east, p.z - yard.z)) / 15) : 0
-  const speed = clamp(mix(Math.abs(r.v), car.groundSpeed, crossing) / 60)
+  const speed = r.track.railroad && chase ? chase.motion : clamp(Math.abs(r.v) / 60)
+  if (r.crest && r.track.railroad) {
+    // As the tyres approach the road, ease the lens onto its slope.
+    // Close the gap over roughly a third of a second even after a long jump.
+    const road = r.point
+    const closing = -dot3(road.up, r.crest)
+    const land = 1 - smooth(r.lift / Math.max(1, closing / 3))
+    f.lerp(road.forward, land).normalize()
+    normal.lerp(road.up, land)
+    side.crossVectors(f, normal).normalize()
+    normal.crossVectors(side, f)
+  }
   const portrait = Math.max(0, 1.12 - camera.aspect)
   const aiming =
     r.track.dive && !r.air && Math.abs(orbit) < 0.04 && r.s < r.track.gap!.end
@@ -47,7 +56,7 @@ export function followSky(
       : 0
   camera.up.copy(normal)
   if (inside && !r.air) {
-    align(camera, r)
+    align(camera, { right: side, up: normal, forward: f })
     camera.rotateY(-r.yaw)
     camera.position.copy(p).addScaledVector(normal, 1.146 + car.height + shock * 0.052)
     camera.translateZ(-0.24).translateX(-0.323)
@@ -79,7 +88,10 @@ export function followSky(
     }
     const yaw = r.yaw * (r.track.alpine ? 0.33 : 0.49)
     const spin =
-      orbit + mix(yaw, r.yaw + angle(chaseHeading - car.heading), crossing) + spiral * 0.132 + lookThrough
+      orbit +
+      mix(yaw, r.yaw + angle((chase?.heading ?? car.heading) - car.heading), crossing) +
+      spiral * 0.132 +
+      lookThrough
     if (spiral) camera.up.lerp(horizon, 0.39 * spiral).normalize()
     const heading = back.copy(f).multiplyScalar(Math.cos(spin)).addScaledVector(side, Math.sin(spin))
     const arm = (wide ? 10.75 : 7.56) + speed * 0.63 + portrait * 2.23 + (r.air ? 2.1 : 0) + 1.54 * panorama
@@ -149,7 +161,7 @@ export function followSky(
       }
     }
     camera.lookAt(focus)
-    camera.rotateZ(mix(car.ay * 0.00158, chaseRoll, crossing) + shock * 0.009)
+    camera.rotateZ(mix(car.ay * 0.00158, chase?.roll ?? 0, crossing) + shock * 0.009)
     camera.fov = (wide ? 54 : 60) + speed * 10 + portrait * 20 + spiral * 6 + entry * 5
   }
   camera.fov += extraFov

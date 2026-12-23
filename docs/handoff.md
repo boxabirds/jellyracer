@@ -4,9 +4,7 @@
 
 ## Where things stand
 
-[Version 1.19.2](https://github.com/boxabirds/jellyracer/tree/v1.19.2) opens the rail shortcut to rolling turns. For a quick check, slow to about 45 km/h and hold right over the first rail. Both the chase camera and cockpit should turn continuously with the car.
-
-[Version 1.19.1](https://github.com/boxabirds/jellyracer/tree/v1.19.1) fixes the black wall on Signal Bridge and Sakura Return. Start [Railroad Peril](https://jellyracer.away.software/?map=railroad&view=city&rounds=1) and drive straight. At the 40 m marker the lit ramp should be visible across the water.
+[Version 1.19.3](https://github.com/boxabirds/jellyracer/tree/v1.19.3) smooths the camera on both bridges, including landings on Sakura Return. Start [Railroad Peril](https://jellyracer.away.software/?map=railroad&view=city&rounds=1) and drive straight. At the 40 m marker, the lit ramp should be visible across the water. At the first crossing, slow to about 45 km/h and turn right over the first rail. The view should turn continuously with the car.
 
 [Version 1.19.0](https://github.com/boxabirds/jellyracer/tree/v1.19.0) added [Free Roam with friends](drivers-guide.md#free-roam-with-friends). Press **J** in the garage and choose **Free roam**. Two to four friends can explore separate districts, pin individual routes and find one another on the live city map. Drivers can join or leave mid-drive. The same code works again after the room empties.
 
@@ -14,7 +12,7 @@
 
 Cars stay where they stop. There is no automatic lane centring. [Crest jumps](engineering.md#crest-jumps) use the car’s momentum and the grade of the road. Use nitro on Signal Bridge for a quick check. Landing should compress the suspension, and peers should see the same flight.
 
-Version 1.19.2 passed TypeScript and 292 Node tests. The [railway check](../scripts/railroad.mjs) measures clearance across both ramps and confirms the car keeps moving through the turn. The wider browser checks cover the host menu, an active drive with late arrivals, a lost socket and rejoin, the full city map, course tabs with trophies and both routes through the railway district. Compare the [local release fingerprint](../scripts/release.mjs) with [production health](https://jellyracer.away.software/api/health) after deploying.
+Version 1.19.3 passed TypeScript and 293 Node tests. The [railway check](../scripts/railroad.mjs) measures clearance across both ramps and confirms the car keeps moving through the turn. The wider browser checks cover the host menu, an active drive with late arrivals, a lost socket and rejoin, the full city map, course tabs with trophies and both routes through the railway district. Compare the [local release fingerprint](../scripts/release.mjs) with [production health](https://jellyracer.away.software/api/health) after deploying.
 
 ## First five minutes
 

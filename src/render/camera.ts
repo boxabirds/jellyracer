@@ -28,7 +28,7 @@ export class Chase {
   rear = false
   private orbit = 0
   private phase = 0
-  private motion = 0
+  motion = 0
   private surge = 0
   private altitude = 1.75
   private startingView = new T.PerspectiveCamera()
@@ -131,12 +131,18 @@ export class Chase {
     this.shake = damp(this.shake, 0, 6.91, dt)
     const vibration = this.shake * Math.sin(this.phase * 71)
     const ride = car.ride
-    const merge =
-      ride && !ride.air && (ride.track.dive || ride.track.rural)
-        ? smooth(1 + (ride.s - ride.track.exit) / 30)
-        : 0
+    let merge = 0
+    if (ride && !ride.air) {
+      const { track: deck, s: station } = ride
+      if (deck.dive || deck.rural) merge = smooth(1 + (station - deck.exit) / 30)
+      if (deck.railroad && deck.spur) {
+        const fromCity = deck.spur === 'out' ? Infinity : station - deck.entry
+        const toCity = deck.spur === 'in' ? Infinity : deck.exit - station
+        merge = smooth(1 - Math.min(fromCity, toCity) / 30)
+      }
+    }
     if (ride && !merge) {
-      followSky(camera, car, this.far, this.inside, this.orbit, vibration, extraFov, this.heading, this.roll)
+      followSky(camera, car, this.far, this.inside, this.orbit, vibration, extraFov, this)
       return
     }
     if (this.inside) {
@@ -189,7 +195,7 @@ export class Chase {
       // reach the flat street. Carry the road height into both poses.
       const ramp = this.startingView
       ramp.aspect = camera.aspect
-      followSky(ramp, car, this.far, this.inside, this.orbit, vibration, extraFov)
+      followSky(ramp, car, this.far, this.inside, this.orbit, vibration, extraFov, this)
       camera.position.y += car.elevation
       camera.position.lerp(ramp.position, 1 - merge)
       camera.quaternion.slerp(ramp.quaternion, 1 - merge)

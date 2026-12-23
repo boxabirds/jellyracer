@@ -55,6 +55,8 @@ The browser checks in [grid-camera.mjs](../scripts/grid-camera.mjs), [atlas.mjs]
 
 [Ride](../src/game/ride.ts) checks the normal force needed to follow a convex rise. Once gravity and aerodynamic downforce can no longer hold the car to the road, it carries its world velocity into free flight. Only a landing or a physical collision restores contact. Steering and braking require tyre grip. The dedicated Skyline jump and Spire shaft keep their own trajectories. Deck pose modes 4 and 5 carry crest flights on the main road and the outside branch. [Crest tests](../tests/crests.test.ts) cover take-off speed, landing response, suspension, input and delayed peer prediction.
 
+On Railroad Peril, [the camera](../src/render/aerial.ts) uses the distance to the road and the rate of descent to ease the view onto the landing slope. The car keeps its ballistic trajectory until the tyres touch down.
+
 ## Railroad Peril
 
 Railroad Peril leaves Sakura Quay on Signal Bridge and returns through the market on every lap. The race survey combines the two free-roam access roads with the southern part of the station loop. The rail route measures 4.98 km and the waterfront route measures 6.98 km. Both advance through the same ten gates. Only free roam turns back toward the station at the northern junction. Keep physical travel in metres separate from the shared lap station when working on oil, steering or network prediction. The train survey in [railroad.ts](../src/game/railroad.ts) also drives impacts, signals, horns and map markers. The room clock keeps the timetable running across all laps.
