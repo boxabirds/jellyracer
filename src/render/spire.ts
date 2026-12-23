@@ -39,13 +39,7 @@ export function spirePaving() {
   return new T.ShapeGeometry(ground, 52).rotateX(-Math.PI / 2)
 }
 
-function shaft(
-  root: T.Group,
-  road: T.Material,
-  city: T.Material,
-  track: Skyway,
-  tiles: Record<string, Tile[]>,
-) {
+function shaft(root: T.Group, road: T.Material, city: T.Material, track: Skyway) {
   // Loft the horizontal opening into an almost vertical, banked pipe.
   // Ease its rotation over the same distance as the flight correction.
   const d = new District(),
@@ -115,30 +109,9 @@ function shaft(
     }
   }
   for (const dir of [-1, 1])
-    for (let i = 0; i < 4; i++) {
-      const x = (41 + i * 9) * dir
+    for (let i = 0; i < 2; i++) {
+      const x = (30 + i * 6) * dir
       for (const sign of [-1, 1]) d.rod([x, 0.38, 0], [x + dir * 5, 0.38, sign * 6], 1, ice, 2.6)
-    }
-  // The aperture occupies a freight terminal. Set the service blocks
-  // back from the lane where a missed jump can hit and bounce.
-  for (const side of [-1, 1])
-    for (let j = -3; j <= 3; j++) {
-      const z = targetZ + j * 61
-      const x = side * (j % 2 ? 65 : 73)
-      const hue = j % 2 === 0 ? ice : berry
-      const height = 4.85 + ((j + 4) % 3) * 3.21
-      d.at(x, z, side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5)
-      d.slab(0, height * 0.5, 0, 44, height, 38, 6.47, 1.37, 0x3b296a, -3, 3)
-      d.slab(0, height - 0.66, 0, 44.7, 0.385, 38.7, 6.71, 0.122, hue, 1.84, 3)
-      d.panel(0, height * 0.55, 19.02, 23, 3.35, tiles.travel[1], 0, 1.37)
-      d.slab(0, height + 0.4, 1, 36, 1.59, 24, 4.33, 0.629, 0x271937, -2)
-      for (let k = -1; k <= 1; k++) {
-        const dx = k * 11.4
-        d.post(dx, height + 2, 3, 4.4, 3.18, ink, -2)
-        halo(d, dx, height + 3.2, 3, 4.39, 0.43, hue, 1.92)
-        d.ball(dx, height + 3.4, 3, 4.27, 2.91, 4.27, k === 0 ? grape : hue)
-        for (const sign of [-1, 1]) d.box(dx, height + 1.23, 1 + sign * 10, 8.91, 0.08, 0.14, pearl, 1.64)
-      }
     }
   const shaftWall = new T.Mesh(d.geometry(), city)
   shaftWall.userData.local = true
@@ -327,7 +300,7 @@ export function buildSpire(
   tiles: Record<string, Tile[]>,
   track: Skyway,
 ) {
-  shaft(group, mat, city, track, tiles)
+  shaft(group, mat, city, track)
   const bollards = waterfront(group, city, track, tiles)
   const d = new District().at(spire.x, spire.z)
   // Stacked rings of hotel rooms around a glowing core with a revolving

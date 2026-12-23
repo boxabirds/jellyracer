@@ -2,6 +2,7 @@ import * as T from 'three/webgpu'
 import { nextTrain, services, spacing, trainAt, trainScale, yard } from '../game/railroad.ts'
 import { countryTrack, railroadTrack, stationEntry, stationExit } from '../game/skyway.ts'
 import { bankHeight } from '../game/terrain.ts'
+import { stationDeck } from '../game/boulevards.ts'
 import { random } from '../game/math.ts'
 import { ACTORS, artTexture, canvas2d } from './gpu.ts'
 import { District } from './district.ts'
@@ -99,10 +100,11 @@ function mascot(d: District, x: number, h: number, scale: number, color: number)
 
 function depot(group: T.Group, mat: T.Material, tiles: Tiles) {
   const d = new District()
-  d.at(centre, z + 78)
-  d.slab(0, y - 58, 0, 1258, 108, 735, 76, 7, ink, -3, 6)
-  d.slab(0, y - 10, 0, 1259, 0.97, 736, 76, 0.43, peach, 1.35, 6)
-  d.slab(0, y - 6.8, 0, 1266, 5.8, 741, 76, 2.1, steel, -3, 6)
+  const { width, depth } = stationDeck
+  d.at(stationDeck.x, stationDeck.z)
+  d.slab(0, y - 58, 0, width, 108, depth, 76, 7, ink, 0, 6)
+  d.slab(0, y - 10, 0, width + 1, 0.97, depth + 1, 76, 0.43, peach, 1.35, 6)
+  d.slab(0, y - 6.8, 0, width + 8, 5.8, depth + 6, 76, 2.1, steel, -2, 6)
   d.slab(0, y - 2.77, -78, 1240, 3.88, 21, 5, 1.67, ink, 0, 5)
   for (const side of [-1, 1]) {
     // Deep, dark cuttings hide the moment when a train loops around.
@@ -129,7 +131,7 @@ function depot(group: T.Group, mat: T.Material, tiles: Tiles) {
       d.slab(x - 4, y + 0.79, 5.7, 4.3, 0.86, 1.3, 0.48, 0.3, peach)
       d.box(x + 6, y + 3, 5, 1.72, 5.4, 1.47, ink)
       d.panel(x + 6, y + 3, 5.76, 1.34, 4.69, tiles.blade[i + 7])
-      mascot(d, x - 3.62, y + 2.04, 1.13, flavours[(i + 7) % 6])
+      if (i % 3 === 0) mascot(d, x - 3.62, y + 2.04, 1.13, flavours[(i + 7) % 6])
     }
     d.slab(0, y + 12, -27, 234, 32, 37, 7, 3.7, ink, -3)
     d.slab(0, y + 25.9, -27, 237, 2.1, 40, 8, 0.68, peach, -2)

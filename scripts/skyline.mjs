@@ -55,6 +55,20 @@ try {
   }
   await page.evaluate(async (fall) => {
     const renderer = stage.renderer
+    // A jump between samples can exceed the spare distance between the
+    // sky dome and the mirror's far plane. Check at the actual rear pass.
+    const draw = renderer.render.bind(renderer)
+    renderer.render = (scene, camera) => {
+      if (camera === stage.rear) {
+        const sky = stage.sky
+        if (
+          sky.position.distanceTo(camera.position) + sky.geometry.parameters.radius * sky.scale.x >=
+          camera.far
+        )
+          throw new Error('Sky clips the rear mirror at ' + Math.round(game.lap.s) + ' m')
+      }
+      return draw(scene, camera)
+    }
     window.frame = renderer.getAnimationLoop()
     await renderer.setAnimationLoop(null)
     // advanceTo owns the simulation clock. The four draws used to settle
@@ -182,10 +196,12 @@ try {
               crest: 1600,
               city: 1774,
               dive: 1890,
+              portal: 1930,
               tube: 2070,
               subway: 2305,
               deep: 2600,
               slope: 2864,
+              daybreak: 2940,
               climb: 2958,
               second: 3209,
               summit: 3395,
@@ -199,6 +215,25 @@ try {
     const info = await page.evaluate((s) => window.advanceTo(s), s)
     console.log(label, ...info)
     await snap(label)
+    // Count the actual draw lengths. InstancedMesh.count is capacity
+    // even when frustum culling has left the camera with an empty street.
+    if (
+      !process.env.FALL &&
+      !process.env.SHOTS &&
+      ((course === 5 && label === 'air') || (course === 3 && label === 'dive'))
+    ) {
+      const visible = await page.evaluate(() => {
+        const counts = { 'Market arcades': 0, 'Citrus cabs': 0, 'Gummy neighbours': 0 }
+        stage.scene.traverseVisible((mesh) => {
+          if (!mesh.isInstancedMesh) return
+          const name = mesh.name || mesh.material.name
+          if (name in counts) counts[name] += mesh.geometry.instanceCount
+        })
+        return counts
+      })
+      console.log('Street life', visible)
+      for (const [name, count] of Object.entries(visible)) assert.ok(count > 0, name + ' missing at ' + label)
+    }
     if (info[3] === 'results') break
     if (process.env.FALL) {
       assert.equal(info[5], course === 5 ? 'short' : 'slow')

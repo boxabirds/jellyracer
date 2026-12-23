@@ -654,6 +654,43 @@ export class Skyway {
   }
 }
 export const skyway = new Skyway()
+// The road coming out of the subway crosses directly beneath Cloud
+// Roll. Keep a channel open, with a low catch bed beneath both lanes.
+const climb = skyway.sections.find((s) => s.name === 'Daybreak')!
+export const daybreak = { z: skyway.at(climb.start).pos.z, half: 14.6, bed: 29 }
+export function cushionBands(track: Skyway, sec: Section) {
+  const a = track.at(sec.start).pos,
+    b = track.at(sec.end).pos
+  const x = (a.x + b.x) / 2,
+    z = (a.z + b.z) / 2,
+    y = a.y - 5.3
+  const width = sec.kind === 'loop' ? 72 : 89
+  const depth = sec.kind === 'loop' ? sec.radius * 2.78 : Math.abs(b.z - a.z) + 18
+  if (sec.name !== 'Cloud roll') return [{ x, y, z, width, depth }]
+  const crossing = Math.sign(z) * daybreak.z
+  const band = (lo: number, hi: number, h: number) => ({ x, y: h, z: (lo + hi) / 2, width, depth: hi - lo })
+  return [
+    band(z - depth / 2, crossing - daybreak.half, y),
+    band(crossing - daybreak.half, crossing + daybreak.half, daybreak.bed),
+    band(crossing + daybreak.half, z + depth / 2, y),
+  ]
+}
+
+export function cloudLanding(p: Axis) {
+  const lateral = Math.abs(p.z - daybreak.z)
+  if (lateral > daybreak.half) return undefined
+  if (lateral > deckHalfWidth) return daybreak.bed
+  // Invert the graded ramp to get the contact height under a falling car.
+  let a = climb.start,
+    b = climb.end
+  for (let i = 0; i < 14; i++) {
+    const s = (a + b) / 2
+    if (skyway.at(s).pos.x > p.x) a = s
+    else b = s
+  }
+  return Math.max(daybreak.bed, skyway.at((a + b) / 2).pos.y)
+}
+
 export const towerTrack = new Skyway('tower')
 export const countryTrack = new Skyway('country')
 export const alpineTrack = new Skyway('alpine')

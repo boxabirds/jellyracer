@@ -161,7 +161,12 @@ fn district(p:vec3f,eye:vec3f,normal:vec3f,dye:vec4f,uv:vec2f,sun:vec3f,wx:vec4f
     rgb+=mall*c*fill;
   }
   let foot=mix(.47+.53*smoothstep(-.22,2.7,p.y),.8+.047*smoothstep(.1,1.5,p.y),mall);
-  let shutdown=night*unlitZone(p)*(1.-mall);
+  // Shop windows and streetlamps illuminate the two offshore districts.
+  // The unlit stretches of the old quay still depend on the headlamps.
+  let retail=smoothstep(540.,560.,abs(p.z))*(1.-smoothstep(453.,589.,abs(p.x)))*
+      (1.-smoothstep(9.,34.,p.y));
+  let shutdown=night*unlitZone(p)*(1.-mall)*(1.-retail);
+  rgb+=retail*c*vec3f(.153,.103,.142)*night;
   // Keep reflected light in the domain of the headlamp response.
   // One bad sample here is picked up by several wet-road filter taps.
   rgb=max(vec3f(0.),rgb*(1.-shutdown*.838));

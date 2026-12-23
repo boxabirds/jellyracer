@@ -114,4 +114,21 @@ function cabin() {
   }
   return m.code()
 }
-export const transit = { railcar, ferry, cabin }
+// A small two-door lemon cab seen from the elevated streets and roofs.
+// Its nose is +X and the bottoms of the tyres sit on the road plane.
+function citrus() {
+  const m = drawing()
+  m.block('body', [0, 0.77, 0], [4.42, 1.04, 2.09], 0.47, undefined, 2)
+  m.block('glass', [-0.19, 1.29, 0], [2.89, 1.17, 1.94], 0.57, undefined, 2)
+  m.block('body', [-0.21, 1.805, 0], [2.03, 0.24, 1.45], 0.114, undefined, 2)
+  m.block('sign', [-0.05, 2.06, 0], [0.39, 0.32, 0.83], 0.135, undefined, 2)
+  for (const side of both) {
+    m.block('head', [2.126, 0.886, side * 0.59], [0.236, 0.23, 0.54], 0.094, undefined, 1)
+    m.block('brake', [-2.136, 0.89, side * 0.62], [0.207, 0.24, 0.48], 0.09, undefined, 1)
+    m.block('trim', [0, 0.78, 1.045 * side], [2.02, 0.193, 0.049])
+    m.block('trim', [-0.26, 1.45, 0.963 * side], [0.119, 0.63, 0.056])
+    for (const end of both) m.roll('tyre', [end * 1.36, 0.381, side * 0.938], 0.38, 0.261, 'y', 10)
+  }
+  return m.code()
+}
+export const transit = { railcar, ferry, cabin, citrus }

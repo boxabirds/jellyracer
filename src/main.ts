@@ -16,7 +16,8 @@ import { Stage, initGPU } from './render/stage.ts'
 import { loadGarage, Vehicle, syncCar } from './render/car.ts'
 import { ground } from './render/road.ts'
 import { metropolis } from './render/city.ts'
-import { residents, wardrobe } from './render/crowd.ts'
+import { residents, wardrobe, type Visitor } from './render/crowd.ts'
+import { sculta } from './render/mesh.ts'
 import { Chase } from './render/camera.ts'
 import { cars } from './game/cars.ts'
 import { highways } from './game/skyway.ts'
@@ -45,7 +46,9 @@ async function main() {
   const stage = new Stage(renderer)
   const cabinReady = makeCabin(stage)
   const landscape = loadValley()
-  const crowd = await residents(stage)
+  const taxi = sculta('citrus')
+  const visitors: Visitor[] = []
+  const crowd = await residents(stage, visitors)
   const surface = ground(stage)
   const world = await metropolis(stage)
   const mall = buildMall(stage, world.mat, world.tiles)
@@ -57,7 +60,8 @@ async function main() {
   ])
   const cabin = await cabinReady
   const valley = await landscape
-  const districts = highways.map((road) => buildSkyline(stage, world.mat, world.tiles, road, valley))
+  const assets = { cab: await taxi, visitors }
+  const districts = highways.map((road) => buildSkyline(stage, world.mat, world.tiles, road, valley, assets))
   stage.bake()
   const sprinkle = celebration(stage)
   const effects = new Effects(stage)
@@ -267,6 +271,9 @@ async function main() {
       stage.camera.fov = 44 + Math.max(0, 1 - stage.camera.aspect) * 27
       stage.camera.updateProjectionMatrix()
     }
+    const inside = !ready && !results && !photo.active && chase.inside && !car.ride?.air
+    stage.aimRear(inside)
+    visitors.length = 0
     for (const draw of districts) draw(game)
     candyworks(game.time, chase.inside, game.difficulty)
     const inValley = !!track?.rural && localZ < -526
@@ -277,7 +284,6 @@ async function main() {
       stage.sunlight.alpine = inAlps
       stage.bake()
     }
-    const inside = !ready && !results && !photo.active && chase.inside && !car.ride?.air
     // Each copy needs its own elastic lattice and suspension, even when
     // all four drivers choose the same model. Reuse them on rematch.
     for (const v of fleet) v.root.visible = false

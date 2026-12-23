@@ -12,7 +12,7 @@ import {
   screenUV,
 } from 'three/tsl'
 import { smooth } from '../game/math.ts'
-import type { Crowd } from '../game/crowd.ts'
+import type { Crowd, Person } from '../game/crowd.ts'
 import type { Stage } from './stage.ts'
 import { DynamicMesh, Batch, sculta, type Palette } from './mesh.ts'
 import { ACTORS, material, shader } from './gpu.ts'
@@ -65,7 +65,26 @@ const shadow = `fn softShadow(p:vec3f) -> vec4f {
   return vec4f(.034,.008,.072,.54*(1.-smoothstep(.14,1.,length(p.xz))));
 }`
 const capacity = 120
-export async function residents(stage: Stage) {
+type Pose = Pick<
+  Person,
+  | 'kind'
+  | 'tone'
+  | 'scale'
+  | 'x'
+  | 'y'
+  | 'z'
+  | 'yaw'
+  | 'lean'
+  | 'phase'
+  | 'stride'
+  | 'compression'
+  | 'cooldown'
+>
+// Island spectators use the same poses, faces, refraction and batching as
+// the main street cast, but stand on elevated platforms outside the course.
+export type Visitor = Pose & { ground: number; tilt: number; cheer: boolean }
+
+export async function residents(stage: Stage, visitors: Visitor[]) {
   const { probe, light } = stage
   const env = cubeTexture(probe.texture)
   const tint = attribute('pigment', 'vec4')
@@ -142,26 +161,17 @@ export async function residents(stage: Stage) {
     // The residents are instanced per species. Cull before batching so
     // characters down side aisles don't enter either camera's draw list.
     const camera = stage.camera
-    if (!crowd.active.length || camera.position.y > 155) return
-    camera.getWorldDirection(forward)
-    const horizontal = Math.hypot(forward.x, forward.z)
-    const cosHalf = Math.cos(Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) + 0.16)
-    for (const p of crowd.active) {
-      if (!garage && horizontal > 0.91 && !camera.view?.enabled) {
-        const dx = p.x - camera.position.x,
-          dz = p.z - camera.position.z
-        const along = (dx * forward.x + dz * forward.z) / horizontal
-        if (along + 5 < cosHalf * Math.hypot(dx, dz)) continue
-      }
+    if (!crowd.active.length && !visitors.length) return
+    function draw(p: Pose, ground?: number, tilt = 0, waveToDriver = false) {
       const g = groups[p.kind]
       const index = g.mesh.active
-      if (index >= capacity) continue
+      if (index >= capacity) return
       const tone = wardrobe[p.tone],
         scale = p.scale
       const h = 1 + p.compression + 0.029 * Math.sin(p.stride * 2)
       const bulge = 1 / Math.sqrt(h)
       pose.position.set(p.x, p.y, p.z)
-      pose.rotation.set(0, p.yaw, p.lean, 'YXZ')
+      pose.rotation.set(-tilt, p.yaw, p.lean, 'YXZ')
       pose.scale.set(scale * bulge, scale * h, scale * bulge)
       pose.updateMatrix()
       g.mesh.setMatrixAt(g.mesh.active++, pose.matrix)
@@ -173,7 +183,7 @@ export async function residents(stage: Stage) {
       const wink = Math.abs(((crowd.time + p.phase) % (2.86 + p.scale * 0.9)) - 0.33)
       const blink = Math.max(surprise, smooth(1 - wink / 0.109))
       const wave =
-        garage && separation < 30
+        waveToDriver || (garage && separation < 30)
           ? smooth(0.21 + Math.sin(crowd.time * 1.627 + p.phase)) *
             (0.26 + 0.118 * Math.sin(crowd.time * 10.7))
           : 0
@@ -184,11 +194,25 @@ export async function residents(stage: Stage) {
         surprise,
         0.063 * Math.sin(p.stride * 2 + 0.72) + 0.323 * p.compression,
       )
-      if (p.carrier && !p.bouncing) continue
-      const size = 0.91 * scale * (1 + Math.min(1, p.y * 0.13))
-      pose.matrix.makeScale(size, 1, size).setPosition(p.x, p.y < 0.113 ? 0.026 : 0.134, p.z)
+      if (ground === undefined) return
+      const size = 0.91 * scale * (1 + Math.min(1, (p.y - ground) * 0.13))
+      pose.matrix.makeScale(size, 1, size).setPosition(p.x, ground, p.z)
       shadows.setMatrixAt(shadows.active++, pose.matrix)
     }
+    camera.getWorldDirection(forward)
+    const horizontal = Math.hypot(forward.x, forward.z)
+    const cosHalf = Math.cos(Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) + 0.16)
+    if (camera.position.y <= 155)
+      for (const p of crowd.active) {
+        if (!garage && horizontal > 0.91 && !camera.view?.enabled) {
+          const dx = p.x - camera.position.x,
+            dz = p.z - camera.position.z
+          const along = (dx * forward.x + dz * forward.z) / horizontal
+          if (along + 5 < cosHalf * Math.hypot(dx, dz)) continue
+        }
+        draw(p, p.carrier && !p.bouncing ? undefined : p.y < 0.113 ? 0.026 : 0.134)
+      }
+    for (const p of visitors) draw(p, p.ground, p.tilt, p.cheer)
     for (const { mesh, stride, syrup, expression } of groups) {
       if (!mesh.active) continue
       mesh.visible = true

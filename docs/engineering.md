@@ -71,6 +71,14 @@ Run `node scripts/railroad.mjs` against the preview to test both routes, clearan
 
 On the last descent each rival checks the return bends and works backwards from the street handover. The driver budgets braking distance from the current drive ratio and difficulty. This leaves steering grip for uneven standing water on the first street.
 
+### Offshore streets
+
+[The street layout](../src/game/boulevards.ts) places shops, rooftop gardens, crossings, pedestrians and cabs on the same 62 × 61 m grid. Nova City is rotated 180° in the scene. Pearl Spire faces north. At Fizzy Junction, the station and two piers use world coordinates on the elevated quay. Keep the rail sight lines clear when adding buildings. The neighbouring course, support columns, landing pads and subway ramps also need clearance.
+
+[Street rendering](../src/render/boulevards.ts) reuses the main city's shop atlas and the six Sculta residents. The street and hover cabs share [one Sculta model](../models/transit.mjs). The chase camera, rear-view mirror and wet-road reflection share the visible instances. The raised spectators and walkers outside the playable roads are scenery. The main street and mall crowds keep their existing collision physics.
+
+[The subway openings](../src/render/underpass.ts) follow the tube profile where it meets the pavement. Daybreak passes under Cloud Roll. Keep the split in `cushionBands` and the landing height in `cloudLanding` consistent when changing that slope. [Geometry tests](../tests/boulevards.test.ts) cast rays through both portals and drop a car onto each landing surface. [The browser check](../scripts/skyline.mjs) also counts visible shops, cabs and jelly residents during both dives.
+
 ### Harbour landings
 
 A falling car can hit sea level between two 120 Hz physics steps. [Ride](../src/game/ride.ts) finds that crossing, checks the harbour shoreline and saves the incoming velocity before water drag slows the car. [WaterEntry](../src/game/harbour.ts) models each jelly car as a rounded, buoyant body. Pitch and roll change its submerged footprint. Displacement lifts it back towards the surface and drag damps the rocking. The usual course rules still decide whether the driver rejoins or retires.

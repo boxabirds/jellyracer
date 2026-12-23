@@ -68,18 +68,22 @@ export class District extends Batch {
     turn = 0,
     brightness = 1.7,
     window = false,
+    tilt = 0,
   ) {
     const sin = Math.sin(this.rot + turn),
       cos = Math.cos(this.rot + turn)
     const ox = this.worldX(x, z),
       oz = this.worldZ(x, z)
+    const lift = Math.sin(tilt),
+      face = Math.cos(tilt)
     const start = this.pos.length / 3
     for (let i = 0; i < 4; i++) {
       const right = i === 1 || i === 2,
         top = i >= 2
       const offset = w * (right ? 0.5 : -0.5)
-      this.pos.push(ox + cos * offset, y + h * (top ? 0.5 : -0.5), oz - sin * offset)
-      this.norm.push(sin, 0, cos)
+      const up = h * (top ? 0.5 : -0.5)
+      this.pos.push(ox + cos * offset - sin * lift * up, y + face * up, oz - sin * offset - cos * lift * up)
+      this.norm.push(sin * face, lift, cos * face)
       this.uv.push(tile[right ? 2 : 0], tile[top ? 1 : 3])
       this.rgba.push(brightness, brightness, brightness, window ? -9 : -8)
     }

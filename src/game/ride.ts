@@ -3,6 +3,7 @@ import type { Progress, RacingLine } from './circuit.ts'
 import {
   advance,
   deckHalfWidth,
+  cloudLanding,
   deckSpeedLimit,
   dot3,
   onTrack,
@@ -328,6 +329,10 @@ export class Ride {
       v.z *= drag
       const before = this.pos
       this.pos = advance(before, v, dt)
+      if (this.point.section.name === 'Cloud roll' && !a.bounces) {
+        const height = cloudLanding(this.pos) ?? this.track.at(this.point.section.start).pos.y - 5.3
+        if (before.y >= height - 0.12 || height < a.floor) a.floor = height
+      }
       if (this.track.candy) {
         a.floor = factoryLanding(before, this.pos, v)
         if (a.floor < 0) {

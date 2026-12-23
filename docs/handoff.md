@@ -1,17 +1,14 @@
 # Jellyracer handoff
 
-**22 December 2026** · [Repository](https://github.com/boxabirds/jellyracer) · [Play](https://jellyracer.away.software/) · [City & surrounds](https://jellyracer.away.software/?view=city) · [Driver’s guide](drivers-guide.md) · [Engineering guide](engineering.md)
+**23 December 2026** · [Repository](https://github.com/boxabirds/jellyracer) · [Play](https://jellyracer.away.software/) · [City & surrounds](https://jellyracer.away.software/?view=city) · [Driver’s guide](drivers-guide.md) · [Engineering guide](engineering.md)
 
 ## Where things stand
 
-Version 1.18.3 replaces the rail ramp with a stop and a 90° right turn at the first level crossing. Driving across in any lane keeps you on the waterfront route with extra power-ups. Both routes rejoin at the second crossing. See [Railroad Peril](engineering.md#railroad-peril) for the track survey, multiplayer checks and train clearance test. The checks below record the previous v1.17.4 handoff. Use the production health endpoint and the repository history to identify the running build.
+[Version 1.18.4](https://github.com/boxabirds/jellyracer/tree/v1.18.4) brings the street-level shops and anime cast to Nova City, Pearl Spire and Fizzy Junction. Try the descent towards the **Subway** arch in [Skyline Rush](https://jellyracer.away.software/?map=skyline&view=city&rounds=1) or look down during the [Spire Dive](https://jellyracer.away.software/?map=tower&view=city&rounds=1) jump. See [offshore streets](engineering.md#offshore-streets) for the geometry, traffic and camera checks.
 
-| Checked at handoff | Result |
-| --- | --- |
-| Git | `main`, `origin/main` and `v1.17.4` pointed to `f20bb72`. |
-| Local build checks | TypeScript and all 249 Node tests passed. |
-| Chrome with WebGPU | Skyline Rush produced one splash and a successful recovery. A multiplayer tab caught up to the room clock after a freeze and accepted input again. |
-| Cloudflare | Both hosts matched all 70 served files in `dist/`. [Production health](https://jellyracer.away.software/api/health) reported `d6067059ab0955a2`, the [fingerprint of the build and Worker inputs](../scripts/release.mjs). |
+[Railroad Peril](engineering.md#railroad-peril) keeps the stop and 90° right turn introduced in 1.18.3. Driving straight across in any lane takes the longer waterfront route with extra power-ups. Both routes rejoin at the second crossing.
+
+The 1.18.4 release build passed TypeScript, formatting and 279 Node tests. WebGPU checks in Chrome included a 32.3 km drive across the shared city, both rail routes, the two elevated races, fall recovery and the cockpit mirror on five viewport sizes. The [release fingerprint](../scripts/release.mjs) is `2eb136b336a4350e` for 72 served files and the Worker inputs. Compare it with [production health](https://jellyracer.away.software/api/health).
 
 ## First five minutes
 
@@ -20,8 +17,8 @@ Use Node.js 24, npm and hardware-accelerated Chrome. The game requires **WebGPU*
 ```sh
 git status --short --branch
 git log -3 --oneline --decorate
-mkdir -p .work/tmp
-export TMPDIR="$PWD/.work/tmp"
+mkdir -p .work
+export TMPDIR="$PWD/.work" TMP="$PWD/.work" TEMP="$PWD/.work"
 npm ci  # On a fresh checkout or after the lockfile changes
 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
@@ -80,6 +77,9 @@ For standalone graphics checks, stop the dev server on 5173 and run `npm run bui
 
 ```sh
 export URL=http://127.0.0.1:5173/
+COURSE=3 LIGHT=1 OUT=.work/check/nova node scripts/skyline.mjs
+COURSE=5 LIGHT=3 OUT=.work/check/spire node scripts/skyline.mjs
+TOUCH=1 OUT=.work/check/junction node scripts/railroad.mjs
 OUT=.work/check/skyline node scripts/splashdown.mjs
 MAP=candyworks TOUCH=1 OUT=.work/check/portrait node scripts/splashdown.mjs
 SWEEP=1 OUT=.work/check/factory node scripts/candyworks.mjs

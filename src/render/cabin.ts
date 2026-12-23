@@ -193,7 +193,7 @@ export async function makeCabin(stage: Stage) {
   root.add(dash, ring, left, right, frame)
   // A small rear-facing camera gives the driving mirror an independent
   // perspective. No cockpit surfaces are present in its layer mask.
-  const rear = new T.PerspectiveCamera(24, 3.56, 0.08, 1250)
+  const rear = stage.rear
   rear.layers.enable(ACTORS)
   rear.layers.enable(GROUND)
   rear.layers.enable(DETAILS)
@@ -281,10 +281,6 @@ export async function makeCabin(stage: Stage) {
         housing.scale.multiplyScalar(mount.width / (0.341 * innerHeight))
       } else anchor(housing, aspect * 0.218, 0.326, 0.421, k)
       if (time - mirrorTime > 0.049 || mirrorTime > time) {
-        rear.position.copy(camera.position)
-        rear.quaternion.copy(camera.quaternion)
-        rear.rotateY(Math.PI)
-        rear.rotateX(-0.091)
         // Face the bottle labels towards this lens and build the smoke
         // from behind. The main pass prepares its own view afterwards.
         displayPowers(game, rear)

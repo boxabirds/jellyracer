@@ -69,6 +69,7 @@ export class Stage {
   readonly puddles = new T.DataTexture(this.wake.data, tiles, tiles, T.RGBAFormat, T.FloatType)
   readonly camera = new T.PerspectiveCamera(44, 1, 0.075, 1250)
   readonly mirror = new T.PerspectiveCamera(44, 1, 0.075, 1250)
+  readonly rear = new T.PerspectiveCamera(24, 3.56, 0.08, 1250)
   readonly backfaces = new T.RenderTarget(2, 2, hdr)
   private exitView = new T.PerspectiveCamera()
   readonly reflection = new T.RenderTarget(2, 2, hdr)
@@ -183,6 +184,26 @@ export class Stage {
     this.renderer.setRenderTarget(previous)
     return ready
   }
+  private localSky() {
+    this.sky.position.copy(this.camera.position)
+    this.sky.scale.setScalar(1)
+  }
+
+  // Aim both lenses before the street scene is culled for this frame.
+  aimRear(inside: boolean) {
+    const { camera, rear } = this
+    rear.visible = inside
+    if (!inside) return
+    // The rear pass runs before render(). The previous sky can be too
+    // far after a camera cut or still sized for the Alpine panorama.
+    this.localSky()
+    rear.position.copy(camera.position)
+    rear.quaternion.copy(camera.quaternion)
+    rear.rotateY(Math.PI)
+    rear.rotateX(-0.091)
+    rear.updateMatrixWorld()
+  }
+
   bake() {
     this.cachedSun.copy(this.light.sun.value)
     this.shadowTime = this.light.weather.value.x
@@ -269,8 +290,7 @@ export class Stage {
         : 0
     this.lens.value.set(camera.position.x, camera.position.y, camera.position.z, exposure)
     this.lastFrame = time
-    this.sky.position.copy(camera.position)
-    this.sky.scale.setScalar(1)
+    this.localSky()
     this.updateProbe(this.light.weather.value.x, force)
     // Back depth and exit normals of the deformed shell, including the
     // view offset used for the finish camera. No road, tyres or trim.
