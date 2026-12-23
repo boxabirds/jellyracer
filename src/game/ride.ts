@@ -18,7 +18,17 @@ import {
 import { angle, clamp, damp, smooth } from './math.ts'
 import { advanceStation, beltVelocity, factoryLanding, onFork, roadMetres, type Fork } from './candy.ts'
 import { driftSpeed, hairpin, snowAt, snowLine } from './snow.ts'
-import { crossingSpeed, atRailTurn, nextTrain, railEdge, trainContact, turnLength, yard } from './railroad.ts'
+import {
+  aboveStation,
+  crossingSpeed,
+  atRailTurn,
+  nextTrain,
+  railEdge,
+  trainContact,
+  turnLength,
+  yard,
+} from './railroad.ts'
+import { bladeContact } from './windmills.ts'
 import { bankHeight } from './terrain.ts'
 import { floatTime, gravity, openWater, WaterEntry } from './harbour.ts'
 
@@ -304,6 +314,32 @@ export class Ride {
     this.impact = 0
     car.gel.hit(0.45, 0, 0.3, -0.5, 7)
   }
+  private againstBlade = false
+  windmill(car: Car, seconds: number) {
+    const hit = bladeContact(car, seconds)
+    const first = !this.againstBlade
+    this.againstBlade = !!hit
+    if (!hit) return
+    const side = Math.sign(hit.speed)
+    const approach = hit.along <= 0 ? 1 : -1
+    const closing = Math.max(0, this.v * approach)
+    if (first) {
+      this.impact = clamp(closing * 0.73 + Math.abs(hit.speed) * 0.58, 6, 39)
+      car.gel.hit(-side, -approach, side, approach, this.impact)
+      car.bounce = 1
+      car.heaveV = -1.6
+    }
+    // A moving tip bats the car towards the clear lane. Bounce once on
+    // impact, then yield to the blade until the opening comes round.
+    const vx = hit.speed * (car.glued ? 0.19 : 0.62)
+    this.du = side * Math.max(side * this.du, side * vx)
+    if (this.crest) {
+      if (!first) return
+      this.crest = advance(this.crest, this.right, vx)
+      this.crest = advance(this.crest, this.forward, -approach * closing * 0.75)
+    } else if (closing) this.v = first ? -approach * Math.min(8, closing * 0.17) : 0
+    this.pose(car)
+  }
   // A moving coach sends the car away from the track and upwards.
   // Let the existing ballistic and gelatin solvers handle every bounce.
   train(car: Car, seconds: number) {
@@ -338,6 +374,11 @@ export class Ride {
       if (this.point.section.name === 'Cloud roll' && !a.bounces) {
         const height = cloudLanding(this.pos) ?? this.track.at(this.point.section.start).pos.y - 5.3
         if (before.y >= height - 0.12 || height < a.floor) a.floor = height
+      }
+      if (this.track.railroad && a.cause === 'edge' && !a.bounces) {
+        const { x, z } = this.pos
+        const ground = aboveStation(x, z) ? yard.y - 4 : Math.max(-0.3, bankHeight(x, z))
+        if (before.y >= ground - 0.12 || ground < a.floor) a.floor = ground
       }
       if (this.track.candy) {
         a.floor = factoryLanding(before, this.pos, v)
@@ -491,8 +532,7 @@ export class Ride {
     const edge = deckHalfWidth - 0.49
     const side = Math.sign(this.u)
     if (Math.abs(this.u) > edge) {
-      const exposed = !this.track.rural && !this.track.railroad && this.tube < 0.12
-      if (exposed && (level === 2 || (level === 1 && this.v > 52 && side * this.du > 4.3))) {
+      if (this.overEdge(car, level, side, this.v, true)) {
         this.leave(car, 'edge')
         this.pose(car)
         return
@@ -669,7 +709,7 @@ export class Ride {
     const limit = car.glued ? speed * 4.5 : grip * (input.drift ? 2 : 3.22)
     const lateral = clamp(demand, -limit, limit)
     const turn = clamp(heading + (lateral * dt) / Math.max(0.1, speed), -0.61, Math.PI / 2)
-    const v = Math.max(0, -car.vz - speed * 0.046 * dt)
+    const v = Math.max(0, -car.vz)
     this.v = v * Math.cos(turn)
     this.du = v * Math.sin(turn)
     const yawStep = Math.min(4.5, v / 2.4) * dt
@@ -690,6 +730,20 @@ export class Ride {
     car.speed = v
     car.lateral = 0
     return false
+  }
+
+  // Use the same edge rules on the tyres and in flight. On a shared
+  // surface the edge of one road is still pavement on the other.
+  private overEdge(car: Car, level: number, side: number, speed: number, flying = false) {
+    if (!level || car.glued || this.track.rural || this.point.section.kind === 'tower') return false
+    if (this.track.railroad) {
+      if (this.onRails) {
+        const fork = this.track.fork!
+        if (Math.min(this.s - fork.start, fork.end - this.s) <= turnLength + 16) return false
+      } else if (railEdge(this.track, this.s, this.outside, side).rise < 1) return false
+    } else if (!this.track.candy && this.tube > 0.12) return false
+    if (level === 1) return speed > 52 && side * this.du > 4.3
+    return flying || this.track.railroad || this.track.candy || (speed > 36 && side * this.du > 2.05)
   }
 
   // Run the car's clutch, tyres, differential, roll and dampers on the
@@ -713,25 +767,23 @@ export class Ride {
     if (parked) this.v = this.du = 0
     const toExit = rail ? fork!.end - this.s - turnLength : Infinity
     const turning = rail && (this.s < fork!.start + turnLength || toExit <= 0)
-    const limit = Math.sqrt(crossingSpeed ** 2 + 2 * 11 * Math.max(0, toExit))
     if (holding) input = { ...input, gas: 0, brake: 0, drift: false }
-    // Bleed off speed before the second crossing. Its right-angle exit
-    // feeds the one-way return road, with no bank or flyover.
-    if (this.v > limit - 0.15 && this.v > crossingSpeed) {
-      input = { ...input, gas: 0, brake: 1, drift: false }
-    }
     const p = this.point
     const kind = p.section.kind
     const stunt = kind === 'loop' || kind === 'roll'
-    this.normal = gLoad(p, this.v)
-    if (stunt && ((this.normal < 0 && p.up.y < 0.02) || (p.forward.y > 0.48 && this.v < 0.52))) {
+    // Adhesion supplies the missing normal load on a crest or inverted
+    // loop. Only a real break in the deck still requires a launch.
+    const glued = car.glued
+    const load = gLoad(p, this.v)
+    this.normal = glued ? Math.max(gravity, load) : load
+    if (!glued && stunt && ((this.normal < 0 && p.up.y < 0.02) || (p.forward.y > 0.48 && this.v < 0.52))) {
       this.leave(car, 'slow')
       return false
     }
     const gap = this.track.gap
     if (
       !stunt &&
-      !car.glued &&
+      !glued &&
       this.normal + (flightGravity(car.vx, car.vz, car.spec.mass) - gravity) * p.up.y < -0.05 &&
       this.v > 0 &&
       p.up.y > 0.75 &&
@@ -750,7 +802,6 @@ export class Ride {
       this.snow = this.track.alpine ? loose : 0
     }
     if (car.frozen) input = { gas: 0, brake: 0, turn: 0, drift: false }
-    const glued = car.glued
     if (glued && input.drift) input = { ...input, drift: false }
     const contact = glued ? 1 : 1 - 0.65 * this.snow - 0.31 * this.grass
     const speed = this.v
@@ -807,7 +858,6 @@ export class Ride {
     const traction = grip * drift
     // The deck supplies grip and camber, never a target lane. At rest
     // static friction balances the bank without steering the chassis.
-    const open = this.track.candy && level === 2
     const demand = curveDemand * (1 - steerGain * (1 - driftLock))
     this.bankSteer = glued ? 0 : clamp((curveDemand - demand) / (grip * 1.42), -0.85, 0.85)
     // At the crossing, a full steering lock describes an 8 m radius.
@@ -832,7 +882,6 @@ export class Ride {
       Math.min(2.14, Math.abs(this.du) * 0.115) +
       turf +
       this.snow * Math.abs(speed) * 0.058 +
-      (this.track.railroad && Math.abs(this.pos.z - yard.z) < 5.3 ? Math.abs(speed) * 0.046 : 0) +
       driftLock * 0.89
     this.v =
       belt +
@@ -840,10 +889,6 @@ export class Ride {
     if (holding) {
       this.v = 0
       this.du = parked ? 0 : damp(this.du, 0, 10, dt)
-      car.brake = 1
-    }
-    if (this.v > limit) {
-      this.v = limit
       car.brake = 1
     }
     if (!parked)
@@ -884,26 +929,17 @@ export class Ride {
     if (fork && !fork.rail && level && Math.abs(this.u) > inner) this.crossSeam(fork, edge)
     const side = Math.sign(this.u)
     const lip = this.lip
+    if (Math.abs(this.u) > edge && this.overEdge(car, level, side, speed)) {
+      this.pose(car)
+      this.leave(car, 'edge')
+      return false
+    }
     if (this.onRails && Math.abs(this.u) > edge) {
       // A sleeper edge scrubs the outward slip. There is no raised
       // guardrail here to throw the car back into the opposite track.
       this.u = side * edge
       if (side * this.du > 0) this.du = 0
     } else if (Math.abs(this.u) > edge) {
-      // Candyworks shelters the belts from rain, but its walls are well
-      // beyond the edge of the deck. Only a real tunnel contains a car.
-      const wall =
-        this.track.railroad || this.track.rural || kind === 'tower' || (!this.track.candy && this.tube > 0.12)
-      const lost =
-        open ||
-        (!wall &&
-          ((level === 2 && speed > 36 && side * this.du > 2.05) ||
-            (level === 1 && speed > 52 && side * this.du > 4.3)))
-      if (lost) {
-        this.pose(car)
-        this.leave(car, 'edge')
-        return false
-      }
       if (this.du * side > 0) {
         // A flush crossing still guides cars onto the road beyond it,
         // but has no raised edge to rebound against.
@@ -980,6 +1016,9 @@ export function skyPilot(car: Car, other: Car | null, pace: number, plan?: Racin
     } else if (r.onRails) {
       if (r.s < fork.start + turnLength || r.s > fork.end - turnLength - 1)
         return { turn: 1, gas: 1, brake: 0, drift: false }
+      // Only the AI plans its braking point for the right-angle exit.
+      const approach = Math.max(0, fork.end - turnLength - r.s - 5)
+      target = Math.min(target, Math.sqrt(crossingSpeed ** 2 + 2 * 9.3 * approach))
       aim = 2.38
     } else if (r.s <= fork.start || r.outside) {
       const east = car.x > (yard.east + yard.west) * 0.5
@@ -1035,6 +1074,7 @@ export function recoverSky(car: Car, lap?: Progress) {
   if (part.kind === 'loop' || part.kind === 'roll') safe = part.start - 122
   // A train on the shortcut sends you back to the choice. Crossing hits
   // on the loop restart just before that crossing, on the road.
+  if (r.outside && skyway.fork?.rail) safe = advanceStation(skyway.fork, r.s, -55, true)
   if (r.air?.cause === 'train')
     safe = r.outside ? advanceStation(skyway.fork, r.s, -78, true) : skyway.fork!.start - 92
   safe = clamp(safe, skyway.entry + 6, skyway.exit - 12)

@@ -1,3 +1,4 @@
+import type { Gap } from '../game/timing.ts'
 import type { Power } from '../game/pickups.ts'
 
 export type Driver = { name: string; car: number; ready: boolean }
@@ -17,6 +18,7 @@ export type Room = Rules & {
   minimum?: number
   host?: number
   order?: number[]
+  gaps?: Gap[]
   retired?: number[]
   start: number
   leader?: number
@@ -56,7 +58,9 @@ type DeckPose = [
   roll: number,
   pitch: number,
   vertical: number,
-  mode: number, // 0 deck, 1 stunt jump, 2 fall, 3 outer fork, 4/5 crest jump on inner/outer road
+  // 0 deck, 1 stunt jump, 2 fall or train strike, 3 outer fork,
+  // 4/5 crest jump on inner/outer road, 6/7 railway edge fall on inner/outer road.
+  mode: number,
 ]
 // Detours and free-roam drives name the road explicitly. Drivers can follow different routes.
 export type SkyPose = DeckPose | [...DeckPose, detourCourse: number]

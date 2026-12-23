@@ -1,4 +1,5 @@
 import { entrances, railroadTrack, railRace, stationEntry, stationExit } from './skyway.ts'
+import { RaceTiming, type Gap } from './timing.ts'
 import { Tour } from './tour.ts'
 import { Rejoin } from './rejoin.ts'
 import { Companion } from './companion.ts'
@@ -43,6 +44,8 @@ export const difficulties = ['Cruise', 'Sport', 'Pro']
 export class Game {
   time = 0
   private remainder = 0
+  private timing = new RaceTiming()
+  gaps?: Gap[]
   player = new Car(cars[0])
   rival = new Car(cars[1])
   weather = new Weather()
@@ -266,6 +269,8 @@ export class Game {
     this.crowd = new Crowd(true)
     this.companion = new Companion()
     this.timer = 0
+    this.timing = new RaceTiming()
+    this.gaps = undefined
     this.rivalStuck = 0
     this.celebration = 0
     this.topSpeed = 0
@@ -392,6 +397,7 @@ export class Game {
     const r = car.ride
     const falling = r.air
     const landed = r.drive(car, input, wet, this.difficulty, dt)
+    if (r.track.railroad) r.windmill(car, this.railTime)
     if (r.track.railroad && r.train(car, this.railTime)) {
       if (bot) bot.avoidTracks = true
       this.onEvent('train', r.impact, car)
@@ -463,6 +469,25 @@ export class Game {
       lap.next > 0 &&
       (lap.goal.s <= car.ride.track.exit || car.ride.s >= car.ride.track.exit)
     )
+  }
+  private recordGaps() {
+    if (this.gaps) return
+    this.timing.record(0, this.lap.distance, this.timer)
+    let finished = !!this.lap.finish
+    for (const bot of this.soloRivals) {
+      if (bot.retired) continue
+      this.timing.record(bot.slot, bot.lap.distance, this.timer)
+      if (bot.lap.finish) finished = true
+    }
+    // In a one-lap solo race the player can still drive home after an AI
+    // wins. Freeze both measurements on the tick that decides the win.
+    if (finished) {
+      const order = this.soloOrder
+      const positions: number[] = []
+      for (const driver of order) positions[driver.slot] = driver.lap.distance
+      const { slot, lap } = order[0]
+      this.gaps = this.timing.atFlag(slot, this.circuit.length * lap.rounds, lap.finish, positions)
+    }
   }
   private score(lap: Progress, car: Car) {
     if (!car.ride) return lap.update(car, this.timer)
@@ -674,6 +699,7 @@ export class Game {
         bot.recover(dt, this.timer)
       }
       const passed = this.score(this.lap, player)
+      if (!online) this.recordGaps()
       if (!online && this.lap.rounds > 1 && this.soloRivals.some((b) => b.lap.finish)) {
         this.finish()
         return

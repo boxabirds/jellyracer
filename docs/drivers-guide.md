@@ -62,7 +62,9 @@ The waterfront road has extra bottles every lap. There are 32 on Cruise, 24 on S
 
 For the **4.98 km rail lap**, slow to about 40–50 km/h as you reach the first crossing. Turn right (**D** or **→**) as you drive over the first rail, then straighten up when you’re facing along the tracks. On a phone, use the right arrow and Gas. You can take the turn without stopping. If you come in too fast, take the waterfront route and try the turn next lap.
 
-You can switch tracks to dodge a train. Steer right at the second crossing to rejoin the road. A hit on the rails sends you back before the first crossing. A hit on the road sends you back along the approach to that crossing. After both routes merge, go straight at the Sakura Quay sign. Follow the arrows through the market and cross the line for the next lap.
+You can switch tracks to dodge a train. The rails have the same drag as the road. **Brake for right** is a warning. You control the brakes, even on Cruise. Steer right at the second crossing to rejoin the road. A hit on the rails sends you back before the first crossing. A hit on the road sends you back along the approach to that crossing. After both routes merge, go straight at the Sakura Quay sign. Follow the arrows through the market and cross the line for the next lap.
+
+Watch the windmills on Switch Hill and Freight Summit. The blades sweep low enough to hit your roof. Take the high side of the bank or time your pass between blades. On Cruise the guardrails keep you on the road. Sport catches a gentle brush, but you can fly off in a fast slide. On Pro you have only the camber. Red discs with a white bar mark closed routes.
 
 In free roam, take the southwest ramp from Sakura. Go straight at the north junction to return to the city or steer right there for another loop.
 
@@ -72,7 +74,7 @@ Everyone starts empty, including all three AI drivers. Drive through a glowing b
 
 | Key | Power | How to use it |
 | --- | --- | --- |
-| **1** | Green glue | Take a wet corner or snowy hairpin at speed. For five seconds, steering holds the line and overrides drift. You still have to steer clear of barriers. |
+| **1** | Green glue | Take a wet corner or snowy hairpin at speed. For five seconds, the tyres stick to the road over rises and around loops. Glue overrides drift. Gaps in the road still require a jump. |
 | **2** | Amber oil | Leave a slick for the drivers chasing you. Your own slick is safe to cross. It lasts 12 seconds. Oil overrides glue and stays on a rival’s tyres for 2.25 seconds after they leave the slick. |
 | **3** | Purple smoke | Pour smoke from the exhaust for five seconds. The trail lingers briefly behind you and hides your name from drivers who lose sight of your car. |
 | **4** | Ice Blast | Freeze the cars up to 100 m ahead for two seconds. They slide without steering or boost. Frozen oil turns pale blue and becomes safe to cross. |
@@ -104,6 +106,8 @@ On Pro, a driver who falls over an open edge is out of the race. Retired rivals 
 Mochi keeps you company in solo Free Roam. Friend rooms only include the people who joined.
 
 ## Race or explore
+
+The results show the winning time and each other driver’s gap when the winner crossed the line. For example, **+5.60 s** and **85 m** mean the winner passed that driver’s position 5.60 seconds earlier and the driver was 85 metres behind on the course. Solo and multiplayer races use the same timing. **DNF** means the driver retired.
 
 Open the [**City & surrounds** map](https://jellyracer.away.software/?view=city) with **G** in the garage or choose **City map** above the course previews. All eight courses use the same streets. The flag marks the start, arrows show the direction of travel and broken lines show tunnels.
 

@@ -134,13 +134,55 @@
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
-#soloOrder em {
+#soloOrder,
+#standings {
+  container-type: inline-size;
+}
+#standings > div {
+  gap: 7px;
+}
+#standings small {
+  margin-right: auto;
+}
+:is(#soloOrder, #standings) em {
+  flex: none;
   text-align: right;
-  min-width: 5.3em;
+  min-width: 9.2em;
+  font-size: 0.94em;
+  font-weight: 700;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   color: white;
   font-style: normal;
+}
+:is(#soloOrder, #standings) em i {
+  display: inline-block;
+  min-width: 4.2em;
+  font-style: normal;
+  font-weight: 600;
+  color: #d4c8f1;
+}
+@container (max-width: 356px) {
+  #soloOrder small {
+    display: none;
+  }
+  :is(#soloOrder, #standings) em {
+    min-width: 5.4em;
+    line-height: 1.12;
+  }
+  :is(#soloOrder, #standings) em i {
+    display: block;
+    font-size: 0.92em;
+  }
+}
+@container (max-width: 293px) {
+  #standings small {
+    display: none;
+  }
+  #soloOrder > div {
+    gap: 4px;
+    font-size: 12px;
+  }
 }
 #soloOrder small {
   color: #d3cceb;

@@ -10,7 +10,7 @@ import {
   stationExit,
   type Skyway,
 } from './skyway.ts'
-import { yard } from './railroad.ts'
+import { stationDeck, yard } from './railroad.ts'
 
 // Both islands are modelled facing north. The Nova group turns through
 // 180° in the scene. Plots, street paint, pavements and traffic all use
@@ -139,7 +139,6 @@ export function skyLanes(plan: DistrictPlan) {
 
 // Fizzy Junction sits on a raised freight deck. The approach, the long
 // road, the return spur and both crossings have to stay clear at once.
-export const stationDeck = { x: (yard.east + yard.west) / 2, z: yard.z + 78, width: 1258, depth: 735 }
 export function stationStreets(): DistrictPlan {
   const { x, z } = stationDeck
   const origin = { x, z: z - 1.5 * block.z }

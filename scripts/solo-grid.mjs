@@ -136,7 +136,20 @@ try {
   assert.equal(order[3], 'You')
   assert.deepEqual(order.slice(0, 3).sort(), names.toSorted())
   assert.equal(await page.isVisible('#nextCircuit'), false)
+  const margins = await page.locator('#soloOrder em').allTextContents()
+  for (const gap of margins.slice(1)) assert.match(gap, /^\+\d+\.\d{2} s \d+(?:\.\d)? m$/)
+  console.log('Gaps at the flag', margins)
   await shot('finish')
+  for (const [width, height] of [
+    [320, 568],
+    [844, 390],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await frames()
+    assert.ok(await page.locator('#soloOrder').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    await shot('finish-' + width)
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
   await click('again')
   await page.waitForFunction(
     () => game.mode === 'countdown' && document.querySelector('#place').textContent === '1',

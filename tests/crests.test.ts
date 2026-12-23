@@ -46,6 +46,31 @@ test('The same rise holds a slow car and launches a fast one in every chassis', 
   }
 })
 
+test('Glue holds a boosted car onto a crest and a slow car onto an inverted loop until it expires or is overridden', () => {
+  const loop = skyway.sections.find((p) => p.kind === 'loop')!
+  for (const spec of cars) {
+    const car = new Car(spec)
+    const r = attach(car, launch, 0, 125, railRace)
+    car.nitro = 1
+    car.glue = 5
+    for (let i = 0; i < 2 / STEP && r.s < signal.end; ++i) {
+      r.drive(car, neutral(), 1, 2, STEP)
+      assert.ok(!r.jump && !r.air && r.normal > 0)
+    }
+    assert.ok(r.s >= signal.end)
+    for (const effect of [{ glue: 0 }, { oil: 1 }, { frozen: 1 }]) {
+      const car = new Car(spec)
+      const r = attach(car, (loop.start + loop.end) / 2, 0, 4, skyway)
+      car.glue = 5
+      r.drive(car, neutral(), 1, 2, STEP)
+      assert.ok(!r.air && !r.jump && r.normal > 0 && r.point.up.y < 0)
+      Object.assign(car, effect)
+      r.drive(car, neutral(), 1, 2, STEP)
+      assert.equal(car.ride?.air?.cause, 'slow')
+    }
+  }
+})
+
 test('Crest jumps follow world momentum and gravity without midair braking or steering', () => {
   const car = new Car(cars[0])
   const r = attach(car, launch, 0, 116, railRace)

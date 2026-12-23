@@ -25,7 +25,15 @@ import {
   yard,
   yardSound,
 } from '../src/game/railroad.ts'
-import { onTrack, railRace, railroadTrack as track, stationEntry, stationExit } from '../src/game/skyway.ts'
+import { bladeContact, crossingMills, sailAngle } from '../src/game/windmills.ts'
+import {
+  deckHalfWidth,
+  onTrack,
+  railRace,
+  railroadTrack as track,
+  stationEntry,
+  stationExit,
+} from '../src/game/skyway.ts'
 import { advanceStation, roadMetres } from '../src/game/candy.ts'
 const f = track.fork!
 const outside = (metres: number) => advanceStation(f, f.start, metres, true)
@@ -314,6 +322,90 @@ test('Entering the long road spends one tick of distance, even across the statio
   }
 })
 
+test('The rails have the same coast and acceleration as flat asphalt, without forced exit braking', () => {
+  for (const gas of [0, 1]) {
+    const drive = (s: number) => {
+      const car = new Car(cars[0])
+      const r = attach(car, s, 0, 64, track)
+      for (let i = 0; i < 96; i++) {
+        r.drive(car, { ...neutral(), gas }, 0, 0, STEP)
+        assert.equal(car.brake, 0)
+      }
+      return r.v
+    }
+    assert.ok(Math.abs(drive(f.start - 90) - drive(f.end - 80)) < 0.025)
+  }
+  for (const spec of cars)
+    for (const nitro of [0, 1]) {
+      const car = new Car(spec)
+      const r = attach(car, f.start + 24, 0, 13, track)
+      for (let i = 0; i < 20 / STEP && r.s < f.end - turnLength - 1; ++i) {
+        if (r.s > f.end - 271) car.nitro = nitro
+        r.drive(car, { ...neutral(), gas: 1 }, 0, 0, STEP)
+        assert.equal(car.brake, 0)
+      }
+      assert.ok(r.s >= f.end - turnLength - 1)
+      assert.ok(r.v * 3.6 > (nitro ? 300 : 185), spec.name + ' exit speed ' + r.v * 3.6)
+    }
+})
+
+test('Cruise contains, Sport catches glancing impacts and Pro leaves both edges exposed on every station road', () => {
+  for (const [section, s, wide] of [
+    [stationEntry, 556, false],
+    [stationExit, 700, false],
+    [track, track.cityExit + 110, false],
+    [track, outside(724), true],
+    [track, f.start + 250, false],
+  ] as const) {
+    for (const side of [-1, 1])
+      for (const level of [0, 1, 2])
+        for (const fast of [false, true]) {
+          const car = new Car(cars[0])
+          const r = attach(car, s, 0, fast ? 65 : 28, section, wide)
+          const edge = r.onRails ? yard.railHalf : deckHalfWidth - 0.49
+          r.u = side * (edge - 0.002)
+          r.du = side * (fast ? 7 : 2)
+          r.drive(car, neutral(), 0, level, STEP)
+          assert.equal(
+            r.air?.cause,
+            level === 2 || (level === 1 && fast) ? 'edge' : undefined,
+            r.point.section.name,
+          )
+          if (!r.air) assert.ok(Math.abs(r.u) <= edge)
+          else if (level === 1) {
+            let done = false
+            for (let i = 0; i < 15 / STEP && !done; i++) done = r.fall(car, STEP)
+            assert.ok(done, r.point.section.name)
+            recoverSky(car)
+            assert.equal(car.ride!.outside, wide)
+            assert.ok(Math.abs(car.ride!.u) < edge && car.ride!.s < s)
+          }
+        }
+  }
+})
+
+test('Both windmills bat the car once on the low side, leaving the other lane and the opening between blades clear', () => {
+  for (const [i, mill] of crossingMills.entries())
+    for (const spec of cars) {
+      const road = i ? stationExit : stationEntry
+      const low = -Math.sign(mill.frame.right.y)
+      const car = new Car(spec)
+      const time = (Math.PI - sailAngle(mill, 0)) / mill.rate
+      const r = attach(car, mill.frame.s, low * 5.1, 49, road)
+      assert.ok(!bladeContact(car, time + Math.PI / (4 * mill.rate)))
+      assert.ok(bladeContact(car, time), spec.name)
+      r.windmill(car, time)
+      assert.ok(r.impact > 0 && r.v < 0 && r.du * low < 0 && car.bounce > 0)
+      r.impact = 0
+      r.windmill(car, time + STEP)
+      assert.equal(r.impact, 0)
+      const clear = attach(car, mill.frame.s, -low * 5.1, 49, road)
+      for (let j = 0; j < 360; j++) clear.windmill(car, j * STEP)
+      assert.equal(clear.v, 49)
+      assert.equal(clear.impact, 0)
+    }
+})
+
 test('Both crossings and the shortcut react to the actual carriages and recover on a valid road', () => {
   for (const [s, wide] of [
     [outside(yard.turnRadius), true],
@@ -413,6 +505,46 @@ test('A delayed approach pose stays on the road until a peer confirms the turn',
     if (!onTracks) assert.ok(Math.abs(g.rival.z - g.player.z - 6.4) < 0.01)
     else assert.ok(Math.abs(g.rival.z - g.player.z) < 0.01)
   }
+})
+
+test('Peers distinguish a drop from either railway route from a train strike', () => {
+  const g = new Game()
+  g.route(railroadId)
+  g.start(true)
+  const poses: Pose[] = []
+  const room: Room = {
+    players: [null, null],
+    course: railroadId,
+    weather: 0,
+    lighting: 1,
+    pace: 1,
+    start: 0,
+    time: 0,
+    winner: -1,
+    gates: [1, 1],
+  }
+  const duel = new Duel(
+    0,
+    room,
+    () => 30000,
+    (p) => poses.push(p),
+    () => {},
+  )
+  for (const wide of [false, true])
+    for (const cause of ['edge', 'train'] as const) {
+      const f = railRace.fork!
+      const r = attach(g.player, advanceStation(f, f.start, 340, wide), 0, 62, railRace, wide)
+      r.leave(g.player, cause)
+      g.rival.ride = undefined
+      g.lap.s = r.s
+      duel.publish(g.player, g.lap, neutral(), true)
+      duel.receive(poses.at(-1)!, 30000)
+      duel.predict(g.rival, g.aiLap, 0, STEP, false)
+      const other = g.rival.ride as Car['ride']
+      assert.equal(other?.air?.cause, cause)
+      if (cause === 'edge') assert.equal(other?.outside, wide)
+      assert.ok(Math.hypot(g.player.x - g.rival.x, g.player.z - g.rival.z) < 0.01)
+    }
 })
 
 test('Delayed 20 Hz updates keep a peer continuous through the right turn', () => {

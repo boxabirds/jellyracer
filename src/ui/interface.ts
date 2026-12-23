@@ -3,6 +3,7 @@ import type { Sound } from '../audio/sound.ts'
 import { cars } from '../game/cars.ts'
 import { atRailTurn, nextTrain, railBrakeDistance, turnLength, yard } from '../game/railroad.ts'
 import { belts } from '../game/candy.ts'
+import type { Gap } from '../game/timing.ts'
 import { braking } from '../game/circuit.ts'
 import { arcade } from '../game/mall.ts'
 import { difficulties, type Game } from '../game/game.ts'
@@ -69,6 +70,17 @@ const clock = (seconds: number) => {
     String(ms % 1000).padStart(3, '0')
   )
 }
+// Only clock values enter this markup. Player-supplied names always go
+// through textContent when building the multiplayer table.
+function margin(winningTime: number, winner: boolean, retired: boolean, gap?: Gap) {
+  if (retired) return 'DNF'
+  if (winner) return clock(winningTime)
+  if (!gap) return '—'
+  const seconds = Number(gap.seconds).toFixed(2)
+  const metres = gap.metres < 10 ? Number(gap.metres).toFixed(1) : Math.round(gap.metres)
+  return `+${seconds} s <i>${metres} m</i>`
+}
+const gapHint = 'At the flag · Time since the winner passed your position and distance behind'
 export class Interface {
   readonly input: Input
   readonly pad = new Pad((key) => this.controller(key))
@@ -859,8 +871,16 @@ export class Interface {
           const name = document.createElement('span')
           name.textContent = i + 1 + '  ' + p.name
           const vehicle = document.createElement('small')
-          vehicle.textContent = room.retired?.includes(slot) ? 'DNF' : cars[p.car].name
-          row.append(name, vehicle)
+          vehicle.textContent = cars[p.car].name
+          const gap = document.createElement('em')
+          gap.title = gapHint
+          gap.innerHTML = margin(
+            room.time,
+            slot === room.winner,
+            !!room.retired?.includes(slot),
+            room.gaps?.[slot],
+          )
+          row.append(name, vehicle, gap)
           standings.append(row)
         }
         byId('duelTitle').after(standings)
@@ -884,18 +904,12 @@ export class Interface {
       const summary = !game.wonGame && time ? 'Your time ' + clock(time) : detail
       const medal = game.wonGame ? icon('trophy') : icon('flag')
       const standings = order
-        .map(({ slot, lap, car, retired, topSpeed }, i) => {
-          const gap = retired
-            ? 'DNF'
-            : i === 0
-              ? clock(first.finish)
-              : lap.finish
-                ? '+' + (lap.finish - first.finish).toFixed(2) + ' s'
-                : '−' + Math.max(1, Math.round(first.distance - lap.distance)) + ' m'
+        .map(({ slot, car, retired, topSpeed }, i) => {
+          const gap = margin(first.finish, i === 0, !!retired, game.gaps?.[slot])
           return `<div class="${slot ? '' : 'you'}" style="--tag:${game.driverColor(slot)}">
         <b>${i + 1}</b>${slot ? faces[slot - 1] : icon('wheel')}
         <strong>${game.driverName(slot)}</strong><small>${car.spec.name}</small>
-        <span class="peak" title="Top speed">${Math.round(topSpeed * 3.6)} km/h</span><em>${gap}</em></div>`
+        <span class="peak" title="Top speed">${Math.round(topSpeed * 3.6)} km/h</span><em title="${gapHint}">${gap}</em></div>`
         })
         .join('')
       const lapTime = !splits.length
@@ -1109,7 +1123,12 @@ export class Interface {
       }
       if (s > start && s < end && r) {
         if (!r.outside) {
-          const leaving = s > end - 140
+          const toTurn = end - turnLength - s
+          const brake =
+            player.groundSpeed > 15 &&
+            toTurn > 0 &&
+            toTurn < railBrakeDistance(player.groundSpeed, player.driveRatio, this.game.weather.water)
+          const leaving = s > end - 140 || brake
           const entering = s < start + turnLength
           const eta = nextTrain(player.x, time)
           const danger = eta < 2.8
@@ -1127,9 +1146,17 @@ export class Interface {
           this.direction(
             entering || leaving ? 'turn' : 'straight',
             false,
-            danger ? 'TRAIN NEAR' : leaving ? 'REJOIN ROAD' : entering ? 'RAIL SHORTCUT' : 'TWIN TRACKS',
-            Math.max(0, end - s),
-            danger,
+            danger
+              ? 'TRAIN NEAR'
+              : brake
+                ? 'BRAKE FOR RIGHT'
+                : leaving
+                  ? 'REJOIN ROAD'
+                  : entering
+                    ? 'RAIL SHORTCUT'
+                    : 'TWIN TRACKS',
+            Math.max(0, toTurn),
+            danger || brake,
           )
         } else {
           const east = player.x > (yard.west + yard.east) * 0.5
@@ -1253,7 +1280,8 @@ export class Interface {
     const arc = goal.kind === 'turn' || (goal.kind === 'tunnel' && !!goal.turn)
     const speed = player.groundSpeed * 3.6
     const brake = arc && speed > limit + 7 && ahead < (speed ** 2 - limit ** 2) / 238 + 40
-    const min = goal.kind === 'loop' || goal.kind === 'roll' || goal.name === 'Harbour jump' ? goal.min : 0
+    const min =
+      (!held && (goal.kind === 'loop' || goal.kind === 'roll')) || goal.name === 'Harbour jump' ? goal.min : 0
     let label = goal.name.toUpperCase()
     let metres = ahead > 0 ? ahead : goal.end - s
     if (brake) label = 'Brake to ' + limit + ' km/h'

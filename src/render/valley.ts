@@ -10,6 +10,7 @@ import { bridges } from './bridges.ts'
 import { random, TAU } from '../game/math.ts'
 import { onTrack, type Skyway } from '../game/skyway.ts'
 import { roadYaw } from '../game/ride.ts'
+import { crossingMills, sailAngle } from '../game/windmills.ts'
 import { bankZ } from '../game/valley.ts'
 import type { Game } from '../game/game.ts'
 import type { Stage } from './stage.ts'
@@ -245,12 +246,52 @@ export function buildValley(
     mills.push(mesh)
   }
   mill(728, 65, 1.59, -0.31)
-  mill(1117, -71, 1.92, 0.79)
-  mill(1822, -42, 1.56, 0.73)
+
   mill(1938, 45, 1.81, -0.68)
   mill(2072, -68, 2.07, 0.42)
   mill(2312, -93, 1.7, 0.19)
   mill(2663, 42, 1.47, -0.83)
+  // The two tall orchard mills reach over the railway bridges. Fit a
+  // masonry tower under each cap without stretching the original model.
+  const bases = new District()
+  const sails = new Batch()
+    .model(models.sails, { ...farm, gold: [gold, 1.65], jam: [jam, 0.95], sugar: [sugar, 0.85] })
+    .geometry()
+  const rotors = crossingMills.map((m) => {
+    const { x, z } = track.approach.toLocal(m.tower)
+    const ground = hills.at(x, z) - 2
+    const yaw = track.approach.heading - roadYaw(m.frame)
+    const top = m.hub.y - 13.03 * 1.58
+    groves.put('windmill', x, top, z, 1.15, yaw, 1.58 / 1.15)
+    occupied.push({ x, z, r: 12 })
+    bases.at(x, z, yaw)
+    bases.post(0, (ground + top) / 2, 0, 5.36, top - ground, sugar)
+    bases.post(0, ground + 2, 0, 6.28, 5.2, ink)
+    bases.post(0, ground + 4.78, 0, 6, 0.64, gold, 1.3)
+    for (let h = top; h > ground + 5; h -= 7) {
+      bases.post(0, h, 0, 5.71, 1.33, jam, -2)
+      bases.post(0, h - 0.78, 0, 5.64, 0.23, gold, 1.29)
+      for (let i = 0; i < 10; i++) {
+        const a = (TAU * (i + 0.5)) / 10
+        bases.ball(5.07 * Math.sin(a), h - 3.7, 5.07 * Math.cos(a), 0.89, 1.56, 0.89, ink)
+        bases.ball(5.34 * Math.sin(a), h - 3.7, 5.34 * Math.cos(a), 0.72, 1.32, 0.72, gold, 1.55)
+      }
+    }
+    bases.rod([0, m.hub.y, 0], [0, m.hub.y, 5.48 * m.scale], 1.24, ink)
+    const hub = track.approach.toLocal(m.hub)
+    const rotor = new T.Mesh(sails, city)
+    rotor.name = m.frame.section.name + ' sails'
+    rotor.position.set(hub.x, m.hub.y, hub.z)
+    rotor.scale.setScalar(m.scale)
+    rotor.rotation.set(0, yaw, 0, 'YXZ')
+    rotor.layers.set(ACTORS)
+    root.add(rotor)
+    return { rotor, mill: m, bank: Math.asin(m.frame.right.y) }
+  })
+  const towers = new T.Mesh(bases.geometry(), city)
+  towers.name = 'Orchard mill towers'
+  root.add(towers)
+
   const house = (s: number, offset: number, scale: number) => {
     const p = track.at(s),
       { x, z } = onTrack(p, offset)
@@ -382,6 +423,7 @@ export function buildValley(
     grovesInView(camera, stage.planar)
     cull(camera.position.x, camera.position.z)
     balloons(g.time, g.weather.rain)
+    for (const { rotor, mill, bank } of rotors) rotor.rotation.z = bank + sailAngle(mill, g.railTime)
     for (const [i, mesh] of mills.entries())
       mesh.rotation.z = i * 0.734 - g.time * (0.315 + 0.039 * (i % 3) + 0.067 * g.weather.rain)
   }

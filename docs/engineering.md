@@ -65,9 +65,11 @@ The closed station loop sits 96 m above the quay. Use the entry and exit of `rai
 
 The through road and the rails share one level crossing. A driver can turn right while rolling over the tracks. The first straight uses the waterfront branch until the car turns out of the road. [Ride.crossTracks](../src/game/ride.ts) integrates steering, speed and tyre grip on the flat surface. As the car reaches the sleepers, its position and velocity are expressed along the railway. The railway and the through road use perpendicular axes, so [the camera](../src/render/aerial.ts) follows the car’s world heading and ground speed through the junction.
 
-The 8 m radius arcs describe the course on the map. Only the through road has asphalt between the two junctions. The shortcut uses the railway sleepers and rails. Keep both routes, the rolling right turn and frame-by-frame camera continuity covered in [the railway tests](../tests/railroad.test.ts).
+The straight uses ordinary drivetrain resistance. The exit braking plan lives in `skyPilot`. The player sees a speed-dependent braking cue and retains pedal control. The 8 m radius arcs describe the course on the map. Only the through road has asphalt between the two junctions. The shortcut uses the railway sleepers and rails. Keep both routes, the rolling right turn and frame-by-frame camera continuity covered in [the railway tests](../tests/railroad.test.ts).
 
 The kerb height and the seam between each straight and turn come from `railEdge` in [railroad.ts](../src/game/railroad.ts). Keep those transitions level in the track frames as well as the mesh. The bonus bottles belong to the waterfront branch. Place them by distance travelled and check the branch in both the client and the Worker.
+
+[Windmill placement and collision](../src/game/windmills.ts) share the banked road frame and race clock with the rendered sails. To change the model, check both the swept radius and the cloth corner in [Sculta](../models/valley.mjs). The trestle crossheads follow both bank and gradient. [Clearance tests](../tests/rail-clearance.test.mjs) check their triangles across the full deck.
 
 Run `node scripts/railroad.mjs` against the preview to test both routes, clearance around moving trains and the four waterfront pickups. To check Ice Blast and a waterfront oil pickup with four seats, point `URL` at a local Worker and run `node scripts/rail-online.mjs`.
 
@@ -182,6 +184,8 @@ Cabin mode changes the engine filter and adds direct drops, rubber and linkage n
 Jelly FM uses two local media elements, crossfades, per-song loudness trims and a separate music fader. A shuffle bag draws every driving track before a repeat. Julian Harris wrote the seven driving tracks and the menu, starting line and finish cues. The garage cue preloads before the WebGPU scene is built. The first user gesture unlocks the audio context, subject to the saved music and mute settings. The Worker and portable server support byte ranges for seeking. The game waits for a user gesture on browsers that block playback.
 
 ## Online races for two to four players
+
+[RaceTiming](../src/game/timing.ts) records the first time a driver passes each five-metre interval of course progress. When the winner finishes, it interpolates the winning run at each rival’s position. The resulting seconds and metres are fixed at that instant, even if a solo player finishes later. Forks use the same progress scale as scoring. The room computes all multiplayer gaps once from validated gates and the latest positions. Rematches clear the gaps and splits.
 
 Each six-digit code identifies a Cloudflare Durable Object bound as `ROOMS`. The UI groups the digits in threes. Both `/012345` and `/012-345` load the same game and resolve to the same object. Old `?room=` links still work. The host requests a fresh code and retries on a collision. Guests entering an unknown numeric code return to the entry form. Codes are shareable identifiers. Anyone with the code can join an open lobby.
 

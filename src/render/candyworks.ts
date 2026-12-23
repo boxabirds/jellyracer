@@ -3,6 +3,7 @@ import { stands, shoreVats, belts, discharge, factory, feed, inFactory, vatX, va
 import { random, TAU } from '../game/math.ts'
 import { roadYaw } from '../game/ride.ts'
 import { candyTrack as track, onTrack, type Axis } from '../game/skyway.ts'
+import { noEntry } from './access.ts'
 import { District } from './district.ts'
 import { buildFactory } from './factory.ts'
 import { mixer, production } from './production.ts'
@@ -150,13 +151,11 @@ function piers(add: Builder) {
       footings.box(0, (h - 1.95) * 0.5, -along, 17.22, h + 0.15, 3.01, ink, -2)
     }
     for (const side of sides) {
-      const x = side * 9.29,
+      const x = side * (returning ? 9.76 : 9.29),
         c = returning ? pink : mint
       footings.post(x, 1.25, -4, 0.25, 2.99, c, 1.53)
-      if (returning) {
-        footings.ball(x, 2.61, -4, 0.933, 0.933, 0.24, pink, 1.39)
-        footings.box(x, 2.61, -3.75, 1.23, 0.33, 0.067, cream, 2.7)
-      } else footings.ball(x, 2.61, -4, 0.64, 0.64, 0.64, lemon, 2.12)
+      if (returning) noEntry(footings, x, 2.61, -4)
+      else footings.ball(x, 2.61, -4, 0.64, 0.64, 0.64, lemon, 2.12)
     }
   }
   add(footings, 'Sugar Pier foundations')

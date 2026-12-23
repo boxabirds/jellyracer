@@ -274,7 +274,15 @@ try {
       await each((p) => p.evaluate(() => game.wonGame)),
       models.map((_, i) => i === winner),
     )
-    console.log('Four-player finish', results[0])
+    const margins = await each(async (p) => {
+      await p.waitForSelector('#standings em')
+      assert.ok(await p.locator('#standings').evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+      return p.locator('#standings em').allTextContents()
+    })
+    for (const m of margins) assert.deepEqual(m, margins[0])
+    assert.equal(margins[0].length, 4)
+    for (const gap of margins[0].slice(1)) assert.match(gap, /^\+\d+\.\d{2} s \d+(?:\.\d)? m$/)
+    console.log('Four-player finish', results[0], margins[0])
     if (course === 2) {
       const belts = await each((p) => p.evaluate(() => window.belts))
       console.log('Conveyors seen by each driver', belts)

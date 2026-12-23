@@ -1,6 +1,8 @@
 import { Showroom } from './render/showroom.ts'
 import { buildCandyworks } from './render/candyworks.ts'
 import { buildMall } from './render/mall.ts'
+import { closures } from './render/access.ts'
+import { railwayRails } from './render/railroad.ts'
 import { buildSkyline } from './render/skyline.ts'
 import { loadValley } from './render/valley.ts'
 import { makeCabin } from './render/cabin.ts'
@@ -64,6 +66,8 @@ async function main() {
   const districts = highways.map((road) =>
     buildSkyline(stage, world.mat, world.tiles, road.railroad ? railroadTrack : road, valley, assets),
   )
+  const entrySigns = closures(stage.scene, world.mat)
+  const railwayEdges = railwayRails(stage.scene, world.mat)
   stage.bake()
   const sprinkle = celebration(stage)
   const effects = new Effects(stage)
@@ -305,6 +309,8 @@ async function main() {
     }
     crowd(game.crowd, ready)
     mall.update(stage.camera.position)
+    entrySigns(car.ride?.track)
+    railwayEdges(stage.camera.position, game.difficulty)
     world.update(game.time, game.railTime)
     marker.draw(game, photo.active)
     displayTour(game, photo.active)

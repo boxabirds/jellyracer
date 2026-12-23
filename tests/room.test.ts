@@ -104,10 +104,15 @@ test('race room restores both drivers, enforces ordered gates and awards one win
     pass(0, i)
   }
   assert.equal(sockets[0].save.room.winner, 1)
+  const margins = sockets[0].save.room.gaps!
+  assert.deepEqual(margins[1], { seconds: 0, metres: 0 })
+  assert.ok(margins[0].seconds > 0)
+  assert.equal(margins[0].metres, course.length - course.gates.at(-2)!.s)
   assert.equal(sockets[0].save.room.leader, 1)
   assert.deepEqual(sockets[1].save.room, sockets[0].save.room)
   ready(0, 'Nova')
   ready(1, 'Sora')
+  assert.equal(sockets[0].save.room.gaps, undefined)
   assert.deepEqual(
     sockets.map((s) => s.save.room.leader),
     [0, 0],

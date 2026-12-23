@@ -4,7 +4,7 @@ export const powerArt = [
     color: '#80ffb9',
     label: 'Glue',
     path: 'M5 12 8 9V6h8v3l3 3v7q0 2-2 2H7q-2 0-2-2ZM10 6l1-4h2l1 4M5 13h4v2a2 2 0 0 0 4 0v-2h6',
-    help: 'Hold the road for 5 seconds',
+    help: 'Stick to bends, crests and loops for 5 seconds',
   },
   {
     color: '#ffc653',

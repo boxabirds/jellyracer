@@ -1,10 +1,30 @@
 import * as T from 'three/webgpu'
-import { nextTrain, services, spacing, trainAt, trainScale, yard } from '../game/railroad.ts'
-import { countryTrack, railroadTrack, stationEntry, stationExit } from '../game/skyway.ts'
+import {
+  aboveStation,
+  nextTrain,
+  railEdge,
+  turnLength,
+  services,
+  spacing,
+  stationDeck,
+  trainAt,
+  trainScale,
+  yard,
+} from '../game/railroad.ts'
+import {
+  advance,
+  countryTrack,
+  onTrack,
+  railroadTrack,
+  stationEntry,
+  stationExit,
+  type Axis,
+  type TrackPoint,
+} from '../game/skyway.ts'
 import { bankHeight } from '../game/terrain.ts'
-import { stationDeck } from '../game/boulevards.ts'
-import { random } from '../game/math.ts'
-import { ACTORS, artTexture, canvas2d } from './gpu.ts'
+import { crossingMills } from '../game/windmills.ts'
+import { random, smooth } from '../game/math.ts'
+import { ACTORS, DETAILS, artTexture, canvas2d } from './gpu.ts'
 import { District } from './district.ts'
 import type { Palette, Part } from './mesh.ts'
 import type { makeSigns } from './signs.ts'
@@ -35,9 +55,48 @@ function mesh(parent: T.Object3D, d: District, mat: T.Material, name: string, mo
   return m
 }
 
+const beam = new T.BoxGeometry()
+const plumb = new T.Vector3(0, 1, 0)
+const xyz = (v: Axis) => [v.x, v.y, v.z]
+
+function trestle(d: District, p: TrackPoint, floor: number, lamps: boolean) {
+  // The capital, light strip and brace ends use the actual bank and grade.
+  // Keep the upright vertical, cutting its top parallel to the capital.
+  const right = new T.Vector3().copy(p.right)
+  const up = new T.Vector3().copy(p.up)
+  const back = new T.Vector3().copy(p.forward).negate()
+  const head = onTrack(p, 0, -1.63)
+  const height = head.y - floor
+  const block = (x: number, w: number, h: number, depth: number, post: boolean) => {
+    const pos = advance(head, p.right, x)
+    const pose = new T.Matrix4().makeBasis(right, post ? plumb : up, back)
+    pose.setPosition(pos.x, pos.y - (post ? h / 2 : 0), pos.z)
+    return pose.scale(new T.Vector3(w, h, depth))
+  }
+  d.at(head.x, head.z, Math.atan2(back.x, back.z))
+  d.slab(0, floor + 0.45, 0, 9.5, 3.8, 8, 1.8, 0.46, ink, 0, 2)
+  d.at(0, 0)
+  d.part(beam, steel, 0, block(0, 4.2, height, 3.84, true))
+  d.part(beam, ink, 0, block(0, 15.3, 1.55, 3.96, false))
+  d.part(beam, honey, 1.51, block(0, 15.4, 0.31, 4.01, false))
+  const foot = [head.x, Math.max(floor + 0.7, head.y - 11), head.z]
+  for (const side of [-1, 1]) {
+    d.part(beam, honey, 1.29, block(2.11 * side, 0.13, height, 0.63, true))
+    d.rod(foot, xyz(onTrack(p, side * 6, -1.83)), 1.03, peach, -2)
+    if (lamps) {
+      const lamp = (h: number) => xyz(onTrack(p, side * 10, h))
+      const cap = onTrack(p, side * 10, 6.44)
+      d.rod(xyz(onTrack(p, side * 7.3, -1.63)), lamp(-1.63), 0.33, ink)
+      d.rod(lamp(-1.63), lamp(5), 0.19, navy)
+      d.rod(lamp(3.85), lamp(6.35), 0.26, side > 0 ? mint : honey, 2.3)
+      d.ball(cap.x, cap.y, cap.z, 0.67, 0.73, 0.67, pearl, 2)
+    }
+  }
+}
+
 // The viaduct runs across the orchards. Leave clear spans over Meadow Run
 // and seat the feet in the actual terrain, even on the far side of the pass.
-function trestles(group: T.Group, mat: T.Material) {
+export function trestles(group: T.Group, mat: T.Material) {
   const road = railroadTrack,
     junction = road.fork!
   for (const [deck, outer] of [
@@ -51,32 +110,90 @@ function trestles(group: T.Group, mat: T.Material) {
     const d = new District()
     for (let s = from; s < to; s += 48 * (outer ? junction.rail!.ratio : 1)) {
       if (!outer && deck === road && s > junction.start && s < junction.end) continue
-      const { pos: p, forward: f } = deck.at(s, outer)
-      const floor = p.z > 1092 && p.z < 1812 ? y - 5 : Math.max(-2, bankHeight(p.x, p.z) - 2.1)
-      const h = p.y - floor - 1.14
+      const frame = deck.at(s, outer)
+      const p = frame.pos
+      const platform = aboveStation(p.x, p.z)
+      const floor = platform ? y - 5 : Math.max(-2, bankHeight(p.x, p.z) - 2.1)
       if (
-        h < 2.8 ||
+        p.y - floor < 4 ||
         countryTrack.points.some((q) => Math.abs(q.pos.x - p.x) < 18 && Math.abs(q.pos.z - p.z) < 18)
       )
         continue
-      d.at(p.x, p.z, Math.atan2(-f.x, -f.z))
-      if (outer && p.z > 1530) {
-        for (const k of [-1, 1]) {
-          d.post(k * 10, y + 1.5, 0, 0.19, 9.5, navy)
-          d.post(k * 10, y + 5.1, 0, 0.26, 2.5, k > 0 ? mint : honey, 2.3)
-          d.ball(k * 10, y + 6.44, 0, 0.67, 0.73, 0.67, pearl, 2)
-        }
-      }
-      d.slab(0, floor + 0.45, 0, 9.5, 3.8, 8, 1.8, 0.46, ink, 0, 2)
-      d.box(0, floor + h * 0.5, 0, 4.2, h, 3.84, steel)
-      for (const k of [-1, 1]) {
-        d.box(2.11 * k, floor + h * 0.5, 0, 0.13, h, 0.63, honey, 1.29)
-        d.rod([0, floor + Math.max(1, h - 11), 0], [k * 6, p.y - 1.35, 0], 1.03, peach, -2)
-      }
-      d.box(0, p.y - 1.66, 0, 15.3, 1.43, 3.96, ink)
-      d.box(0, p.y - 1.42, 0, 15.4, 0.31, 4.01, honey, 1.51)
+      trestle(d, frame, floor, outer && p.z > 1530)
     }
     mesh(group, d, mat, 'Caramel trestles')
+  }
+}
+
+// Build both levels once. Section boundaries coincide with the drawn
+// roadway and the cuts in its kerb, so trains and junctions stay clear.
+export function railwayRails(root: T.Scene, city: T.Material) {
+  const road = railroadTrack
+  const f = road.fork!
+  const groups = [new T.Group(), new T.Group()]
+  const spans = [
+    [stationEntry, 0, stationEntry.exit, false, false],
+    [stationExit, 0, stationExit.exit, false, false],
+    [road, 0, f.start, false, false],
+    [road, f.end, road.exit, false, false],
+    [road, f.start, f.end, true, false],
+    [road, f.start + turnLength + 16, f.end - turnLength - 16, false, true],
+  ] as const
+  for (const [level, group] of groups.entries()) {
+    group.name = level ? 'Station kerbs' : 'Station guardrails'
+    root.add(group)
+    for (const [track, from, to, outside, rails] of spans) {
+      const ratio = outside ? f.rail!.ratio : 1
+      const batches = Math.ceil((to - from) / ratio / 320)
+      for (let j = 0; j < batches; j++) {
+        const lo = from + ((to - from) * j) / batches,
+          hi = from + ((to - from) * (j + 1)) / batches
+        const steps = Math.ceil((hi - lo) / ratio / 6)
+        const d = new District()
+        for (const side of [-1, 1]) {
+          const u = side * (rails ? 4.91 : 8.73)
+          const color = side < 0 ? honey : peach
+          let prev: Axis | undefined
+          for (let i = 0; i <= steps; i++) {
+            const s = lo + ((hi - lo) * i) / steps
+            const p = track.at(s, outside)
+            if (!rails && railEdge(track, s, outside, side).rise < 1) {
+              prev = undefined
+              continue
+            }
+            // Drop the top rail beside the mills so a passing blade
+            // always clears the low side of the bank.
+            let clearance = 1
+            for (const m of crossingMills) {
+              if (p.section === m.frame.section && p.right.y * side < 0)
+                clearance = smooth((Math.abs(s - m.frame.s) - 6) / 9)
+            }
+            const h = (rails ? 0.19 : 0.6) + (level ? 0 : 0.74 * clearance)
+            const a = onTrack(p, u, h)
+            if (prev) {
+              const b = level ? advance(a, p.forward, -0.76) : a
+              d.rod(xyz(prev), xyz(b), level ? 0.178 : 0.153, color, 1.42)
+              if (!level && (i % 2 || clearance < 1)) {
+                d.rod(xyz(onTrack(p, u, -0.39)), xyz(a), 0.17, ink, -2)
+                d.rod(xyz(onTrack(p, u, h - 0.19)), xyz(a), 0.185, pearl, 1.85)
+              }
+            }
+            prev = a
+          }
+        }
+        if (d.pos.length) mesh(group, d, city, group.name).layers.set(DETAILS)
+      }
+    }
+  }
+  return (eye: T.Vector3, difficulty: number) => {
+    for (const [level, group] of groups.entries()) {
+      group.visible = level === difficulty
+      if (!group.visible) continue
+      for (const part of group.children) {
+        const bounds = (part as T.Mesh).geometry.boundingSphere!
+        part.visible = bounds.center.distanceToSquared(eye) < (bounds.radius + 370) ** 2
+      }
+    }
   }
 }
 
@@ -102,7 +219,7 @@ function depot(group: T.Group, mat: T.Material, tiles: Tiles) {
   const d = new District()
   const { width, depth } = stationDeck
   d.at(stationDeck.x, stationDeck.z)
-  d.slab(0, y - 58, 0, width, 108, depth, 76, 7, ink, 0, 6)
+  d.slab(0, y - 58, 0, width, 108, depth, stationDeck.radius, 7, ink, 0, 6)
   d.slab(0, y - 10, 0, width + 1, 0.97, depth + 1, 76, 0.43, peach, 1.35, 6)
   d.slab(0, y - 6.8, 0, width + 8, 5.8, depth + 6, 76, 2.1, steel, -2, 6)
   d.slab(0, y - 2.77, -78, 1240, 3.88, 21, 5, 1.67, ink, 0, 5)

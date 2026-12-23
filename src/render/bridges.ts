@@ -84,7 +84,9 @@ export function crossing(d: District, x: number, returning: boolean) {
     // Piers on land, clear of the two shipping lanes.
     for (const z of [-401, -428, -596, -625]) {
       const h = passHeight(x, z)
-      d.post(side * 6, h * 0.5 - 1.2, z, 1.52, h + 2.6, iris, -2)
+      // Bury the whole cap in the deck, including its downhill edge.
+      const top = Math.min(passHeight(x, z - 1.52), passHeight(x, z + 1.52)) - 0.68
+      d.post(side * 6, top * 0.5 - 1.2, z, 1.52, top + 2.4, iris, -2)
       d.post(side * 6, h - 1.9, z, 1.75, 0.81, gel, -2)
     }
   }

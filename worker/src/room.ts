@@ -28,6 +28,7 @@ import {
   type Rules,
   type Update,
 } from '../../src/net/protocol.ts'
+import { raceDistance, RaceTiming } from '../../src/game/timing.ts'
 import { RaceOrder } from './order.ts'
 
 // Live names, progress and results only exist with the socket attachments.
@@ -98,9 +99,10 @@ function validPose(p: unknown, circuit: Circuit, car: number, nitro = 0): p is P
   // ratio on descents. Street driving stays below 190 m/s for all cars.
   const boosted = skyline ? deckSpeedLimit * cars[car].nitro.multiplier + 8 : 190
   const crest = p[23] === 4 || p[23] === 5
+  const railDrop = skyway?.railroad && (p[23] === 6 || (p[23] === 7 && onFork(skyway.fork, p[14])))
   const flow =
     skyway?.fork && p.length >= 24 ? beltVelocity(skyway.fork, p[14], p[23] === 3 || p[23] === 5) : 0
-  const limit = 125 + (boosted - 125) * (crest ? 1 : nitro) + Math.max(0, flow)
+  const limit = 125 + (boosted - 125) * (crest || railDrop ? 1 : nitro) + Math.max(0, flow)
   if ((p.length === 24 || p.length === 25) && skyway) {
     if (crest) {
       const ground = onTrack(skyway.at(p[14], p[23] === 5), p[15])
@@ -118,9 +120,10 @@ function validPose(p: unknown, circuit: Circuit, car: number, nitro = 0): p is P
       Math.abs(p[20]) > 50 ||
       Math.abs(p[21]) > 50 ||
       Math.abs(p[22]) > limit ||
-      (skyway.fork
-        ? ![0, 2, 4].includes(p[23]) && !((p[23] === 3 || p[23] === 5) && onFork(skyway.fork, p[14]))
-        : ![0, 1, 2, 4].includes(p[23]))
+      (!railDrop &&
+        (skyway.fork
+          ? ![0, 2, 4].includes(p[23]) && !((p[23] === 3 || p[23] === 5) && onFork(skyway.fork, p[14]))
+          : ![0, 1, 2, 4].includes(p[23])))
     )
       return false
   } else if (p.length !== 14) return false
@@ -154,7 +157,7 @@ function validPose(p: unknown, circuit: Circuit, car: number, nitro = 0): p is P
 // Only the room advances the shared score and decides the winner.
 export function crosses(route: Circuit, next: number, pose: Pose, elapsed: number, rounds = 1) {
   const count = route.gates.length
-  if (pose[23] === 2) return false
+  if (pose[23] === 2 || pose[23] === 6 || pose[23] === 7) return false
   if (pose.length === 25 || next < 0 || next >= count * rounds || pose[12] !== next + 1) return false
   const gate = route.gates[next % count]
   if (!gate || elapsed * 105 < Math.floor(next / count) * route.length + gate.s) return false
@@ -190,6 +193,7 @@ export class RaceRoom {
   private sockets = new Map<Socket, number>()
   private last = Array<number>(MAX_DRIVERS).fill(0)
   private order = new RaceOrder()
+  private timing = new RaceTiming()
   private poses: (Pose | undefined)[] = []
   private protectedUntil: number[] = []
   private kits: Inventory[] = Array.from({ length: MAX_DRIVERS }, loadout)
@@ -327,6 +331,13 @@ export class RaceRoom {
       this.room.order = [winner, ...(this.room.order ?? occupied(this.room)).filter((i) => i !== winner)]
     }
     this.room.time = (now - this.room.start) / 1000
+    const rounds = this.room.rounds ?? 1
+    if (winner !== undefined && this.room.gates[winner] === this.circuit.gates.length * rounds) {
+      const positions = this.room.gates.map((passed, slot) =>
+        raceDistance(this.circuit, passed, this.poses[slot]?.[13]),
+      )
+      this.room.gaps = this.timing.atFlag(winner, this.circuit.length * rounds, this.room.time, positions)
+    }
     for (const driver of this.room.players) if (driver) driver.ready = false
     this.broadcast()
   }
@@ -345,6 +356,8 @@ export class RaceRoom {
         room.leader = slots[0]
       }
       this.order = new RaceOrder()
+      this.timing = new RaceTiming()
+      delete room.gaps
       delete room.offTrack
       delete room.retired
       room.gates.fill(0)
@@ -464,10 +477,7 @@ export class RaceRoom {
             const other = this.poses[id]
             if (id === slot || !other || this.away.has(id) || now < this.protectedUntil[id]) return false
             if (
-              other[23] === 1 ||
-              other[23] === 2 ||
-              other[23] === 4 ||
-              other[23] === 5 ||
+              (other.length !== 14 && other[23] !== 0 && other[23] !== 3) ||
               !inBlast(aim, icePose(other, room.course))
             )
               return false
@@ -525,6 +535,10 @@ export class RaceRoom {
     this.poses[slot] = pose
     this.last[slot] = now
     if (!room.roam) {
+      if (now >= room.start) {
+        const distance = raceDistance(this.circuit, room.gates[slot], pose[13])
+        this.timing.record(slot, distance, (now - room.start) / 1000)
+      }
       const previous = room.order ?? occupied(room)
       const active = previous.filter((i) => !room.retired?.includes(i))
       const ranked =
@@ -587,6 +601,7 @@ export class RaceRoom {
     delete room.leader
     delete room.offTrack
     delete room.order
+    delete room.gaps
     delete room.retired
     room.time = 0
     room.gates.fill(0)

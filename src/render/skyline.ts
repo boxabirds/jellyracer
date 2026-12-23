@@ -15,6 +15,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
+import { noEntry } from './access.ts'
 import { buildSpire } from './spire.ts'
 import { tubeSection } from './underpass.ts'
 import { boulevards, stationStreets, type DistrictPlan } from '../game/boulevards.ts'
@@ -213,9 +214,9 @@ function footings(group: T.Group, city: T.Material, track: Skyway) {
       if (returning) {
         // No-entry discs face approaching street traffic. The return
         // lane stays clear for players and opponents coming downhill.
-        d.post(x, 1.57, -start, 0.118, 3.13, ink)
-        d.ball(x, 2.81, -start, 0.83, 0.83, 0.169, cerise, 1.64)
-        d.box(x, 2.81, 0.17 - start, 1.17, 0.28, 0.037, 0xfff8e4, 2.31)
+        const shoulder = dir * (half + 0.73)
+        d.post(shoulder, 1.57, -start, 0.118, 3.13, ink)
+        noEntry(d, shoulder, 2.81, -start)
       }
     }
     // A striped bumper faces drivers approaching from the waterfront.

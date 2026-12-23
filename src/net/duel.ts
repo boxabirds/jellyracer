@@ -85,6 +85,7 @@ export class Duel {
     const nitro = compact(car.nitro) || undefined
     if (!r) return this.transmit(pose, immediate, nitro, action)
     const outer = r.outside && onFork(r.track.fork, compact(r.s))
+    const fall = r.track.railroad && r.air?.cause === 'edge' ? 6 + Number(outer) : 2
     const deck: SkyPose = [
       ...pose,
       compact(r.s),
@@ -96,7 +97,7 @@ export class Duel {
       compact(r.roll),
       compact(r.pitch),
       compact(r.air?.velocity.y ?? r.vertical),
-      r.air ? 2 : r.crest ? 4 + Number(outer) : outer ? 3 : +r.jump,
+      r.air ? fall : r.crest ? 4 + Number(outer) : outer ? 3 : +r.jump,
     ]
     this.transmit(
       !this.room.roam && r.track === lap.circuit.track ? deck : [...deck, trackId(r.track)],
@@ -108,7 +109,8 @@ export class Duel {
   // Follow distance along the ribbon, not a straight chord through a loop.
   // Airborne departures instead move in world space until the recovery.
   private sky(car: Car, p: SkyPose, wet: number, dt: number, lag: number, input: Controls) {
-    const air = p[23] === 2
+    const railDrop = p[23] === 6 || p[23] === 7
+    const air = p[23] === 2 || railDrop
     const crest = p[23] === 4 || p[23] === 5
     const jump = p[23] === 1 || crest
     const u = p[15] + (air ? 0 : p[17] * lag)
@@ -119,7 +121,10 @@ export class Duel {
     // reports a position on the tracks, even if right is held down.
     const fork = track.fork
     const road =
-      p[23] === 3 || p[23] === 5 || (fork?.rail && (p[14] <= fork.start || (p[14] >= fork.end && p[16] < 0)))
+      p[23] === 3 ||
+      p[23] === 5 ||
+      p[23] === 7 ||
+      (fork?.rail && (p[14] <= fork.start || (p[14] >= fork.end && p[16] < 0)))
     const s = advanceStation(fork, p[14], air ? 0 : p[16] * lag, !!road)
     let r = car.ride?.track === track ? car.ride : undefined
     if (r) r.drive(car, input, wet, this.room.pace, dt)
@@ -174,7 +179,7 @@ export class Duel {
       r.lift = r.pos.y - r.point.pos.y - r.point.right.y * r.u
       r.normal = 0
     } else if (air) {
-      if (!r.air) r.leave(car, track.railroad ? 'train' : 'edge')
+      if (!r.air) r.leave(car, track.railroad && !railDrop ? 'train' : 'edge')
       // The area presented to the water depends on orientation. Match
       // the free rotation to the same instant as the projected position.
       if (!r.air!.bounces && r.air!.floor < 0 && p[18] > 0) {

@@ -29,6 +29,20 @@ export const yard = {
   mouthW: -1818,
   mouthE: -653,
 }
+// The station apron stops four metres below the rail bed.
+export const stationDeck = {
+  x: (yard.east + yard.west) / 2,
+  z: yard.z + 78,
+  width: 1258,
+  depth: 735,
+  radius: 76,
+}
+export function aboveStation(x: number, z: number) {
+  const { width, depth, radius } = stationDeck
+  const dx = Math.max(0, Math.abs(x - stationDeck.x) - width / 2 + radius)
+  const dz = Math.max(0, Math.abs(z - stationDeck.z) - depth / 2 + radius)
+  return dx * dx + dz * dz < radius * radius
+}
 const span = yard.east - yard.west
 const short = span + yard.turnRadius * (Math.PI - 2)
 // The return viaduct closes a 2 km lap. The two north-facing spurs
