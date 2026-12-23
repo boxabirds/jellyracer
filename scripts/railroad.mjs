@@ -40,6 +40,38 @@ try {
     await page.click('#atlasRace')
     await page.waitForFunction(() => game.mode === 'countdown')
     assert.equal(await page.evaluate(() => game.course), railroadId)
+    // The station sits far above the quay. Check the actual support faces
+    // spanning each ramp against the road the player drives on.
+    const footings = await page.evaluate(() => {
+      const track = game.circuit.track
+      const { approach } = track
+      const {
+        attributes: { position: p },
+        index,
+      } = stage.scene.getObjectByName('railroad').getObjectByName('Ramp islands').geometry
+      return ['entry', 'exit'].map((side) => {
+        const { x, z } = approach.toLocal(approach[side])
+        let highest = -Infinity
+        for (let i = 0; i < (index?.count ?? p.count); i += 3) {
+          const face = [i, i + 1, i + 2].map((j) => index?.getX(j) ?? j)
+          const across = face.map((v) => p.getX(v) - x)
+          // Leave the illuminated edge rails and no-entry signs outside the usable 15 m.
+          if (Math.min(...across) > 7.5 || Math.max(...across) < -7.5) continue
+          for (const v of face) {
+            const d = z - p.getZ(v)
+            const road = track.at(side === 'entry' ? track.entry + d : track.exit - d)
+            highest = Math.max(highest, p.getY(v) - road.pos.y)
+          }
+        }
+        return { side, highest }
+      })
+    })
+    for (const { side, highest } of footings) {
+      assert.ok(
+        Number.isFinite(highest) && highest < 0,
+        `Railroad ${side} support relative to deck: ${highest} m`,
+      )
+    }
     // Check the actual rendered triangles, including the distant mesh.
     // An upright lip can clip a coach even if the centreline is flat.
     if (outside) {
@@ -126,7 +158,7 @@ try {
       })
       assert.deepEqual(blocked, [])
     }
-    const { start, end, gateCount, bridge, home, finish } = await page.evaluate(async (outside) => {
+    const { start, end, gateCount, bridge, descent, home, finish } = await page.evaluate(async (outside) => {
       const renderer = stage.renderer,
         frame = renderer.getAnimationLoop()
       await renderer.setAnimationLoop(null)
@@ -194,6 +226,7 @@ try {
         start: fork.start,
         end: fork.end,
         bridge: game.circuit.track.entry,
+        descent: game.circuit.track.exit,
         home: game.circuit.track.cityExit,
         finish: game.circuit.length,
         gateCount: game.circuit.gates.length,
@@ -208,6 +241,8 @@ try {
     const line = await drive(0, 'start')
     assert.ok(line.z > 415 && line.z < 425 && Math.abs(line.x + 190) < 1)
     await drive(87, 'grid')
+    await drive(bridge - 40, 'bridge-entry')
+    await drive(bridge + 14, 'bridge-climb')
     await drive(bridge + 201, 'hill')
     const fork = await drive(start - 129, 'choice')
     assert.match(fork.instruction, /Power-ups.*Rails/i)
@@ -236,6 +271,7 @@ try {
     const merge = await drive(home - 142, 'merge')
     assert.match(merge.instruction, /CITY FINISH/i)
     await drive(home + 280, 'summit')
+    await drive(descent - 40, 'bridge-return')
     await drive(finish - 460, 'return')
     const results = await drive(finish + 1, 'finish')
     assert.ok(Math.abs(results.x - line.x) < 2 && Math.abs(results.z - line.z) < 10)

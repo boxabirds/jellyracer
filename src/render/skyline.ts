@@ -30,6 +30,7 @@ import {
   cushionBands,
   exitGateZ,
   quay,
+  railRace,
   rampBase,
   advance,
   onTrack,
@@ -229,7 +230,9 @@ function footings(group: T.Group, city: T.Material, track: Skyway) {
 }
 
 function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Material, skyway: Skyway) {
-  if (!skyway.candy && !skyway.spur) footings(group, city, skyway)
+  // The closed station loop stays 96 m above the quay. Its two city
+  // ramps share one continuous height profile on the race route.
+  if (!skyway.candy && !skyway.spur) footings(group, city, skyway.closed ? railRace : skyway)
   const jump = skyway.gap
   const rim = new District()
   const batch = (a: number, b: number, pipe: boolean, fork?: Fork, outside = false) => {
