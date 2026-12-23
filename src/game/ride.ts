@@ -41,6 +41,9 @@ const inner = deckHalfWidth - 1.9
 export const chamfer = (u: number) => 0.51 * clamp((Math.abs(u) - inner) / 1.81) ** 2
 export const roadYaw = (f: TrackPoint) => Math.atan2(f.forward.x, -f.forward.z)
 export const gLoad = (p: TrackPoint, v: number) => gravity * p.up.y + p.normalBend * v * v
+// High-speed aero load scales with dynamic pressure. Use the same
+// wing acceleration on take-off and in flight, including during boost.
+export const flightGravity = (x: number, z: number, mass: number) => gravity + ((x * x + z * z) * 1.18) / mass
 export const valleySpeed = (radius: number) => Math.sqrt(12.9 * radius)
 export const gripLimit = (p: TrackPoint, v: number, wet: number, grip: number) => {
   const load = clamp(gLoad(p, v) / gravity, 0.4, 1.82)
@@ -74,6 +77,20 @@ export function speedPlan(
     }
   }
   for (const sec of track.sections) {
+    if (track.variant === 'skyline' && sec.kind === 'ramp') {
+      // Slow before the road drops away. Once airborne the brakes
+      // cannot set the entry speed for the next bend.
+      const dive = sec.name === 'Subway dive'
+      const home = sec.name === 'Home straight'
+      if (sec.name === 'Daybreak' && s < sec.end) {
+        const run = Math.max(0, sec.end - 92 - s)
+        desired = Math.min(desired, Math.sqrt(44 ** 2 + braking * 13.5 * run))
+      }
+      if ((dive || home) && s < sec.start + (dive ? 55 : 118)) {
+        const target = dive ? 34 : 46
+        desired = Math.min(desired, Math.sqrt(target ** 2 + 15 * braking * Math.max(0, sec.start - s - 8)))
+      }
+    }
     if (loop && sec.start >= split!.start && sec.end <= split!.end) continue
     if (!sec.radius || sec.end < s || (!plan && sec.start > s + (track.alpine ? 400 : 260))) continue
     if (plan && (sec.kind === 'roll' || sec.kind === 'loop')) {
@@ -181,6 +198,7 @@ export class Ride {
   right: Axis
   air?: Departure
   jump = false
+  crest?: Axis
   lift = 0
   vertical = 0
   normal = gravity
@@ -240,7 +258,16 @@ export class Ride {
   }
   pose(car: Car) {
     const frame = this.point
-    if (!this.air) {
+    if (this.crest) {
+      const v = this.crest
+      const theta = Math.atan2(v.y, Math.hypot(v.x, v.z))
+      const h = roadYaw(frame)
+      const c = Math.cos(theta),
+        s = Math.sin(theta)
+      this.forward = { x: Math.sin(h) * c, y: s, z: -Math.cos(h) * c }
+      this.right = { x: Math.cos(h), y: 0, z: Math.sin(h) }
+      this.up = { x: -Math.sin(h) * s, y: c, z: Math.cos(h) * s }
+    } else if (!this.air) {
       this.pos = onTrack(frame, this.u, chamfer(this.u) * this.lip + this.lift)
       if (this.track.dive) {
         if (this.jump) this.pos = { x: this.u, y: frame.pos.y + this.lift, z: frame.pos.z }
@@ -260,9 +287,11 @@ export class Ride {
     car.x = this.pos.x
     car.z = this.pos.z
     car.heading = this.lastHeading + this.yaw
-    car.vx = this.air?.velocity.x ?? f.x * this.v + this.right.x * this.du
+    car.vx = this.air?.velocity.x ?? this.crest?.x ?? f.x * this.v + this.right.x * this.du
     car.vz =
-      this.air?.velocity.z ?? (this.jump && this.track.dive ? -this.v : f.z * this.v + this.right.z * this.du)
+      this.air?.velocity.z ??
+      this.crest?.z ??
+      (this.jump && this.track.dive ? -this.v : f.z * this.v + this.right.z * this.du)
     car.speed = this.v
     car.lateral = this.du
   }
@@ -276,8 +305,9 @@ export class Ride {
   }
   leave(car: Car, cause: Cause) {
     const p = this.point
-    const velocity = advance(advance({ x: 0, y: 0, z: 0 }, p.forward, this.v), p.right, this.du)
+    const velocity = this.crest ?? advance(advance({ x: 0, y: 0, z: 0 }, p.forward, this.v), p.right, this.du)
     if (this.jump) velocity.y = this.vertical
+    this.crest = undefined
     this.jump = false
     const platform = p.section.kind === 'loop' || p.section.kind === 'roll'
     let floor = platform ? this.track.at(p.section.start).pos.y - 5.3 : Math.min(-0.3, p.pos.y - 3)
@@ -443,6 +473,92 @@ export class Ride {
     car.gel.hit(0, -0.48, 0.17, 0.93, this.impact)
     this.pose(car)
   }
+  // A normal force can push a tyre up, never pull it down. Once the
+  // tyres unload, integrate the velocity in world space. Projection onto
+  // the surveyed deck only locates the surface for gates and landing.
+  private coast(car: Car, input: Controls, level: number, dt: number) {
+    const velocity = this.crest!
+    const previous = this.point
+    const heading = roadYaw(previous) + this.yaw
+    const next = advance(this.pos, velocity, dt)
+    const acceleration = flightGravity(velocity.x, velocity.z, car.spec.mass)
+    next.y -= 0.5 * acceleration * dt * dt
+    velocity.y -= acceleration * dt
+    this.vertical = velocity.y
+    this.normal = 0
+    const step = (frame: TrackPoint, x: number, z: number) =>
+      (x * frame.right.z - z * frame.right.x) / Math.max(0.35, frame.up.y)
+    this.advance(
+      (step(previous, velocity.x, velocity.z) * dt) / Math.max(0.65, 1 - this.u * previous.sideBend),
+    )
+    let p = this.track.at(this.s, this.outside)
+    // Correct arc length on a curved grade. This changes only the road
+    // coordinate, leaving the car's horizontal velocity untouched.
+    this.advance(step(p, next.x - p.pos.x, next.z - p.pos.z))
+    p = this.point = this.track.at(this.s, this.outside)
+    const lateral = (x: number, z: number) => (p.forward.x * z - p.forward.z * x) / Math.max(0.35, p.up.y)
+    this.u = lateral(next.x - p.pos.x, next.z - p.pos.z)
+    this.v = step(p, velocity.x, velocity.z)
+    this.du = lateral(velocity.x, velocity.z)
+    this.yaw = angle(heading - roadYaw(p))
+    this.pos = next
+    const edge = deckHalfWidth - 0.49
+    const side = Math.sign(this.u)
+    if (Math.abs(this.u) > edge) {
+      const exposed = !this.track.rural && !this.track.railroad && this.tube < 0.12
+      if (exposed && (level === 2 || (level === 1 && this.v > 52 && side * this.du > 4.3))) {
+        this.leave(car, 'edge')
+        this.pose(car)
+        return
+      }
+      // Guard rail impact. Reflect the outward component, retaining
+      // vertical momentum until the suspension actually meets the road.
+      const hit = Math.max(0, side * this.du)
+      const at = onTrack(p, side * edge)
+      this.u = side * edge
+      this.pos.x = at.x
+      this.pos.z = at.z
+      velocity.x -= 1.32 * side * hit * p.right.x
+      velocity.z -= 1.32 * side * hit * p.right.z
+      this.du -= 1.32 * side * hit
+      this.impact = hit
+      if (hit > 1) car.gel.hit(-side, 0, -side, 0, hit)
+    }
+    const ground = onTrack(p, this.u, chamfer(this.u) * this.lip)
+    this.lift = this.pos.y - ground.y
+    if (this.tube > 0.2 && !this.track.candy) {
+      // The arched viaduct has less headroom near the sides. Resolve
+      // the normal component in the local frame of the tunnel roof.
+      const ceiling = 7.8 - 3.3 * (this.u / deckHalfWidth) ** 2
+      const upward = dot3(velocity, p.up)
+      if (this.lift * p.up.y > ceiling && upward > 0) {
+        this.crest = advance(velocity, p.up, -1.18 * upward)
+        this.vertical = this.crest.y
+        this.lift = ceiling / p.up.y
+        this.pos.y = ground.y + this.lift
+        this.impact = Math.max(this.impact, upward)
+        car.gel.hit(0, 0.75, 0, -1, Math.min(19, upward))
+      }
+    }
+    car.freeFlight(input, dt)
+    if (this.lift <= 0 && dot3(velocity, p.up) <= 0) {
+      const closing = Math.max(0, -dot3(velocity, p.up))
+      this.v = dot3(velocity, p.forward)
+      this.du = dot3(velocity, p.right)
+      this.crest = undefined
+      this.jump = false
+      this.lift = this.vertical = 0
+      this.normal = Math.max(0, gLoad(p, this.v))
+      this.impact = Math.max(this.impact, closing)
+      // Absorb the normal component, without converting the height of
+      // the drop into free forward speed.
+      car.heaveV -= Math.min(2.75, closing * 0.42)
+      car.wheelY.fill(0)
+      car.bounce = Math.max(car.bounce, clamp(closing / 14))
+      if (closing > 0.3) car.gel.hit(0, -0.35, 0, 0.82, Math.min(20, closing * 1.6))
+    }
+    this.pose(car)
+  }
   private fly(car: Car, input: Controls, dt: number) {
     if (this.track.dive) return this.plunge(car, input, dt)
     const landing = this.track.gap!
@@ -533,7 +649,8 @@ export class Ride {
     this.impact = 0
     if (this.air) return this.fall(car, dt)
     if (this.jump) {
-      this.fly(car, input, dt)
+      if (this.crest) this.coast(car, input, level, dt)
+      else this.fly(car, input, dt)
       return false
     }
     const fork = this.track.fork
@@ -574,6 +691,20 @@ export class Ride {
     this.normal = gLoad(p, this.v)
     if (stunt && ((this.normal < 0 && p.up.y < 0.02) || (p.forward.y > 0.48 && this.v < 0.52))) {
       this.leave(car, 'slow')
+      return false
+    }
+    const gap = this.track.gap
+    if (
+      !stunt &&
+      !car.glued &&
+      this.normal + (flightGravity(car.vx, car.vz, car.spec.mass) - gravity) * p.up.y < -0.05 &&
+      this.v > 0 &&
+      p.up.y > 0.75 &&
+      (!gap || this.s < gap.start - 2 || this.s > gap.end + 2)
+    ) {
+      this.jump = true
+      this.crest = advance(advance({ x: 0, y: 0, z: 0 }, p.forward, this.v), p.right, this.du)
+      this.coast(car, input, level, dt)
       return false
     }
     const frost = this.track.alpine ? snowLine(this.height) : 0
@@ -778,7 +909,7 @@ export function skyPilot(car: Car, other: Car | null, pace: number, plan?: Racin
       aim = other.ride.u > r.u ? -clear : clear
     }
   }
-  if (r.track.dive && r.jump) {
+  if (r.track.dive && r.jump && !r.crest) {
     const projection = r.intercept()
     return {
       turn: clamp(-projection.x * 0.2, -1, 1),
@@ -862,7 +993,7 @@ export function recoverSky(car: Car, lap?: Progress) {
   const r = car.ride
   if (!r) return
   const part = r.point.section
-  const launch = r.air?.cause === 'short' || r.jump
+  const launch = r.air?.cause === 'short' || (r.jump && !r.crest)
   const skyway = r.track
   let safe = launch ? (skyway.dive ? skyway.gap!.start - 116 : skyway.entry + 6) : r.s - 55
   if (skyway.dive && safe > skyway.gap!.start && safe < skyway.gap!.end + 141) safe = skyway.gap!.start - 116
@@ -908,6 +1039,19 @@ export function skyContact(a: Car, b: Car) {
     second.du -= impulse
     first.u += push
     second.u -= push
+  }
+  // An airborne contact acts on the free velocity, too. Do not let
+  // the next ballistic substep erase a bump from a neighbouring car.
+  if (first.crest || second.crest) {
+    for (const r of [first, second]) {
+      if (r.crest) {
+        const axis = along ? r.point.forward : r.point.right
+        const sign = r === first ? 1 : -1
+        r.crest = advance(r.crest, axis, sign * impulse)
+        r.pos = advance(r.pos, axis, sign * push)
+        r.vertical = r.crest.y
+      }
+    }
   }
   if (approach > 1) {
     a.gel.hit(along ? 0 : axis, along ? axis : 0, along ? 0 : axis, along ? -axis : 0, approach)

@@ -2,7 +2,7 @@ import type { Car, Controls } from '../game/physics.ts'
 import type { Progress } from '../game/circuit.ts'
 import type { Action } from '../game/pickups.ts'
 import { angle, clamp } from '../game/math.ts'
-import { Ride, chamfer, pitchRate, rollRate } from '../game/ride.ts'
+import { Ride, chamfer, flightGravity, pitchRate, rollRate } from '../game/ride.ts'
 import { advanceStation, onFork } from '../game/candy.ts'
 import { trackFor, trackId } from '../game/skyway.ts'
 import { mallRoof } from '../game/mall.ts'
@@ -80,6 +80,7 @@ export class Duel {
     const r = car.ride
     const nitro = compact(car.nitro) || undefined
     if (!r) return this.transmit(pose, immediate, nitro, action)
+    const outer = r.outside && onFork(r.track.fork, compact(r.s))
     const deck: SkyPose = [
       ...pose,
       compact(r.s),
@@ -91,7 +92,7 @@ export class Duel {
       compact(r.roll),
       compact(r.pitch),
       compact(r.air?.velocity.y ?? r.vertical),
-      r.air ? 2 : r.outside && onFork(r.track.fork, compact(r.s)) ? 3 : +r.jump,
+      r.air ? 2 : r.crest ? 4 + Number(outer) : outer ? 3 : +r.jump,
     ]
     this.transmit(
       r.track === lap.circuit.track ? deck : [...deck, trackId(r.track)],
@@ -104,7 +105,8 @@ export class Duel {
   // Airborne departures instead move in world space until the recovery.
   private sky(car: Car, p: SkyPose, wet: number, dt: number, lag: number, input: Controls) {
     const air = p[23] === 2
-    const jump = p[23] === 1
+    const crest = p[23] === 4 || p[23] === 5
+    const jump = p[23] === 1 || crest
     const u = p[15] + (air ? 0 : p[17] * lag)
     const track = trackFor(p[24] ?? this.room.course)
     if (!track) return
@@ -112,11 +114,12 @@ export class Duel {
     // updates. Follow the straight road until the driver actually
     // reports a position on the tracks, even if right is held down.
     const fork = track.fork
-    const road = p[23] === 3 || (fork?.rail && (p[14] <= fork.start || (p[14] >= fork.end && p[16] < 0)))
+    const road =
+      p[23] === 3 || p[23] === 5 || (fork?.rail && (p[14] <= fork.start || (p[14] >= fork.end && p[16] < 0)))
     const s = advanceStation(fork, p[14], air ? 0 : p[16] * lag, !!road)
     let r = car.ride?.track === track ? car.ride : undefined
     if (r) r.drive(car, input, wet, this.room.pace, dt)
-    const snap = !r || Math.abs(r.s - s) > 6 || !!r.air !== air || r.jump !== jump
+    const snap = !r || Math.abs(r.s - s) > 6 || !!r.air !== air || r.jump !== jump || !!r.crest !== crest
     // The last airborne packets can arrive after the predicted entry.
     // Applying their ballistic velocity again drives the car underwater.
     // Buoyancy runs locally until the owner sends the recovery pose.
@@ -133,11 +136,25 @@ export class Duel {
     r.outside = !!road && onFork(fork, r.s)
     r.point = r.track.at(r.s, r.outside)
     r.jump = jump
-    if (r.track.dive && !air && (jump || (r.s >= r.track.gap!.end && r.s < r.track.gap!.end + 110))) {
+    if (
+      r.track.dive &&
+      !air &&
+      !crest &&
+      (jump || (r.s >= r.track.gap!.end && r.s < r.track.gap!.end + 110))
+    ) {
       const expected = p[1] + p[4] * lag
       r.shiftZ += (expected - r.point.pos.z - r.shiftZ) * t
     } else r.shiftZ = 0
-    if (air) {
+    if (crest) {
+      const a = flightGravity(p[3], p[4], car.spec.mass)
+      r.vertical = p[22] - a * lag
+      r.crest = { x: p[3], y: r.vertical, z: p[4] }
+      r.pos.x += (p[0] + p[3] * lag - r.pos.x) * t
+      r.pos.z += (p[1] + p[4] * lag - r.pos.z) * t
+      r.pos.y += (p[18] + (p[22] - (a * lag) / 2) * lag - r.pos.y) * t
+      r.lift = r.pos.y - r.point.pos.y - r.point.right.y * r.u
+      r.normal = 0
+    } else if (air) {
       if (!r.air) r.leave(car, track.railroad ? 'train' : 'edge')
       // The area presented to the water depends on orientation. Match
       // the free rotation to the same instant as the projected position.

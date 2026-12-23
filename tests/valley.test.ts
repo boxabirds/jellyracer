@@ -89,7 +89,8 @@ test('Every car drives both rural bridges and the switchbacks in dry and wet con
         for (let i = 0; i < 145 / STEP && ride.s < track.exit; i++) {
           const input = pilot.drive(car, null, wet, [0.72, 0.894, 1.011][difficulty])
           ride.drive(car, input, wet, difficulty, STEP)
-          assert.ok(!ride.air && !ride.jump && Math.abs(ride.u) < deckHalfWidth)
+          assert.ok(!ride.air && Math.abs(ride.u) < deckHalfWidth)
+          if (ride.jump) assert.ok(ride.crest && ride.normal === 0)
         }
         assert.ok(ride.s >= track.exit, spec.name + ' stopped at ' + ride.s)
       }

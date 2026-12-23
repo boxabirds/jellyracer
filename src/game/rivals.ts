@@ -220,6 +220,13 @@ export class Rival implements Driver, RacingLine {
       const { s, track, jump, air, u } = car.ride
       if (jump || air || Math.abs(u) > 4 || car.speed < 17) return false
       if (track.gap && s < track.gap.end) return false
+      // The Daybreak tunnel climbs directly into Lantern bend.
+      // Boost would leave the tyres airborne past turn-in.
+      if (
+        track.variant === 'skyline' &&
+        track.sections.some((part) => part.name === 'Daybreak' && s < part.end && s > part.start - 190)
+      )
+        return false
       const loop = car.ride.outside && track.fork?.rail
       const hazard = (loop ? loop.parts : track.sections).find((part) => part.radius && part.end > s)
       room = ((hazard?.start ?? track.exit) - s) / (loop ? loop.ratio : 1)

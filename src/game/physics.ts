@@ -38,6 +38,7 @@ export class Car {
   }
   get groundSpeed() {
     const r = this.ride
+    if (r?.crest) return Math.hypot(r.crest.x, r.crest.y, r.crest.z)
     if (r?.jump && r.track.dive) return Math.hypot(r.v, r.du, r.vertical)
     return r ? Math.hypot(r.v, r.du) : Math.hypot(this.vx, this.vz)
   }
@@ -300,6 +301,25 @@ export class Car {
     )
     this.suspension(dt, s, c, wet)
     this.gel.step(dt, this.ax, this.ay, this.heaveV)
+  }
+  freeFlight(input: Controls, dt: number) {
+    this.engine.step(this.spec, this.speed, this.frozen ? 0 : input.gas, false, 0, dt, true)
+    this.ax = damp(this.ax, 0, 14, dt)
+    this.ay = damp(this.ay, 0, 14, dt)
+    this.slip = this.yaw = 0
+    this.heaveV = damp(this.heaveV, 0, 18, dt)
+    this.height = damp(this.height, 0.05, 14, dt)
+    this.roll = damp(this.roll, 0, 6, dt)
+    this.pitch = damp(this.pitch, 0, 6, dt)
+    this.rollV = this.pitchV = 0
+    this.loads.fill(0)
+    this.travelled += this.speed * dt
+    for (let i = 0; i < 4; i++) {
+      this.wheelY[i] = damp(this.wheelY[i], -0.054, 15, dt)
+      this.spin[i] -= (this.speed * dt) / 0.368
+      this.film[i] = damp(this.film[i], 0, 8, dt)
+    }
+    this.gel.step(dt, 0, 0, this.heaveV)
   }
   settle(dt: number, wet: number) {
     // The race clock and wheels have stopped. Let the springs unload on

@@ -1022,6 +1022,10 @@ export class Interface {
       return
     }
     if (r?.jump) {
+      if (r.crest) {
+        this.direction('straight', false, 'AIRBORNE', Math.max(0, r.lift).toFixed(1) + ' m', false)
+        return
+      }
       if (skyway.dive) {
         const aim = r.intercept()
         const label = aim.inside

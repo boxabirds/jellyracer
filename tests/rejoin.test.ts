@@ -79,7 +79,6 @@ test('Connections from every junction to every street gate clear the city blocks
     for (let id = 0; id < g.circuit.gates.length; id++) {
       g.lap.next = id
       const track = g.circuit.track
-      if (track?.closed) continue
       if (track && id > 1 && g.lap.goal.s <= track.exit) continue
       const goal = track && id === 1 ? track.approach.entry : g.lap.goal
       for (const { x, z } of junctions) {
@@ -94,6 +93,6 @@ test('Connections from every junction to every street gate clear the city blocks
       }
     }
   }
-  // 54 street destinations including each mountain approach and return.
-  assert.equal(n, 54 * junctions.length)
+  // Seven new street destinations on the city-to-station course.
+  assert.equal(n, 61 * junctions.length)
 })

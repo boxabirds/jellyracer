@@ -442,7 +442,11 @@ export class Game {
   }
   onCourse(car: Car, lap: Progress) {
     if (!car.ride) return true
-    return car.ride.track === lap.circuit.track && lap.next > 0 && lap.goal.s <= car.ride.track.exit
+    return (
+      car.ride.track === lap.circuit.track &&
+      lap.next > 0 &&
+      (lap.goal.s <= car.ride.track.exit || car.ride.s >= car.ride.track.exit)
+    )
   }
   private score(lap: Progress, car: Car) {
     if (!car.ride) return lap.update(car, this.timer)
@@ -453,7 +457,8 @@ export class Game {
       lap.offerRecovery = true
     }
     const pass = active && advanceScore(lap, car.ride, this.timer)
-    if (car.ride.s >= car.ride.track.exit && !car.ride.air && !car.ride.track.closed) car.ride = undefined
+    if (car.ride.s >= car.ride.track.exit && !car.ride.air && !car.ride.jump && !car.ride.track.closed)
+      car.ride = undefined
     return pass
   }
   // Keep short rendering stalls on the simulation clock. A local car
@@ -669,7 +674,13 @@ export class Game {
       }
     } else {
       for (const car of [player, rival])
-        if (car.ride && !car.ride.track.closed && car.ride.s >= car.ride.track.exit && !car.ride.air)
+        if (
+          car.ride &&
+          !car.ride.track.closed &&
+          car.ride.s >= car.ride.track.exit &&
+          !car.ride.air &&
+          !car.ride.jump
+        )
           car.ride = undefined
       const stop = player.ride ? -1 : this.tour.tick(player, this.time)
       if (stop >= 0) this.onEvent('star', stop)

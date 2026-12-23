@@ -20,7 +20,7 @@ export function icePose(pose: Pose, course: number): IcePoint {
     y: pose[18] ?? 0,
     s: pose[14],
     yaw: pose[19],
-    outside: pose[23] === 3,
+    outside: pose[23] === 3 || pose[23] === 5,
     road: pose.length > 14 ? (pose[24] ?? course) : undefined,
   }
 }

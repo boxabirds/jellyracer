@@ -687,7 +687,7 @@ export class Skyway {
     const climb = this.sections.find((a) => a.name === 'Daybreak')!
     return [
       [tower.start, tower.end],
-      [dive.start + (dive.end - dive.start) * 0.405, climb.start + (climb.end - climb.start) * 0.552],
+      [dive.start + 24, climb.start + (climb.end - climb.start) * 0.552],
     ]
   }
   enclosure(s: number) {

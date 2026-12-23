@@ -12,7 +12,7 @@ import {
   type Pickup,
 } from '../../src/game/pickups.ts'
 import { onFork, beltVelocity } from '../../src/game/candy.ts'
-import { deckHalfWidth, deckSpeedLimit, trackFor } from '../../src/game/skyway.ts'
+import { deckHalfWidth, deckSpeedLimit, trackFor, onTrack } from '../../src/game/skyway.ts'
 import { climates, lightingModes } from '../../src/game/weather.ts'
 import { validRounds } from '../../src/game/rounds.ts'
 import {
@@ -93,12 +93,19 @@ function validPose(p: unknown, circuit: Circuit, car: number, nitro = 0): p is P
   // The deck can carry up to 91 m/s through each car's nitro drive
   // ratio on descents. Street driving stays below 190 m/s for all cars.
   const boosted = skyline ? deckSpeedLimit * cars[car].nitro.multiplier + 8 : 190
-  const flow = skyway?.fork && p.length >= 24 ? beltVelocity(skyway.fork, p[14], p[23] === 3) : 0
-  const limit = 125 + (boosted - 125) * nitro + Math.max(0, flow)
+  const crest = p[23] === 4 || p[23] === 5
+  const flow =
+    skyway?.fork && p.length >= 24 ? beltVelocity(skyway.fork, p[14], p[23] === 3 || p[23] === 5) : 0
+  const limit = 125 + (boosted - 125) * (crest ? 1 : nitro) + Math.max(0, flow)
   if ((p.length === 24 || p.length === 25) && skyway) {
+    if (crest) {
+      const ground = onTrack(skyway.at(p[14], p[23] === 5), p[15])
+      if (Math.hypot(p[0] - ground.x, p[1] - ground.z) > 3 || p[18] < ground.y - 0.3 || p[18] > ground.y + 65)
+        return false
+    }
     if (
       p[14] < skyway.entry - 2 ||
-      p[14] > skyway.exit + 2 ||
+      p[14] > skyway.exit + (crest ? 120 : 2) ||
       Math.abs(p[15]) > (skyway.dive && p[23] !== 0 ? 32 : 16) ||
       Math.abs(p[16]) > limit ||
       Math.abs(p[17]) > 85 ||
@@ -108,8 +115,8 @@ function validPose(p: unknown, circuit: Circuit, car: number, nitro = 0): p is P
       Math.abs(p[21]) > 50 ||
       Math.abs(p[22]) > limit ||
       (skyway.fork
-        ? p[23] !== 0 && p[23] !== 2 && !(p[23] === 3 && onFork(skyway.fork, p[14]))
-        : ![0, 1, 2].includes(p[23]))
+        ? ![0, 2, 4].includes(p[23]) && !((p[23] === 3 || p[23] === 5) && onFork(skyway.fork, p[14]))
+        : ![0, 1, 2, 4].includes(p[23]))
     )
       return false
   } else if (p.length !== 14) return false
@@ -150,16 +157,22 @@ export function crosses(route: Circuit, next: number, pose: Pose, elapsed: numbe
   const dx = pose[0] - gate.x
   const dz = pose[1] - gate.z
   const skyway = route.track
-  if (skyway && gate.s > skyway.entry && gate.s < skyway.exit) {
+  if (
+    skyway &&
+    gate.s > skyway.entry &&
+    (gate.s < skyway.exit || (gate.s === skyway.exit && pose[23] === 4))
+  ) {
     return (
       pose.length === 24 &&
-      (pose[23] === 0 || (pose[23] === 3 && gate.s === skyway.fork?.end)) &&
+      (pose[23] === 0 ||
+        pose[23] === 4 ||
+        ((pose[23] === 3 || pose[23] === 5) && gate.s === skyway.fork?.end)) &&
       pose[16] > 0 &&
       pose[14] >= gate.s - 0.02 &&
       pose[14] <= gate.s + 3.8 &&
       Math.abs(pose[15]) < deckHalfWidth &&
       Math.hypot(dx, dz) < 12 &&
-      Math.abs(pose[18] - skyway.at(gate.s).pos.y) < 9
+      Math.abs(pose[18] - skyway.at(gate.s).pos.y) < (pose[23] === 4 || pose[23] === 5 ? 65 : 9)
     )
   }
   const s = Math.sin(gate.heading),
@@ -420,7 +433,14 @@ export class RaceRoom {
           targets = racingSlots(room).filter((id) => {
             const other = this.poses[id]
             if (id === slot || !other || this.away.has(id) || now < this.protectedUntil[id]) return false
-            if (other[23] === 1 || other[23] === 2 || !inBlast(aim, icePose(other, room.course))) return false
+            if (
+              other[23] === 1 ||
+              other[23] === 2 ||
+              other[23] === 4 ||
+              other[23] === 5 ||
+              !inBlast(aim, icePose(other, room.course))
+            )
+              return false
             this.protectedUntil[id] = now + (iceDuration + thawProtection) * 1000
             return true
           })
