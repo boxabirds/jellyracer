@@ -1,3 +1,4 @@
+import { tagRoster, tagStatus, tagTime } from './tag.ts'
 import type { Game } from '../game/game.ts'
 import { atlas, frame } from '../game/atlas.ts'
 import { railroadId } from '../game/railroad.ts'
@@ -23,7 +24,7 @@ function diagram(game: Game) {
           .join('')
       : ''
   return `<div id="cityPlot">
-    <canvas width="864" height="984" id="guideMap" aria-label="${game.racing ? game.circuit.name : 'Your location in the city'}"></canvas>
+    <canvas width="864" height="984" id="guideMap" aria-label="${game.tag ? 'Live Tag map' : game.racing ? game.circuit.name : 'Your location in the city'}"></canvas>
     ${numbered}
   </div>`
 }
@@ -32,14 +33,22 @@ export function paintGuide(game: Game) {
   const routes = atlas().routes
   const { ride } = player
   const current = ride ? routes[ride.track.railroad ? railroadId : trackId(ride.track)] : undefined
-  const chosen = game.racing ? routes[game.course] : current
+  const chosen = game.tag ? undefined : game.racing ? routes[game.course] : current
   const expanded = !!ride || (game.racing && game.circuit.skyline)
   const canvas = document.getElementById('guideMap') as HTMLCanvasElement
   const g = canvas.getContext('2d')!
   const bounds = { left: -432, top: -492, right: 432, bottom: 492 }
   // A wrong turn onto another district road can lead well beyond both
   // the current car and the race. Keep the whole way home on screen.
-  if (expanded && chosen) {
+  if (game.tag) {
+    bounds.top = -558
+    for (const car of game.drivers) {
+      bounds.left = Math.min(bounds.left, car.x - 116)
+      bounds.right = Math.max(bounds.right, car.x + 116)
+      bounds.top = Math.min(bounds.top, car.z - 132)
+      bounds.bottom = Math.max(bounds.bottom, car.z + 116)
+    }
+  } else if (expanded && chosen) {
     const a = chosen.bounds,
       b = current?.bounds ?? a
     bounds.left = Math.min(a.left, b.left, player.x, -394)
@@ -74,7 +83,7 @@ export function paintGuide(game: Game) {
     if (route.district !== 'City') stroke(route.points, 5, '#bacfff69')
     if (route.belts) stroke(route.belts.outside, 5, '#bacfff69')
   }
-  const line = chosen?.points ?? (tour.destination || tour.target >= 0 ? tour.path : [])
+  const line = game.tag ? [] : (chosen?.points ?? (tour.destination || tour.target >= 0 ? tour.path : []))
   stroke(line, 16, '#171033')
   stroke(line, 9, '#f6ff5b')
   if (chosen?.belts) {
@@ -82,7 +91,7 @@ export function paintGuide(game: Game) {
     stroke(chosen.belts.outside, 9, '#48ffe9')
     stroke(chosen.belts.inside, 9, typeof chosen.extra === 'number' ? '#ff9e2e' : '#ff549d')
   }
-  if (ride && current && game.racing && lap.detour) {
+  if (!game.tag && ride && current && game.racing && lap.detour) {
     const spur = current.points.filter((p) => p.s >= ride.s && p.s <= ride.track.exit)
     stroke(spur, 9, '#56faff')
   }
@@ -90,12 +99,25 @@ export function paintGuide(game: Game) {
     stroke(game.rejoin.path, 19, '#14112e')
     stroke(game.rejoin.path, 10, '#56faff')
   }
-  if (game.racing) {
+  if (game.tag) {
+    const status = document.getElementById('tagMapStatus')!
+    status.textContent = tagStatus(game) + ' · ' + tagTime(game)
+    tagRoster(game, document.getElementById('tagMapRoster')!, false)
+  } else if (game.racing) {
     lap.circuit.gates.forEach((p, i) => dot(p, expanded ? 9 : 13, i < lap.next ? '#7affee' : '#361f54'))
     dot(lap.goal, 17, '#ff3087')
   } else if (tour.destination) dot(tour.destination, 13, '#56faff')
-  for (const { car, slot } of [...game.soloRivals, ...game.opponents]) {
-    if (car !== player) dot(car, 11, game.driverColor(slot))
+  for (const { car, slot } of game.tag ? game.opponents : [...game.soloRivals, ...game.opponents]) {
+    if (car === player) continue
+    const d = distance(car, player)
+    if (game.tag && d * k < 56 && car !== game.tagCar) {
+      const a = Math.atan2(car.x - player.x, player.z - car.z)
+      dot(
+        { x: player.x + (56 * Math.sin(a)) / k, z: player.z - (56 * Math.cos(a)) / k },
+        14,
+        game.driverColor(slot),
+      )
+    } else dot(car, 11, game.driverColor(slot))
   }
   g.save()
   g.translate(player.x, player.z)
@@ -108,6 +130,27 @@ export function paintGuide(game: Game) {
   g.fillStyle = '#7affee'
   g.fill(marker)
   g.restore()
+  const chaser = game.tagCar
+  if (chaser) {
+    g.save()
+    g.translate(chaser.x, chaser.z)
+    g.scale(1 / k, 1 / k)
+    g.strokeStyle = '#ff6829'
+    g.lineWidth = 10
+    g.beginPath()
+    g.arc(0, 0, 32, 0, Math.PI * 2)
+    g.stroke()
+    g.fillStyle = '#fff249'
+    g.beginPath()
+    const labelY = (chaser.z - view.z) * k + 492 < 101 ? 42 : -92
+    g.roundRect(-35, labelY, 70, 50, 18)
+    g.fill()
+    g.fillStyle = '#201330'
+    g.font = '1000 35px system-ui'
+    g.textAlign = 'center'
+    g.fillText('IT', 0, labelY + 38)
+    g.restore()
+  }
   g.resetTransform()
   g.fillStyle = '#fff'
   g.font = '900 31px system-ui'
@@ -115,6 +158,11 @@ export function paintGuide(game: Game) {
 }
 
 export function guide(game: Game) {
+  if (game.tag)
+    return `${diagram(game)}<div id="places">
+    <h3 id="tagMapStatus"></h3><div id="tagMapRoster"></div>
+    <p>Bump another driver to pass IT. Whoever is IT at zero loses.</p>
+    <button class="action primary" data-target="-1">${icon('play')}${game.online ? 'Back to Tag' : 'Resume'}</button></div>`
   const { tour, player } = game
   const title = game.racing ? game.circuit.name : 'Jelly stars'
   const lines = game.racing

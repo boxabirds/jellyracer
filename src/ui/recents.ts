@@ -7,6 +7,7 @@ export type RecentGame = {
   code: string
   course: number
   roam?: boolean
+  tag?: boolean
   car: number
   name: string
   friends: string[]
@@ -54,6 +55,7 @@ export class RecentGames {
               Number.isInteger(g.course) &&
               courses[g.course] &&
               (g.roam === undefined || g.roam === true) &&
+              (g.tag === undefined || g.tag === true) &&
               Number.isInteger(g.car) &&
               cars[g.car] &&
               typeof g.name === 'string' &&
@@ -85,7 +87,7 @@ export class RecentGames {
     const record: RecentGame = {
       code,
       course: room.course,
-      ...(room.roam ? { roam: true } : {}),
+      ...(room.roam ? { roam: true } : room.tag ? { tag: true } : {}),
       car,
       name: nameError(name) ? (previous?.name ?? '') : cleanName(name),
       friends: friends.length ? friends : (previous?.friends ?? []),

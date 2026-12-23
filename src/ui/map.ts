@@ -110,7 +110,7 @@ export class Minimap {
     g.lineWidth = 4
     g.stroke()
     g.clip()
-    const scale = p.ride ? 0.79 : game.racing ? 1.175 : 1.018
+    const scale = game.tag ? 0.79 : p.ride ? 0.79 : game.racing ? 1.175 : 1.018
     g.save()
     g.rotate(-p.heading)
     g.scale(scale, scale)
@@ -176,13 +176,13 @@ export class Minimap {
       g.stroke(path)
       g.lineWidth = riding ? 8 : 12
       g.strokeStyle = riding
-        ? game.racing && game.circuit.track !== track
+        ? game.racing && !game.tag && game.circuit.track !== track
           ? '#5cf7ff'
           : '#fff662'
         : '#847db7'
       g.stroke(path)
     }
-    const routeVisible = game.racing || (game.mode === 'roam' && game.tour.course >= 0)
+    const routeVisible = (game.racing && !game.tag) || (game.mode === 'roam' && game.tour.course >= 0)
     if (routeVisible) {
       g.lineWidth = 12
       g.strokeStyle = '#1e123b'
@@ -289,10 +289,10 @@ export class Minimap {
       }
     }
     for (const { car: r, slot } of game.opponents) {
-      if (r === p) continue
+      if (r === p || game.tag?.it === slot) continue
       const d = distance(r, p)
       const distant = d >= 182 / scale
-      if (distant && !game.online?.room.roam) continue
+      if (distant && !game.tag && !game.online?.room.roam) continue
       g.save()
       g.beginPath()
       if (distant) {
@@ -306,13 +306,13 @@ export class Minimap {
         g.lineTo(-12, -166)
         g.closePath()
       } else {
-        if (game.online?.room.roam && d * scale < 42) {
+        if ((game.tag || game.online?.room.roam) && d * scale < (game.tag ? 62 : 42)) {
           // Separate bumper-to-bumper cars from the local arrow.
           g.translate(p.x, p.z)
           g.rotate(Math.atan2(r.x - p.x, p.z - r.z))
-          g.translate(0, -42 / scale)
+          g.translate(0, -(game.tag ? 62 : 42) / scale)
         } else g.translate(r.x, r.z)
-        g.arc(0, 0, 11, 0, TAU)
+        g.arc(0, 0, game.tag ? 16 : 11, 0, TAU)
       }
       g.fillStyle = game.driverColor(slot)
       g.fill()
@@ -322,7 +322,15 @@ export class Minimap {
       g.restore()
     }
     g.restore()
-    g.fillStyle = '#adfff7'
+    const it = game.tag?.it === game.slot
+    if (it) {
+      g.beginPath()
+      g.arc(0, 0, 36 + Math.sin(game.time * 5) * 3, 0, TAU)
+      g.lineWidth = 8
+      g.strokeStyle = '#ff5739'
+      g.stroke()
+    }
+    g.fillStyle = it ? '#ffef49' : '#adfff7'
     g.strokeStyle = '#1e1646'
     g.lineJoin = 'round'
     g.lineWidth = 6
@@ -342,6 +350,35 @@ export class Minimap {
       y = -167 * Math.cos(p.heading)
     g.strokeText('N', x, y)
     g.fillText('N', x, y)
+    const chaser = game.tagCar
+    if (chaser && chaser !== p) {
+      // Keep the IT marker visible at both bumper range and the map rim.
+      const bearing = Math.atan2(chaser.x - p.x, p.z - chaser.z) - p.heading
+      const d = distance(p, chaser) * scale
+      g.save()
+      g.rotate(bearing)
+      g.translate(0, -Math.min(149, Math.max(68, d)))
+      g.fillStyle = '#ffed49'
+      g.strokeStyle = '#ff542a'
+      g.lineWidth = 7
+      g.shadowColor = '#ff541f'
+      g.shadowBlur = 14
+      g.beginPath()
+      g.arc(0, 0, 26, 0, TAU)
+      if (d > 149) {
+        g.moveTo(-13, -21)
+        g.lineTo(0, -40)
+        g.lineTo(13, -21)
+      }
+      g.stroke()
+      g.fill()
+      g.shadowBlur = 0
+      g.rotate(-bearing)
+      g.fillStyle = '#271036'
+      g.font = '1000 32px system-ui'
+      g.fillText('IT', 0, -1)
+      g.restore()
+    }
     g.restore()
   }
 }

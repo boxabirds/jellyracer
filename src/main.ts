@@ -116,6 +116,19 @@ async function main() {
       sound.radio.sync(game.mode, game.paused, true)
     }
     if (event === 'start' || event === 'reset') chase.step(car, 0, true)
+    if (event === 'tag' && game.tag) {
+      const mine = game.tag.it === game.slot
+      const passed = game.tag.previous === game.slot
+      sound.chime(mine ? 370 : passed ? 1245 : 740)
+      if (mine || passed) ui.pad.pulse(mine ? 0.7 : 0.28, 0.78, 205)
+      ui.note(
+        mine
+          ? 'You’re IT!'
+          : passed
+            ? 'Tagged ' + game.driverName(game.tag.it) + '!'
+            : game.driverName(game.tag.it) + ' is IT',
+      )
+    }
     if (event === 'gate') {
       sound.chime(840)
       ui.gate(param)
@@ -266,7 +279,7 @@ async function main() {
     else if (results) chase.podium(car, game.celebration, innerWidth, innerHeight)
     else if (!ready) {
       chase.step(car, game.paused ? 0 : dt, false, !!game.rejoin.cause)
-      if (game.countdown > 0) chase.grid(game.circuit.points[0], game.drivers, game.countdown)
+      if (game.countdown > 0 && !game.tag) chase.grid(game.circuit.points[0], game.drivers, game.countdown)
     } else {
       stage.camera.up.set(0, 1, 0)
       stage.camera.position.set(car.x, 1.64, car.z + 7.32 + Math.max(0, 1.4 - stage.camera.aspect) * 3.82)
@@ -305,14 +318,14 @@ async function main() {
         fleet.push(v)
       }
       v.root.visible = true
-      syncCar(v, driver, weather.beads)
+      syncCar(v, driver, weather.beads, driver === game.tagCar ? 0.79 + 0.2 * Math.sin(game.time * 5) : 0)
     }
     crowd(game.crowd, ready)
     mall.update(stage.camera.position)
     entrySigns(car.ride?.track)
     railwayEdges(stage.camera.position, game.difficulty)
     world.update(game.time, game.railTime)
-    marker.draw(game, photo.active)
+    marker.draw(game, photo.active || !!game.tag)
     displayTour(game, photo.active)
     sprinkle(game)
     effects.update(stage, game)

@@ -183,6 +183,12 @@ Cabin mode changes the engine filter and adds direct drops, rubber and linkage n
 
 Jelly FM uses two local media elements, crossfades, per-song loudness trims and a separate music fader. A shuffle bag draws every driving track before a repeat. Julian Harris wrote the seven driving tracks and the menu, starting line and finish cues. The garage cue preloads before the WebGPU scene is built. The first user gesture unlocks the audio context, subject to the saved music and mute settings. The Worker and portable server support byte ranges for seeking. The game waits for a user gesture on browsers that block playback.
 
+## Tag
+
+[Tag](../src/game/tag.ts) shares its 180-second clock, bumper checks and 2.5-second tag-back protection between solo play and the room. The [Tag pilots](../src/game/tag-pilot.ts) plan intercepts and escape routes using the Free Roam street graph. They switch to the highway controller when they leave the city. Street contact uses the same three circles as the car collision solver. On a shared deck the contact test uses longitudinal and lateral distances, so a bumper tap still counts halfway up a vertical loop.
+
+The Worker compares overlapping sections of timestamped pose histories to catch fast passes between updates. Clients send their usual steering and position packets. Only the room can change the chaser. A Durable Object alarm ends the game even if both clients are idle. The final chaser loses, so the room has no single race winner. A rematch resets the clock, contact history and tag counts while retaining the last chaser.
+
 ## Online races for two to four players
 
 [RaceTiming](../src/game/timing.ts) records the first time a driver passes each five-metre interval of course progress. When the winner finishes, it interpolates the winning run at each rival’s position. The resulting seconds and metres are fixed at that instant, even if a solo player finishes later. Forks use the same progress scale as scoring. The room computes all multiplayer gaps once from validated gates and the latest positions. Rematches clear the gaps and splits.

@@ -1,0 +1,353 @@
+/* Tag keeps the controls and mirror in their usual driving positions. */
+#tag {
+  background: linear-gradient(150deg, #ee476b, #b01261);
+  border-color: #ff95a6;
+  box-shadow:
+    0 4px 0 #780e52,
+    inset 0 1px 1px #ffb899;
+}
+#tag svg,
+#hostModes #createTag svg {
+  color: #ffef64;
+}
+#hostModes {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#hostModes button {
+  min-width: 0;
+}
+#hostModes small {
+  white-space: normal;
+}
+#panel:has(#tagPane:not([hidden])) {
+  width: min(475px, 94vw);
+}
+#tagPane .tagHero {
+  border-radius: 21px;
+  background: radial-gradient(ellipse at left, #c94041, #99165e70 55%, #3d195570), #391130;
+  border: 1px solid #ff997859;
+  padding: 18px;
+  display: flex;
+  align-items: center;
+  gap: 17px;
+}
+.tagBadge {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  background: #ffec4a;
+  color: #2e1034;
+  font: 1000 italic 24px/1 var(--fat);
+  padding: 13px 14px;
+  border-radius: 18px;
+  box-shadow:
+    0 3px 0 #ff9741,
+    0 0 23px #ff8049;
+  transform: rotate(-6deg);
+}
+#tagPane strong {
+  font: 900 20px/1.15 var(--fat);
+  letter-spacing: -0.035em;
+}
+#tagPane p {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #eee9ff;
+  margin: 18px 2px 24px;
+}
+#tagPane .tagHero p {
+  font-size: 13px;
+  margin: 4px 0 0;
+  color: #ffe1d8;
+}
+#tagPane .action {
+  padding-inline: 12px;
+  flex: 1;
+  font-size: 17px;
+  min-width: 0;
+}
+#tagInfo {
+  font-variant-numeric: tabular-nums;
+}
+#tagInfo .eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  color: #ffef67;
+}
+#tagInfo svg {
+  width: 1.22em;
+  height: 1.22em;
+}
+#tagClock {
+  display: block;
+  font: 1000 italic clamp(34px, 3.5vw, 58px)/1.05 var(--fat);
+  letter-spacing: -0.055em;
+}
+#tagInfo.lastSeconds #tagClock {
+  color: #ffea51;
+  text-shadow:
+    0 0 0.35em #ff4216,
+    0 2px 0 #a51045;
+}
+#tagHUD {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  line-height: 1.18;
+}
+#tagHUD > div + div {
+  min-width: 0;
+}
+#tagHUD strong,
+#tagHUD small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: min(32vw, 270px);
+}
+#tagHUD strong {
+  display: flex;
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+}
+#tagWho {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#tagRole {
+  flex: none;
+  white-space: pre;
+}
+#hud.tagging #count {
+  top: 17%;
+  font-size: clamp(45px, 10vh, 110px);
+}
+#tagHint {
+  font-size: 13px;
+  color: var(--mint);
+  font-weight: 800;
+  margin-top: 2px;
+}
+#tagCompass {
+  background: #ffe84d;
+  color: #2c132f;
+  border-radius: 50%;
+  width: 45px;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 15px #ff7f346b;
+  flex: none;
+}
+#tagCompass svg {
+  width: 64%;
+  height: 64%;
+}
+#tagHUD.tagSafe #tagCompass {
+  background: var(--mint);
+}
+.youIt.tagging #navigation {
+  background: linear-gradient(120deg, #78233bee, #471437ed);
+  border-color: #ffaa67;
+}
+.youIt #tagStatus {
+  color: #ffef59;
+}
+#hud .driverTag.isIt span {
+  color: #310d31;
+  background: linear-gradient(#fff894, #ffde38);
+  text-shadow: none;
+  border: 2px solid #fffddd;
+  box-shadow:
+    0 0 0 2px #ff5724,
+    0 0 19px 4px #ff573b97;
+}
+#hud .driverTag.isIt > svg {
+  display: block;
+  color: #ffed52;
+  stroke-width: 5;
+  width: 34px;
+  height: 32px;
+  margin-top: -3px;
+  filter: drop-shadow(0 3px 0 #ff5b31) drop-shadow(0 2px 5px #361236ed);
+}
+.tagRoster {
+  display: grid;
+  gap: 5px;
+  letter-spacing: normal;
+  margin-block: 12px;
+}
+.tagRoster > div {
+  display: flex;
+  gap: 0.6em;
+  align-items: center;
+  text-align: left;
+  border: 1px solid #ffffff21;
+  border-radius: 13px;
+  background: #10093082;
+  padding: 10px 12px;
+  line-height: 1.15;
+}
+.tagRoster > div:before {
+  content: '';
+  width: 0.75em;
+  height: 0.75em;
+  border-radius: 50%;
+  background: var(--driver);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--driver) 65%, transparent);
+  flex: none;
+}
+.tagRoster .caught {
+  background: #aa253b40;
+  border-color: #ff9c54;
+}
+.tagRoster strong {
+  color: white;
+  flex: 1;
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tagRoster small {
+  font-size: 12px;
+  color: #e4ddfa;
+  font-weight: 650;
+}
+.tagRoster b {
+  color: var(--mint);
+  font-size: 13px;
+}
+.tagRoster .caught b {
+  color: #2b1738;
+  background: #ffed5a;
+  padding: 2px 10px;
+  border-radius: 20px;
+}
+.tagResults #resultTime {
+  font-size: clamp(19px, 2vw, 28px);
+  overflow-wrap: anywhere;
+}
+#places #tagMapStatus {
+  display: block;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1100px) {
+  #launch .row .action {
+    min-width: 0;
+    padding-inline: 1em;
+    font-size: 16px;
+  }
+}
+@media (max-width: 930px), (max-height: 550px) {
+  #tagClock {
+    font-size: 29px;
+  }
+  #tagInfo .eyebrow {
+    font-size: 10px;
+  }
+  #tagCompass {
+    width: 33px;
+  }
+  #tagHUD {
+    gap: 7px;
+  }
+  #tagHUD strong {
+    font-size: 15px;
+  }
+  #tagHint {
+    font-size: 11px;
+  }
+  #hud .driverTag.isIt > svg {
+    width: 26px;
+    height: 23px;
+    margin-top: -4px;
+  }
+  .tagRoster > div {
+    padding: 7px 9px;
+  }
+}
+@media (max-width: 560px) {
+  #launch .row {
+    gap: 6px;
+  }
+  #garage #launch .row .action {
+    min-width: 0;
+    flex: auto;
+    padding-inline: 7px;
+    font-size: clamp(13px, 3.85vw, 17px);
+    gap: 5px;
+  }
+  #hostModes {
+    gap: 5px;
+  }
+  #hostModes .action {
+    font-size: 13px;
+    gap: 4px;
+  }
+  #hostModes .action svg {
+    display: none;
+  }
+  #hostModes .action span {
+    grid-column: 1/-1;
+  }
+  #tagPane .tagHero {
+    padding: 12px;
+    gap: 11px;
+  }
+  #tagPane .action {
+    font-size: 15px;
+    gap: 6px;
+    padding-inline: 5px;
+  }
+  #tagPane strong {
+    font-size: 17px;
+  }
+  .tagBadge {
+    font-size: 18px;
+    padding: 12px 9px;
+  }
+  #tagHUD strong,
+  #tagHUD small {
+    max-width: 31vw;
+  }
+  #tagCompass {
+    width: 28px;
+  }
+  #tagClock {
+    font-size: 25px;
+  }
+  #hud.tagging #count {
+    top: max(27%, 162px);
+    font-size: clamp(43px, 7vh, 61px);
+  }
+  #hud.tagging #navigation {
+    padding: 6px 10px 6px 6px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #hud.tagging #count {
+    top: 62px;
+    font-size: clamp(36px, 10vh, 48px);
+  }
+}
+@media (max-height: 460px) {
+  #tagPane .tagHero {
+    padding: 9px 15px;
+  }
+  #tagPane p {
+    font-size: 14px;
+    margin: 12px 0;
+  }
+  .tagRoster {
+    gap: 3px;
+    margin: 6px 0;
+  }
+  .tagRoster > div {
+    padding: 5px 9px;
+  }
+}

@@ -8,7 +8,9 @@ Race a translucent jelly car through neon streets, up a skyscraper and out into 
 
 Choose one of four cars and race [**Mochi, Tora and Sumi**](docs/drivers-guide.md#meet-your-rivals) over **1–10 continuous laps**. All three rivals use nitro and collect power-ups. Mochi saves glue for corners, Tora sprints on straights and Sumi changes lanes for bottles to defend a lead. All three get quicker as you move from Cruise to Sport to Pro. The first driver to complete the full distance wins.
 
-For **2–4 players**, select **Play against a friend** and choose **Host race** or **Free roam**. Share the link or six-digit room code. In Free Roam you can join friends mid-drive, explore separate districts and find each other on the city map. **Recent games** takes you back to the same room.
+**[Play Tag](https://jellyracer.away.software/?mode=tag)** across the entire city and surrounds. The glowing driver is IT. Bump another car to pass it on, then use the 2.5-second head start to get away. Whoever is IT after three minutes loses. Play solo against the three rivals or invite friends.
+
+For **2–4 players**, select **Play against a friend** and choose **Host race**, **Host Tag** or **Free roam**. Share the link or six-digit room code. In Free Roam you can join friends mid-drive, explore separate districts and find each other on the city map. **Recent games** takes you back to the same room.
 
 ## Credits
 

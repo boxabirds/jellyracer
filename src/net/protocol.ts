@@ -1,3 +1,4 @@
+import type { TagState } from '../game/tag.ts'
 import type { Gap } from '../game/timing.ts'
 import type { Power } from '../game/pickups.ts'
 
@@ -12,6 +13,7 @@ export type Rules = {
   pace: number
   rounds?: number
   roam?: boolean
+  tag?: boolean
 }
 export type Room = Rules & {
   players: (Driver | null)[]
@@ -24,11 +26,13 @@ export type Room = Rules & {
   leader?: number
   winner: number
   noFinish?: boolean
+  chase?: TagState
   offTrack?: number
   time: number
   gates: number[]
 }
-export const raceEnded = (room: Room) => room.winner >= 0 || room.noFinish === true
+export const raceEnded = (room: Room) =>
+  room.winner >= 0 || room.noFinish === true || !!(room.tag && room.time > 0)
 type StreetPose = [
   x: number,
   z: number,

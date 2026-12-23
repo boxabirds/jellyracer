@@ -1,5 +1,7 @@
 import { entrances, railroadTrack, railRace, stationEntry, stationExit } from './skyway.ts'
 import { RaceTiming, type Gap } from './timing.ts'
+import { bumper, Contacts, newTag, tagDuration, tagGrid, tagLocked, touching, type TagState } from './tag.ts'
+import { TagPilot } from './tag-pilot.ts'
 import { Tour } from './tour.ts'
 import { Rejoin } from './rejoin.ts'
 import { Companion } from './companion.ts'
@@ -23,6 +25,7 @@ import { driverColors, gridLanes, occupied, racingSlots, type PowerUpdate } from
 
 export type Mode = 'garage' | 'countdown' | 'race' | 'roam' | 'results'
 export type Notice =
+  | 'tag'
   | 'start'
   | 'gate'
   | 'lap'
@@ -87,6 +90,9 @@ export class Game {
   roamingDistance = 0
   playerBumps = 0
   rivalStuck = 0
+  tag?: TagState
+  private tagContacts = new Contacts()
+  private tagPilots: TagPilot[] = []
   online?: Duel
   out = false
   obstacles?: ObstacleField
@@ -103,8 +109,43 @@ export class Game {
   get onlineActive() {
     return !!this.online && (this.racing || this.mode === 'roam')
   }
+  get slot() {
+    return this.online?.slot ?? 0
+  }
+  get tagCar() {
+    const it = this.tag?.it
+    return it === this.slot ? this.player : this.opponents.find((o) => o.slot === it)?.car
+  }
+  get tagTarget() {
+    const state = this.tag
+    if (!state) return
+    if (state.it !== this.slot) return this.opponents.find((o) => o.slot === state.it)
+    const immune = tagLocked(state, this.timer) ? state.previous : -1
+    let nearest: Driver | undefined,
+      best = Infinity
+    for (const other of this.opponents) {
+      const d =
+        Math.hypot(
+          this.player.x - other.car.x,
+          this.player.z - other.car.z,
+          this.player.elevation - other.car.elevation,
+        ) + (other.slot === immune ? 10000 : 0)
+      if (d < best) {
+        nearest = other
+        best = d
+      }
+    }
+    return nearest
+  }
+  updateTag(state?: TagState) {
+    const old = this.tag
+    if (!state || !old) return
+    this.tag = state
+    if (state.it !== old.it && this.racing) this.onEvent('tag', state.it, this.tagCar)
+  }
   get wonGame() {
     if (this.mode !== 'results') return false
+    if (this.tag) return this.tag.it !== this.slot
     if (this.online) return this.online.room.winner === this.online.slot
     return !!this.lap.finish && this.leading
   }
@@ -198,6 +239,7 @@ export class Game {
     }
   }
   get leading() {
+    if (this.tag) return this.tag.it !== this.slot
     if (this.out) return false
     if (this.online && this.online.room.winner >= 0) return this.online.room.winner === this.online.slot
     if (this.online && this.online.room.leader !== undefined)
@@ -221,6 +263,7 @@ export class Game {
     this.aiLap = new Progress(this.circuit, rounds)
   }
   park() {
+    this.tag = undefined
     this.nitro = new Nitro()
     this.powers = new PowerField()
     this.rejoin.reset()
@@ -237,11 +280,19 @@ export class Game {
   start(race: boolean, online?: Duel) {
     this.grid(online ? !online.room.roam : race, online)
   }
+  startTag() {
+    this.grid(true, undefined, true)
+  }
   restart() {
     if (this.online || !(this.racing || this.mode === 'roam')) return
-    this.grid(this.racing)
+    this.grid(this.racing, undefined, !!this.tag)
   }
-  private grid(race: boolean, online?: Duel) {
+  private grid(race: boolean, online?: Duel, tagging = !!online?.room.tag) {
+    this.tag = tagging
+      ? (online?.room.chase ?? newTag(this.tag && this.mode === 'results' ? this.tag.it : 0))
+      : undefined
+    this.tagContacts = new Contacts()
+    this.tagPilots = []
     this.remainder = 0
     if (this.tour.course >= 0) this.tour.pick(-1)
     this.nitro = new Nitro()
@@ -262,8 +313,8 @@ export class Game {
     this.mode = race ? 'countdown' : 'roam'
     this.wipers.reset()
     this.paused = false
-    this.route(this.course, online ? online.room.rounds : race ? this.rounds : 1)
-    this.powers = new PowerField(this.circuit, this.difficulty, !race)
+    this.route(this.course, tagging ? 1 : online ? online.room.rounds : race ? this.rounds : 1)
+    this.powers = tagging ? new PowerField() : new PowerField(this.circuit, this.difficulty, !race)
     this.powers.onBlast = (burst) => this.onEvent('ice', burst.hits, burst.owner)
     this.weather.begin(online?.room.start)
     this.crowd = new Crowd(true)
@@ -295,6 +346,11 @@ export class Game {
       this.circuit.place(this.rival, gridLanes[1], 9)
     }
     this.syncGrid()
+    if (this.tag) {
+      const seats = online ? occupied(online.room) : [0, ...this.soloRivals.map((bot) => bot.slot)]
+      this.drivers.forEach((car, i) => tagGrid(car, seats, this.tag!.it, seats[i]))
+      this.tagPilots = this.soloRivals.map((bot) => new TagPilot(bot))
+    }
     this.onEvent('start', +race)
   }
   boost() {
@@ -337,7 +393,7 @@ export class Game {
     this.powers.apply(car, event.kind, age, location(event.pose), this.circuit)
   }
   get canRecover() {
-    return !this.online && !this.out && (this.racing || this.mode === 'roam')
+    return !this.tag && !this.online && !this.out && (this.racing || this.mode === 'roam')
   }
   recover() {
     // Every manual input, including a controller shortcut, passes here.
@@ -386,7 +442,9 @@ export class Game {
         if (s < 0 || s > 4 || Math.abs(u) >= 8.62 || speed <= 1) continue
         const du = car.vx * cos + car.vz * sin
         const road =
-          this.racing && track === stationEntry && lap.circuit.track === railRace ? railRace : track
+          !this.tag && this.racing && track === stationEntry && lap.circuit.track === railRace
+            ? railRace
+            : track
         const ride = attach(car, road.entry + s, u, speed, road)
         ride.du = du
         ride.pose(car)
@@ -405,7 +463,7 @@ export class Game {
     if (!falling && r.air) {
       // A difficulty change during the tumble must not change the result.
       r.air.eliminated =
-        r.air.cause === 'edge' && this.difficulty === 2 && this.racing && this.onCourse(car, lap)
+        !this.tag && r.air.cause === 'edge' && this.difficulty === 2 && this.racing && this.onCourse(car, lap)
       if (human && r.air.cause !== 'train')
         this.onEvent('fall', r.air.cause === 'edge' ? 1 : r.air.cause === 'short' ? 2 : 0)
     }
@@ -423,7 +481,7 @@ export class Game {
         this.syncGrid()
         return
       }
-      recoverSky(car, this.racing && this.onCourse(car, lap) ? lap : undefined)
+      recoverSky(car, !this.tag && this.racing && this.onCourse(car, lap) ? lap : undefined)
       if (human) {
         this.nitro.interrupt(car)
         this.onEvent('reset', 1)
@@ -613,7 +671,21 @@ export class Game {
       }
       return
     }
+    const before = this.timer
     this.timer = online ? Math.max(this.timer, online.elapsed) : this.timer + dt
+    if (
+      this.tag &&
+      this.timer >= tagDuration - 5 &&
+      this.timer < tagDuration &&
+      Math.floor(before) < Math.floor(this.timer)
+    )
+      this.onEvent('count', Math.ceil(tagDuration - this.timer))
+    if (this.tag && this.timer >= tagDuration) {
+      this.timer = tagDuration
+      if (online) online.publish(player, this.lap, input)
+      else this.finish()
+      return
+    }
     this.racePace = Math.min(this.racePace, this.difficulty)
     this.countdown = Math.max(-5, this.countdown - dt)
     if (this.powers.tick(this.drivers, dt, player)) this.onEvent('slick', 1, player)
@@ -624,6 +696,11 @@ export class Game {
     if (online) {
       for (const o of this.opponents) online.predict(o.car, o.lap, wet, dt, false, o.slot)
       if (this.out) return
+    } else if (this.tag) {
+      for (const pilot of this.tagPilots) {
+        const controls = pilot.drive(this.tag, this.drivers, this.tour, this.timer, this.difficulty, dt)
+        this.drive(pilot.bot.car, controls, wet, dt, pilot.bot)
+      }
     } else if (this.mode === 'race') {
       for (const bot of this.soloRivals) {
         if (bot.retired) continue
@@ -647,6 +724,11 @@ export class Game {
       const a = this.drivers[i]
       for (let j = i + 1; j < this.drivers.length; j++) {
         const b = this.drivers[j]
+        if (this.tag && !online && (i === this.tag.it || j === this.tag.it)) {
+          const contact = !a.ride?.air && !b.ride?.air && touching(bumper(a), bumper(b))
+          if (this.tagContacts.meet(this.tag, i, j, contact, this.timer))
+            this.onEvent('tag', this.tag.it, this.tagCar)
+        }
         const collision = a.ride || b.ride ? skyContact(a, b) : hitCars(a, b, dt)
         const local = a === player || b === player
         if (collision > 2 && (local || distance(a, player) < 12))
@@ -688,7 +770,7 @@ export class Game {
     }
     // Recovery is reserved for an AI knocked off course and unable to get
     // moving. Its previous checkpoint remains the last one credited.
-    if (this.mode === 'race') {
+    if (this.mode === 'race' && !this.tag) {
       for (const bot of this.soloRivals) {
         if (bot.retired) continue
         if (!bot.lap.finish) bot.topSpeed = Math.max(bot.topSpeed, bot.car.groundSpeed)
@@ -724,6 +806,10 @@ export class Game {
           !car.ride.jump
         )
           car.ride = undefined
+      if (this.tag) {
+        online?.publish(player, this.lap, input)
+        return
+      }
       const stop = player.ride ? -1 : this.tour.tick(player, this.time)
       if (stop >= 0) this.onEvent('star', stop)
       this.roamingDistance += player.groundSpeed * dt

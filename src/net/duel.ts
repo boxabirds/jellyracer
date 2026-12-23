@@ -78,8 +78,8 @@ export class Duel {
       compact(control.brake),
       compact(control.turn),
       +control.drift,
-      this.room.roam ? 0 : lap.passed,
-      this.room.roam ? 0 : compact(lap.s),
+      this.room.roam || this.room.tag ? 0 : lap.passed,
+      this.room.roam || this.room.tag ? 0 : compact(lap.s),
     ]
     const r = car.ride
     const nitro = compact(car.nitro) || undefined
@@ -100,7 +100,7 @@ export class Duel {
       r.air ? fall : r.crest ? 4 + Number(outer) : outer ? 3 : +r.jump,
     ]
     this.transmit(
-      !this.room.roam && r.track === lap.circuit.track ? deck : [...deck, trackId(r.track)],
+      !this.room.roam && !this.room.tag && r.track === lap.circuit.track ? deck : [...deck, trackId(r.track)],
       immediate,
       nitro,
       action,

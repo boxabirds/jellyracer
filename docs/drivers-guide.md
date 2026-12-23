@@ -218,14 +218,24 @@ From the garage, press **Q** and choose **Skyline Rush**. Keep the throttle open
 
 The route cuts through the Orbit Hotel, rolls over the skyline and dives into the Midnight tube. Listen for the exhaust echoes underground. The second loop and roll bring you back to the original streets. Brake before the banks. Cruise keeps the guardrails up. On Sport you can slide off a raised edge and recover. On Pro, going over an open edge costs you the race.
 
+### Tag
+
+Choose **[Tag](https://jellyracer.away.software/?mode=tag)** in the garage, then **Play solo** or **Host Tag**. The whole city and surrounds are open, including the mountain, the mall and the elevated loops. You have three minutes. **Whoever is IT when the clock hits zero loses.** Everyone else escapes.
+
+The chaser glows gold and has an arrow above the roof. The top of the screen tells you who is IT. If you’re running, the compass shows the direction and distance to the chaser. If you’re IT, it points to the nearest driver you can catch. Tap the minimap or press **G** to see everyone.
+
+Bump another car to pass IT. You get **2.5 seconds** to get clear before that driver can tag you back. They can chase the other runners in the meantime. Nitro works as usual. There are no pickups or checkpoints in Tag.
+
+You start as IT in solo play. A friends room picks the first chaser at random. In a rematch, the last driver caught starts as IT. The tag counts on the results screen are for bragging rights.
+
 ### Play against a friend
 
 Choose **Play against a friend** or press **J** in the garage.
 
-1. Choose **Host race** or **Free roam**. For a specific race you can also choose **Race a friend** on the course carousel. Set **Wait for** to two, three or four drivers. Only races have **Laps**. Changing the lap count clears ready checks so everyone can confirm the new length.
+1. Choose **Host race**, **Host Tag** or **Free roam**. For a specific race you can also choose **Race a friend** on the course carousel. Set **Wait for** to two, three or four drivers. Only races have **Laps**. Changing the lap count clears ready checks so everyone can confirm the new length.
 2. **Share** the link or read out the six digits. The code looks like `012-345` and the link looks like `jellyracer.away.software/012345`. Tap the code to copy the link.
 3. **Join** by opening the link or by entering the code under **Play against a friend**. The dash is automatic. You can paste the link there too.
-4. Choose a name and car, then press **Ready**. Everyone can pick the same car. Names must be distinct and pass a basic profanity check. Once the group reaches the requested size and everyone is ready, a race counts down or Free Roam starts immediately.
+4. Choose a name and car, then press **Ready**. Everyone can pick the same car. Names must be distinct and pass a basic profanity check. Once the group reaches the requested size and everyone is ready, a race or Tag counts down. Free Roam starts immediately.
 
 ![Four online drivers lining up for Meadow Run, facing west toward Sundew Bridge](grid.jpg)
 

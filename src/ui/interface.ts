@@ -39,8 +39,10 @@ import './friends.css'
 import './circuits.css'
 import './rivals.css'
 import './atlas.css'
+import './tag.css'
+import { tagHUD, tagResults } from './tag.ts'
 
-type Pane = 'atlas' | 'guide' | 'settings' | 'help' | 'tracks' | 'results' | 'friends' | 'recent'
+type Pane = 'tag' | 'atlas' | 'guide' | 'settings' | 'help' | 'tracks' | 'results' | 'friends' | 'recent'
 const renderScales = [1, 0.713, 1, 1.304]
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const show = (id: string, on: boolean) => {
@@ -153,7 +155,7 @@ export class Interface {
         this.selector()
       },
       () => this.lobby(),
-      (code, roam) => this.invite(code, roam),
+      (code, roam, tag) => this.invite(code, roam, tag),
       (code) => this.rooms(false, code),
     )
     click('friends', () => this.rooms())
@@ -207,6 +209,9 @@ export class Interface {
         btn.blur()
         next(+btn.dataset.id!)
       }
+    click('tag', () => this.open('tag'))
+    click('startTag', () => this.start(true, true))
+    click('tagFriends', () => this.invite(undefined, false, true))
     click('roam', () => this.start(false))
     click('race', () => this.open('tracks'))
     click('challenge', () => {
@@ -416,9 +421,10 @@ export class Interface {
       byId('friends').title = 'Open the online game to race a friend'
       byId('friends').querySelector('span')!.textContent = 'Race online ↗'
     } else if (invite) {
-      this.invite(params.has('host') ? undefined : invite)
+      this.invite(params.has('host') ? undefined : invite, false, params.get('tag') === '1')
     }
-    if (!invite && params.get('view') === 'city') this.open('atlas')
+    if (!invite && params.get('mode') === 'tag') this.open('tag')
+    else if (!invite && params.get('view') === 'city') this.open('atlas')
   }
   private rooms(recent = false, missing = '') {
     if (document.documentElement.hasAttribute('data-portable')) return this.invite()
@@ -432,17 +438,18 @@ export class Interface {
       if (missing) field.select()
     }
   }
-  private invite(code?: string, roam = false) {
+  private invite(code?: string, roam = false, tag = false) {
     if (document.documentElement.hasAttribute('data-portable')) {
       const url = inviteURL('https://jellyracer.away.software', newCode())
       url.searchParams.set('host', '1')
+      if (tag) url.searchParams.set('tag', '1')
       url.searchParams.set('course', String(this.game.course))
       url.searchParams.set('car', String(this.game.selected))
       url.searchParams.set('rounds', String(this.game.rounds))
       window.open(url.href, '_blank', 'noopener,noreferrer')
       return
     }
-    this.friends.open(code, roam)
+    this.friends.open(code, roam, tag)
     this.open('friends')
   }
   private lobby() {
@@ -456,7 +463,7 @@ export class Interface {
     if (this.game.online) {
       this.lobby()
       this.friends.rematch()
-    } else this.start(true)
+    } else this.start(true, !!this.game.tag)
   }
   private savePreferences() {
     const prefs = {
@@ -698,7 +705,8 @@ export class Interface {
           byId('startRace').focus({ preventScroll: true })
         }
         if (code === 'Enter' || code === 'Space') this.start(true)
-      } else if (code === 'Enter' && this.pane === 'results') this.rematch()
+      } else if (this.pane === 'tag' && (code === 'Enter' || code === 'Space')) this.start(true, true)
+      else if (code === 'Enter' && this.pane === 'results') this.rematch()
       return
     }
     if (code === 'Escape' || code === 'KeyP') {
@@ -730,6 +738,7 @@ export class Interface {
       this.selector()
     } else if (code === 'Space') game.boost()
     else if (/^(Digit|Numpad)[1234]$/.test(code)) {
+      if (game.tag) return
       const id = (Number(code.at(-1)) - 1) as Power
       if (!game.usePower(id) && !game.powers.kit.stock[id]) this.note('Collect ' + powers[id].toLowerCase())
     } else if (code === 'KeyN') this.sound.radio.next()
@@ -754,10 +763,11 @@ export class Interface {
     this.noteUntil = 0
     this.lastMode = ''
   }
-  private start(race: boolean) {
+  private start(race: boolean, tag = false) {
     if (this.game.onlineActive) return
     this.prepareStart()
-    this.game.start(race)
+    if (tag) this.game.startTag()
+    else this.game.start(race)
   }
   private garage() {
     this.close(false)
@@ -780,17 +790,28 @@ export class Interface {
       paintGuide(game)
     }
     if (pane === 'tracks') this.picker.open(this.records, clock)
-    for (const name of ['atlas', 'guide', 'settings', 'help', 'tracks', 'results', 'friends', 'recent'])
+    for (const name of [
+      'tag',
+      'atlas',
+      'guide',
+      'settings',
+      'help',
+      'tracks',
+      'results',
+      'friends',
+      'recent',
+    ])
       show(name + 'Pane', name === pane)
-    show('openAtlas', pane === 'tracks' || pane === 'guide')
+    show('openAtlas', pane === 'tracks' || (pane === 'guide' && !game.tag))
     show('previews', pane === 'atlas')
     byId('previews').querySelector('span')!.textContent =
       game.mode === 'garage' ? 'Previews' : game.racing ? 'My route' : 'Jelly stars'
     const title = {
+      tag: 'Tag',
       atlas: 'City & surrounds',
       friends: 'Game lobby',
       recent: 'Play with friends',
-      guide: game.racing ? 'My route' : 'Explore',
+      guide: game.tag ? 'Tag · Live map' : game.racing ? 'My route' : 'Explore',
       settings: game.mode === 'garage' || game.online ? 'Settings' : 'Paused',
       tracks: 'Choose circuit',
       help: 'Controls',
@@ -805,7 +826,8 @@ export class Interface {
     if (game.online)
       text(
         'liveNotice',
-        (drive ? 'Free roam' : 'The race') + ' is live. Your car will brake while settings are open.',
+        (game.tag ? 'Tag' : drive ? 'Free roam' : 'The race') +
+          ' is live. Your car will brake while settings are open.',
       )
     show('restart', !game.online)
     if (pane === 'help')
@@ -817,11 +839,14 @@ export class Interface {
     byId('home').querySelector('span')!.textContent = drive
       ? 'Leave drive'
       : game.online
-        ? 'Leave race'
+        ? game.tag
+          ? 'Leave Tag'
+          : 'Leave race'
         : 'Garage'
     show('pauseBtns', game.mode !== 'garage')
     show('shade', true)
     settingsIcon.focus({ preventScroll: true })
+    if (pane === 'tag') byId('startTag').focus({ preventScroll: true })
     if (pane === 'atlas') this.atlas.open()
     if (pane === 'tracks') byId('startRace').focus({ preventScroll: true })
     byId<HTMLSelectElement>('climate').selectedIndex = game.weather.preset
@@ -834,6 +859,8 @@ export class Interface {
       byId('again').querySelector('span')!.textContent = 'Rematch'
       byId('again').classList.add('primary')
       byId('again').focus({ preventScroll: true })
+      byId('resultsPane').classList.toggle('tagResults', !!game.tag)
+      if (game.tag) return tagResults(game)
       const { rounds, passed } = game.lap
       const length = game.circuit.gates.length * rounds
       const detail = rounds > 1 ? rounds + ' laps' : game.player.spec.name
@@ -1462,7 +1489,18 @@ export class Interface {
       show('github', mode === 'garage')
       show('hud', driving)
       show('buttons', mode !== 'results')
-      show('raceInfo', game.racing)
+      show('raceInfo', game.racing && !game.tag)
+      show('tagInfo', !!game.tag)
+      show('tagHUD', !!game.tag)
+      show('powers', !game.tag)
+      show('guidance', !game.tag)
+      show('nextTurn', !game.tag)
+      byId('hud').classList.toggle('tagging', !!game.tag)
+      if (game.tag) {
+        byId('navigation').classList.remove('detour', 'brake', 'now')
+        delete byId('navigation').dataset.belt
+        show('regain', false)
+      }
       show('roundInfo', game.racing && game.lap.rounds > 1)
       show('roamInfo', !game.racing)
       if (mode === 'roam')
@@ -1475,7 +1513,9 @@ export class Interface {
       byId('settings').title = game.online
         ? game.online.room.roam
           ? 'Settings · Drive stays live'
-          : 'Settings · Race stays live'
+          : game.tag
+            ? 'Settings · Tag stays live'
+            : 'Settings · Race stays live'
         : driving
           ? 'Pause (Esc)'
           : 'Settings (Esc)'
@@ -1573,7 +1613,8 @@ export class Interface {
           : '',
     )
     text('drift', game.driftTimer > 0 && game.drift >= 1 ? 'Drift  ' + Math.round(game.drift) + ' m' : '')
-    if (game.racing) {
+    if (game.tag) tagHUD(game, this.chase.rear)
+    else if (game.racing) {
       const lap = game.viewLap
       if (lap.rounds > 1) text('roundInfo', 'Lap ' + lap.round + ' / ' + lap.rounds)
       text(
@@ -1630,11 +1671,22 @@ export class Interface {
     }
     // Screen-space separation keeps labels readable when cars line up.
     const labels: { x: number; y: number; width: number }[] = []
-    for (let i = 0; i <= 3; i++) {
+    // Anchor IT above its roof first. Only move the smaller runner labels.
+    const priority = game.tag
+      ? game.tag.it === game.slot
+        ? 3
+        : game.opponents.findIndex((d) => d.slot === game.tag?.it)
+      : -1
+    for (let pass = 0; pass <= 3; pass++) {
+      const i = priority < 0 || pass > priority ? pass : pass === 0 ? priority : pass - 1
       const local = i === 3
       const tag = byId(local ? 'ownTag' : i ? 'rival' + (i + 1) : 'rival')
       const peer =
-        local && game.drivers.length > 1 && game.countdown > 0.7 && !this.chase.inside && !this.chase.rear
+        local &&
+        game.drivers.length > 1 &&
+        (game.tag ? game.tag.it === game.slot : game.countdown > 0.7) &&
+        !this.chase.inside &&
+        !this.chase.rear
           ? { car: player, slot: game.online?.slot ?? 0 }
           : (game.soloRivals[i] ?? game.opponents[i])
       if (!peer || game.soloRivals[i]?.retired || (!local && peer.car === game.viewCar)) {
@@ -1642,9 +1694,11 @@ export class Interface {
         continue
       }
       const { car: rival, slot } = peer
+      const it = game.tag?.it === slot
       const carPos = this.rivalPos.set(rival.x, rival.elevation + rival.height, rival.z)
-      if (rival.ride) carPos.addScaledVector(rival.ride.up, 2.24)
-      else carPos.y += 2.24
+      const rise = it ? 1.78 : 2.24
+      if (rival.ride) carPos.addScaledVector(rival.ride.up, rise)
+      else carPos.y += rise
       carPos.project(stage.camera)
       const dx = rival.x - stage.camera.position.x,
         dz = rival.z - stage.camera.position.z
@@ -1657,35 +1711,53 @@ export class Interface {
         Math.abs(carPos.x) < 0.93 &&
         carPos.y < 0.82 &&
         carPos.y > -0.95 &&
-        distance(rival, view) < 112 &&
+        distance(rival, view) < (it ? 220 : 112) &&
         !game.powers.obscured(view, rival) &&
-        (view.ride && rival.ride
-          ? view.ride.track === rival.ride.track && Math.abs(view.ride.s - rival.ride.s) < 78
-          : wallDistance(
-              stage.camera.position.x,
-              stage.camera.position.z,
-              dx / range,
-              dz / range,
-              range,
-              -0.36,
-            ) >= range)
+        (it ||
+          (view.ride && rival.ride
+            ? view.ride.track === rival.ride.track && Math.abs(view.ride.s - rival.ride.s) < 78
+            : wallDistance(
+                stage.camera.position.x,
+                stage.camera.position.z,
+                dx / range,
+                dz / range,
+                range,
+                -0.36,
+              ) >= range))
       )
       if (tag.hidden) continue
       const name = local ? 'You' : game.driverName(slot)
       const solo = !game.online && !local
       tag.classList.toggle('soloTag', solo)
-      if (!local) text(i ? 'rivalName' + (i + 1) : 'rivalName', name)
-      tag.style.setProperty('--tag', game.driverColor(slot))
+      if (tag.classList.contains('isIt') !== it) {
+        tag.classList.toggle('isIt', it)
+        tag.lastElementChild!.outerHTML = icon(it ? 'tagArrow' : 'down')
+      }
+      text(
+        local ? 'ownName' : i ? 'rivalName' + (i + 1) : 'rivalName',
+        it ? (local ? 'IT' : name + ' · IT') : name,
+      )
+      tag.style.setProperty('--tag', it ? '#ffed49' : game.driverColor(slot))
       const width = Math.min(
         innerWidth * 0.34,
-        (innerWidth <= 930 ? 20 + name.length * 8 : 30 + name.length * 10) + (solo ? 21 : 0),
+        (innerWidth <= 930 ? 20 + name.length * 8 : 30 + name.length * 10) + (solo ? 21 : 0) + (it ? 32 : 0),
       )
       const x = Math.round(
         Math.max(width / 2, Math.min(innerWidth - width / 2, (carPos.x + 1) * innerWidth * 0.5)),
       )
       let y = Math.round((1 - carPos.y) * innerHeight * 0.5)
-      while (labels.some((t) => Math.abs(x - t.x) < (width + t.width) * 0.5 && Math.abs(y - t.y) < 36))
-        y -= 37
+      const spacing = game.tag ? (innerWidth <= 930 ? 45 : 56) : 36
+      while (labels.some((t) => Math.abs(x - t.x) < (width + t.width) * 0.5 && Math.abs(y - t.y) < spacing))
+        y -= spacing + 1
+      if (
+        game.tag &&
+        !it &&
+        (y < (innerWidth < 560 ? 202 : 111) ||
+          (game.countdown > -0.76 && Math.abs(x - innerWidth * 0.5) < width / 2 + innerHeight * 0.09))
+      ) {
+        tag.hidden = true
+        continue
+      }
       labels.push({ x, y, width })
       tag.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) translate(-50%,-87%)'
     }

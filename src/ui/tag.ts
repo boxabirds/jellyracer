@@ -1,0 +1,75 @@
+import type { Game } from '../game/game.ts'
+import { tagDuration, tagLocked } from '../game/tag.ts'
+import { icon } from './icons.ts'
+
+const element = (id: string) => document.getElementById(id)!
+function set(id: string, value: string) {
+  const el = element(id)
+  if (el.textContent !== value) el.textContent = value
+}
+export function tagTime(game: Game) {
+  const remaining = Math.max(0, Math.ceil(tagDuration - game.timer))
+  return Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0')
+}
+export const tagStatus = (game: Game) =>
+  game.tag!.it === game.slot ? 'You’re IT' : game.driverName(game.tag!.it) + ' is IT'
+const distanceLabel = (d: number) => (d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m')
+
+export function tagHUD(game: Game, rear: boolean) {
+  const { player, tagTarget: other, tag } = game
+  if (!tag || !other) return
+  const hunter = game.slot === tag.it
+  const dx = other.car.x - player.x,
+    dz = other.car.z - player.z
+  const direction = Math.atan2(dx, -dz) - player.heading + (rear ? Math.PI : 0)
+  const gap = distanceLabel(Math.hypot(dx, dz, player.elevation - other.car.elevation))
+  const left = tagLocked(tag, game.timer)
+  const safe = left > 0 && tag.previous === (hunter ? other.slot : game.slot)
+  set('tagClock', tagTime(game))
+  set('tagWho', hunter ? 'You’re' : game.driverName(tag.it))
+  set('tagRole', hunter ? ' IT' : ' is IT')
+  set(
+    'tagHint',
+    safe
+      ? (hunter ? 'Tag in ' : 'Safe ') + (Math.ceil(left * 10) / 10).toFixed(1) + 's · ' + gap
+      : (hunter ? 'Tag ' + game.driverName(other.slot) : 'Get away') + ' · ' + gap,
+  )
+  element('tagCompass').style.transform = 'rotate(' + direction.toFixed(3) + 'rad)'
+  element('hud').classList.toggle('youIt', hunter)
+  element('tagHUD').classList.toggle('tagSafe', safe)
+  element('tagInfo').classList.toggle('lastSeconds', game.timer >= tagDuration - 10)
+}
+
+// Keep untrusted room names as plain text, including when the game ends.
+export function tagRoster(game: Game, parent: HTMLElement, finished: boolean) {
+  const tag = game.tag!
+  const list = document.createElement('div')
+  list.className = 'tagRoster'
+  for (const { slot, car } of [{ slot: game.slot, car: game.player }, ...game.opponents]) {
+    const it = slot === tag.it
+    const row = document.createElement('div')
+    row.classList.toggle('caught', it)
+    row.style.setProperty('--driver', game.driverColor(slot))
+    const name = document.createElement('strong')
+    name.textContent = slot === game.slot ? 'You' : game.driverName(slot)
+    const detail = document.createElement('small')
+    detail.textContent = finished
+      ? tag.tags[slot] + ' tag' + (tag.tags[slot] === 1 ? '' : 's')
+      : slot === game.slot
+        ? ''
+        : distanceLabel(
+            Math.hypot(car.x - game.player.x, car.z - game.player.z, car.elevation - game.player.elevation),
+          )
+    const status = document.createElement('b')
+    status.textContent = it ? 'IT' : finished ? 'Escaped' : 'Runner'
+    row.append(name, detail, status)
+    list.append(row)
+  }
+  parent.replaceChildren(list)
+}
+export function tagResults(game: Game) {
+  element('title').innerHTML =
+    icon(game.wonGame ? 'trophy' : 'tag') + (game.wonGame ? 'You escaped!' : 'Caught!')
+  set('resultTime', game.wonGame ? game.driverName(game.tag!.it) + ' was IT' : 'You were IT')
+  tagRoster(game, element('resultMeta'), true)
+}

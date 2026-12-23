@@ -176,6 +176,7 @@ export class Vehicle {
   film = uniform(new T.Vector3())
   flow = uniform(0)
   ice = uniform(0)
+  tagGlow = uniform(0)
   jets: { mesh: T.Mesh; x: number; y: number }[] = []
   cage = new T.DataTexture(new Float32Array(3 * 5 * 4), 3, 5, T.RGBAFormat, T.FloatType)
   spec: CarSpec
@@ -191,6 +192,7 @@ export class Vehicle {
       light.night,
       this.state,
       this.ice,
+      this.tagGlow,
       env,
       sampler(env),
       sticker,
@@ -316,7 +318,7 @@ export class Vehicle {
 }
 
 import type { Car } from '../game/physics.ts'
-export function syncCar(visual: Vehicle, car: Car, beads: number) {
+export function syncCar(visual: Vehicle, car: Car, beads: number, tagGlow = 0) {
   visual.root.position.set(car.x, car.elevation, car.z)
   if (car.ride) {
     const r = car.ride
@@ -346,6 +348,7 @@ export function syncCar(visual: Vehicle, car: Car, beads: number) {
   visual.cage.needsUpdate = true
   visual.state.value.set(car.brake, car.spec.tail - 0.198, car.shift > 0.08 ? 1 : 0, car.heading)
   visual.film.value.set(beads, car.speed, car.travelled)
+  visual.tagGlow.value = tagGlow
   visual.ice.value = smooth(car.frozen / 0.35)
   visual.flow.value = car.ride?.air || car.frozen ? 0 : car.nitro * Math.min(1, Math.max(0, car.speed) / 42)
   for (const { mesh, x, y } of visual.jets) {

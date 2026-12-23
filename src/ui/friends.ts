@@ -41,6 +41,7 @@ export class Friends {
   private missing: (code: string) => void
   private creating = false
   private roaming = false
+  private tagging = false
   private retries = 0
   private socket?: WebSocket
   private ticket?: string
@@ -80,7 +81,7 @@ export class Friends {
     game: Game,
     begin: (race: Duel) => void,
     interrupted: () => void,
-    visit: (code?: string, roam?: boolean) => void,
+    visit: (code?: string, roam?: boolean, tag?: boolean) => void,
     missing: (code: string) => void,
   ) {
     this.game = game
@@ -91,6 +92,7 @@ export class Friends {
     click('copyLink', () => void this.copyLink())
     click('ready', () => this.ready())
     click('createRoom', () => visit())
+    click('createTag', () => visit(undefined, false, true))
     click('createRoam', () => visit(undefined, true))
     click('shareDrive', () => void this.shareLink())
     this.rounds.onchange = () => {
@@ -182,7 +184,7 @@ export class Friends {
       const code = document.createElement('strong')
       code.textContent = item.code.length === 6 ? displayCode(item.code) : item.code.slice(0, 6) + '…'
       const meta = document.createElement('span')
-      meta.textContent = item.roam ? 'Free roam' : courses[item.course].name
+      meta.textContent = item.roam ? 'Free roam' : item.tag ? 'Tag' : courses[item.course].name
       const details = document.createElement('small')
       const date = new Date(item.played).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
       details.textContent = date + ' · ' + (item.friends.join(', ') || cars[item.car].name)
@@ -202,12 +204,13 @@ export class Friends {
       list.append(row)
     }
   }
-  open(code?: string, roam = false) {
+  open(code?: string, roam = false, tag = false) {
     this.leave()
     this.saved = this.rules()
     this.weatherEnabled = this.game.weather.enabled
     this.creating = !code
     this.roaming = roam
+    this.tagging = tag
     this.retries = 0
     const last = this.recent.list().find((g) => g.code === code)
     this.car = last?.car ?? this.game.selected
@@ -262,7 +265,12 @@ export class Friends {
         const label = this.code.length === 6 ? ' · ' + displayCode(this.code) : ''
         await navigator.share({
           title: 'Jellyracer',
-          text: (this.room?.roam ? 'Explore Jellyracer with me!' : 'Race me in Jellyracer!') + label,
+          text:
+            (this.room?.tag
+              ? 'Play Tag with me in Jellyracer!'
+              : this.room?.roam
+                ? 'Explore Jellyracer with me!'
+                : 'Race me in Jellyracer!') + label,
           url: this.field.value,
         })
         this.copyNote('Shared')
@@ -304,6 +312,7 @@ export class Friends {
       ...this.rules(),
       course: recent?.course ?? this.game.course,
       weather: this.game.weather.climate,
+      ...(this.creating && this.tagging ? { tag: 1 } : {}),
       ...(this.creating && this.roaming ? { roam: 1 } : {}),
     }))
       url.searchParams.set(key, String(value))
@@ -362,6 +371,7 @@ export class Friends {
       const roundsChanged = !first && (this.room?.rounds ?? 1) !== (data.room.rounds ?? 1)
       const room = (this.room = data.room)
       this.roaming = !!room.roam
+      this.tagging = !!room.tag
       const race = this.game.online
       const me = room.players[this.slot]
       if (me?.ready && !wasReady) {
@@ -392,6 +402,7 @@ export class Friends {
           ) || room.retired?.length !== race.room.retired?.length
         Object.assign(race.room, room)
         if (changed) this.game.syncGrid()
+        this.game.updateTag(room.chase)
         if (resuming) {
           for (const packet of this.pending) socket.send(packet)
           this.pending = []
@@ -422,6 +433,7 @@ export class Friends {
       if (raceEnded(room) && race && this.game.racing) {
         Object.assign(race.room, room)
         this.game.timer = room.time
+        this.game.updateTag(room.chase)
         this.game.finish()
         return
       }
@@ -475,7 +487,7 @@ export class Friends {
     const host = room && this.slot === (room.host ?? drivers[0])
     const ready = !!me?.ready
     const live = this.roaming && !!room?.start
-    this.rounds.parentElement!.hidden = this.roaming
+    this.rounds.parentElement!.hidden = this.roaming || this.tagging
     get('waitFor').hidden = live
     this.rounds.disabled = !host || ready
     this.rounds.value = String(room ? (room.rounds ?? 1) : this.game.rounds)
@@ -494,7 +506,14 @@ export class Friends {
           : 'Ready'
     this.submit.querySelector('span')!.textContent = caption
     this.submit.classList.toggle('primary', !ready)
-    text('roomCourse', this.roaming ? 'Free roam' : courses[room?.course ?? this.game.course].name)
+    text(
+      'roomCourse',
+      this.tagging
+        ? 'Tag · 3 min'
+        : this.roaming
+          ? 'Free roam'
+          : courses[room?.course ?? this.game.course].name,
+    )
     for (const b of document.querySelectorAll<HTMLButtonElement>('#waitFor button')) {
       b.disabled = !host
       b.setAttribute('aria-pressed', String(+b.dataset.count! === minimum))
@@ -530,11 +549,13 @@ export class Friends {
               ? 'Ready · Waiting for ' + (minimum - drivers.length) + ' more to join.'
               : ready
                 ? 'You’re ready. Waiting for the other drivers.'
-                : this.roaming
-                  ? 'Explore the whole city together. No laps or finish line.'
-                  : 'Starts when everyone is ready · ' +
-                    (minimum === 4 ? '4' : minimum + '–4') +
-                    ' drivers.'),
+                : this.tagging
+                  ? 'Bump a driver to pass IT. Whoever is IT when time runs out loses.'
+                  : this.roaming
+                    ? 'Explore the whole city together. No laps or finish line.'
+                    : 'Starts when everyone is ready · ' +
+                      (minimum === 4 ? '4' : minimum + '–4') +
+                      ' drivers.'),
     )
     get('roomMessage').classList.toggle('problem', !!message)
   }
@@ -569,6 +590,7 @@ export class Friends {
         rounds: Number(this.rounds.value),
         continuous: true,
         roam: this.roaming,
+        tag: this.tagging,
       }),
     )
   }

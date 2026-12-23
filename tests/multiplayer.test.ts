@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Circuit } from '../src/game/circuit.ts'
+import { newTag, tagDuration } from '../src/game/tag.ts'
 import { Game } from '../src/game/game.ts'
 import { candyId } from '../src/game/candy.ts'
 import { railroadId } from '../src/game/railroad.ts'
@@ -22,6 +23,7 @@ import {
   displayCode,
   inviteURL,
   newCode,
+  raceEnded,
   roomId,
   type Pose,
   type Room,
@@ -351,8 +353,11 @@ function session(room: Room) {
       sockets[i].readyState = 3
       server.webSocketClose(sockets[i] as unknown as Peer, code)
     },
+    alarm() {
+      server.alarm()
+    },
     ready(i: number, name = 'Player ' + i) {
-      tell(i, { type: 'ready', name, ready: true, car: 2, continuous: true, roam: room.roam })
+      tell(i, { type: 'ready', name, ready: true, car: 2, continuous: true, roam: room.roam, tag: room.tag })
     },
     wake() {
       server = wake()
@@ -365,6 +370,103 @@ function session(room: Room) {
     },
   }
 }
+
+test('Four-player Tag is decided by bumper contact until the room clock expires, including after sleep', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 100000 })
+  const group = session({ ...lobby(4), tag: true, rounds: 1 })
+  group.tell(0, { type: 'rounds', count: 5 })
+  group.tell(0, { type: 'ready', name: 'Old client', ready: true, car: 0 })
+  assert.equal(group.room.players[0]?.ready, false)
+  assert.equal(group.room.rounds, 1)
+  for (let i = 0; i < 4; i++) group.ready(i)
+  const { start, chase } = group.room
+  assert.ok(chase)
+  assert.equal(start, 103500)
+  assert.equal(group.room.order, undefined)
+  const hunter = chase.it
+  const runner = (hunter + 1) % 4
+  const third = (hunter + 2) % 4
+  const pose = (i: number, z: number, gate = 0) =>
+    group.tell(i, { type: 'pose', start, pose: [0, z, 0, 0, 0, 0, 900, 1, 0, 0, 0, 0, gate, 0] })
+  pose(hunter, 0)
+  pose(runner, 2)
+  assert.equal(group.room.chase?.it, hunter)
+  t.mock.timers.tick(3560)
+  group.tell(runner, { type: 'tag', it: third, start })
+  pose(hunter, 0)
+  pose(runner, 2, 1)
+  assert.equal(group.room.chase?.it, hunter)
+  pose(runner, 2)
+  assert.equal(group.room.chase?.it, runner)
+  for (const socket of group.sockets) assert.equal(socket.saved.room.chase?.it, runner)
+  group.wake()
+  t.mock.timers.tick(400)
+  pose(runner, 2)
+  pose(hunter, 0)
+  assert.equal(group.room.chase?.it, runner)
+  pose(third, 4)
+  assert.equal(group.room.chase?.it, third)
+  assert.equal(
+    group.room.gates.reduce((a, b) => a + b),
+    0,
+  )
+  group.wake()
+  t.mock.timers.tick(tagDuration * 1000 - 461)
+  group.alarm()
+  assert.equal(raceEnded(group.room), false)
+  t.mock.timers.tick(1)
+  group.alarm()
+  assert.ok(raceEnded(group.room))
+  assert.equal(group.room.time, tagDuration)
+  assert.equal(group.room.chase?.it, third)
+  assert.equal(group.room.winner, -1)
+  assert.ok(group.room.players.every((p) => !p?.ready))
+  for (let i = 0; i < 4; i++) group.ready(i)
+  assert.deepEqual(group.room.chase, newTag(third))
+  assert.equal(raceEnded(group.room), false)
+  assert.ok(group.room.start > start)
+  pose(hunter, 0)
+  pose(third, 2)
+  group.alarm()
+  assert.deepEqual(group.room.chase, newTag(third))
+  group.disconnect(third)
+  assert.notEqual(group.room.chase?.it, third)
+  assert.equal(group.room.time, 0)
+  assert.equal(
+    group.room.chase?.tags.reduce((a, b) => a + b),
+    0,
+  )
+})
+
+test('Two-driver Tag keeps the shared clock live through tab switching and closes if one leaves', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 500000 })
+  const group = session({ ...lobby(2), tag: true })
+  group.ready(0)
+  group.ready(1)
+  const chase = group.room.chase!
+  const game = new Game()
+  const room = group.room
+  game.start(
+    true,
+    new Duel(
+      0,
+      room,
+      Date.now,
+      () => {},
+      () => {},
+    ),
+  )
+  assert.ok(game.tag)
+  game.paused = true
+  assert.equal(game.paused, false)
+  assert.equal(game.canRecover, false)
+  t.mock.timers.tick(13500)
+  game.continueOnline()
+  assert.equal(game.timer, 10)
+  group.disconnect(chase.it)
+  assert.equal(group.room.start, 0)
+  assert.equal(group.room.chase, undefined)
+})
 
 test('Free roam stays live for late arrivals and the last remaining driver without a race order', () => {
   const group = session({ ...lobby(2), roam: true, rounds: 1 })
