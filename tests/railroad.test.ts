@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { PerspectiveCamera } from 'three/webgpu'
+import { Chase } from '../src/render/camera.ts'
 import { Game } from '../src/game/game.ts'
+import { angle } from '../src/game/math.ts'
 import { Car, STEP, neutral } from '../src/game/physics.ts'
 import { cars } from '../src/game/cars.ts'
 import { Circuit, courseKm, Pilot } from '../src/game/circuit.ts'
@@ -12,10 +15,8 @@ import { touches } from '../src/game/pickups.ts'
 import { attach, recoverSky, skyContact } from '../src/game/ride.ts'
 import {
   junctionZ,
-  railBrakeDistance,
   stopOffset,
   turnLength,
-  crossingSpeed,
   railEdge,
   railroadId,
   services,
@@ -112,17 +113,18 @@ test('A fast slide across either crossing stays on the road without a kerb strik
   }
 })
 
-test('Lane, steering, drift, reversing and a shove cannot substitute for stopping', () => {
-  const car = new Car(cars[0])
+test('The road stays open for through traffic, including reversing and contact pushes', () => {
   for (const speed of [1.5, 38, 81, 160]) {
     for (const lane of [-7.2, 0, 7.2]) {
+      const car = new Car(cars[0])
       const r = attach(car, f.start - 1, lane, speed, track)
-      for (let i = 0; i < 120 && r.s <= f.start; i++) {
-        r.drive(car, { ...neutral(), turn: 1, gas: 1, drift: speed > 30 }, 0, 2, STEP)
-      }
-      assert.ok(r.outside && !r.onRails)
+      for (let i = 0; i < 5 / STEP && car.z < yard.z + 12; i++)
+        r.drive(car, { ...neutral(), gas: 1 }, 0, 2, STEP)
+      assert.ok(r.outside && !r.onRails && car.z >= yard.z + 12)
+      assert.ok(Math.abs(r.u - lane) < 0.01)
     }
   }
+  const car = new Car(cars[0])
   const back = attach(car, f.end + 0.01, 3, -3, track)
   back.drive(car, { ...neutral(), turn: -1 }, 0, 1, STEP)
   assert.ok(back.outside && back.s < f.end)
@@ -133,78 +135,84 @@ test('Lane, steering, drift, reversing and a shove cannot substitute for stoppin
   assert.ok(pushed.outside && pushed.s > f.start)
 })
 
-test('Braking on the cue holds zero, then steering right takes a flat quarter turn onto the actual tracks', () => {
-  for (const spec of cars)
-    for (const wet of [0, 1]) {
-      const car = new Car(spec)
-      const r = attach(car, 0, 1.8, 0, track)
-      let cue = Infinity
-      for (let i = 0; i < 16 / STEP && !r.railChoice; i++) {
-        if (f.start - r.s - stopOffset <= railBrakeDistance(car.groundSpeed, 1, wet)) cue = Math.min(cue, i)
-        const brake = i >= cue + Math.round(0.32 / STEP)
-        r.drive(car, { ...neutral(), gas: +!brake, brake: +brake }, wet, 1, STEP)
+test('A rolling right turn is possible before and directly over the rails, from either lane', () => {
+  for (const route of [track, railRace]) {
+    const joint = route.fork!
+    for (const spec of cars)
+      for (const wet of [0, 1])
+        for (const lane of [-4, 0, 4])
+          for (const [gap, speed] of [
+            [13, 14],
+            [6, 14],
+            [3, 10],
+            [0, 10],
+          ]) {
+            const car = new Car(spec)
+            const along = yard.turnRadius - gap
+            const r = attach(
+              car,
+              advanceStation(joint, joint.start, along, true),
+              lane,
+              speed,
+              route,
+              along > 0,
+            )
+            const before = car.heading
+            let turning = true
+            for (let i = 0; i < 4 / STEP && car.x > yard.east - 25; i++) {
+              if (Math.sin(car.heading - before) > 0.99) turning = false
+              const { x, z, groundSpeed } = car
+              r.drive(car, { ...neutral(), turn: +turning, gas: 1 }, wet, 1, STEP)
+              assert.ok(car.groundSpeed > 1)
+              assert.equal(r.height, yard.y)
+              assert.ok(Math.hypot(car.x - x, car.z - z) < groundSpeed * STEP + 0.03)
+              assert.ok(car.x <= x + 0.001)
+            }
+            assert.ok(r.onRails && car.x < yard.east - 24, spec.name + ' gap ' + gap)
+            assert.ok(Math.abs(car.z - yard.z) <= yard.crossingHalf)
+            assert.ok(Math.sin(car.heading - before) > 0.97)
+          }
+  }
+})
+
+test('Chase, wide and cockpit cameras stay continuous as the car moves from road to railway', () => {
+  for (const view of [0, 1, 2])
+    for (const [gap, speed, lane] of [
+      [9, 14, 0],
+      [0, 10, 0],
+      [13, 14, 3],
+    ]) {
+      const car = new Car(cars[0])
+      const along = yard.turnRadius - gap
+      const ride = attach(car, outside(along), lane, speed, track, along > 0)
+      const camera = new PerspectiveCamera(60, 16 / 9, 0.1, 1400)
+      const chase = new Chase(camera)
+      chase.view = view
+      chase.step(car, STEP, true)
+      const pos = camera.position.clone()
+      const q = camera.quaternion.clone()
+      let fov = camera.fov
+      for (let i = 0; i < 3 / STEP && car.x > yard.east - 28; i++) {
+        ride.drive(car, { ...neutral(), gas: 1, turn: +!ride.onRails }, 0, 0, STEP)
+        chase.step(car, STEP)
+        assert.ok(camera.position.distanceTo(pos) < 0.6)
+        assert.ok(camera.quaternion.angleTo(q) < 0.065)
+        assert.ok(Math.abs(camera.fov - fov) < 0.25)
+        pos.copy(camera.position)
+        q.copy(camera.quaternion)
+        fov = camera.fov
       }
-      assert.equal(r.railChoice, 'stopped', spec.name)
-      assert.equal(car.groundSpeed, 0)
-      assert.ok(Math.abs(yard.z - car.z - yard.stopDistance) < 2)
-      const z = car.z
-      for (let i = 0; i < 120; i++) r.drive(car, { ...neutral(), brake: 1 }, wet, 1, STEP)
-      assert.equal(car.z, z)
-      const approach = car.heading
-      r.drive(car, { ...neutral(), turn: 1 }, wet, 1, STEP)
-      assert.equal(r.railChoice, 'right')
-      assert.equal(car.groundSpeed, 0)
-      // The wheel must still be held as the driver sets off.
-      for (let i = 0; i < 5 / STEP && r.s < f.start + turnLength; i++) {
-        r.drive(car, { ...neutral(), gas: 1, turn: 1 }, wet, 1, STEP)
-        assert.ok(r.v <= crossingSpeed + 0.001)
-        if (Math.abs(r.s - f.start - turnLength / 2) < 1) assert.ok(car.wheelAngle > 0.25)
-        assert.equal(r.height, yard.y)
-      }
-      assert.ok(r.onRails && !r.railChoice)
-      assert.ok(Math.sin(car.heading - approach) > 0.99)
-      assert.ok(Math.abs(car.z - yard.z) < 4)
-      assert.ok(Math.abs(car.x - yard.east) < 9)
+      assert.ok(ride.onRails)
     }
 })
 
-test('A driver can release the brake and steer right in the pack without being pushed through the crossing', () => {
-  for (const [car, pace, delay, hold] of [
-    [0, 0, 0.31, 0.2],
-    [1, 1, 0.19, 0.14],
-    [2, 0, 0.39, 1],
-    [3, 2, 0.39, 1],
-  ]) {
-    const g = new Game()
-    g.route(railroadId)
-    g.select(car)
-    g.difficulty = pace
-    g.weather.preset = 1
-    g.start(true)
-    const player = g.player
-    const f = railRace.fork!
-    let cue = Infinity
-    let stopped = Infinity
-    for (let i = 0; i < 74 / STEP && !player.ride?.onRails; i++) {
-      const t = g.timer
-      const r = player.ride!
-      const distance = f.start - (r?.s ?? 0) - stopOffset
-      if (distance <= railBrakeDistance(player.groundSpeed, player.driveRatio, g.weather.water))
-        cue = Math.min(cue, t)
-      if (r?.railChoice === 'stopped' && !isFinite(stopped)) {
-        assert.equal(player.groundSpeed, 0)
-        stopped = t
-      }
-      const waiting = t - stopped - hold
-      g.tick({
-        ...neutral(),
-        gas: +(t < cue + delay || waiting > 0.3),
-        brake: +(t >= cue + delay && waiting < 0),
-        turn: +(waiting >= 0.08),
-      })
-    }
-    assert.ok(Number.isFinite(stopped) && player.ride?.onRails, player.spec.name)
-  }
+test('A motorway-speed flick cannot redirect the car ninety degrees across the tracks', () => {
+  const car = new Car(cars[1])
+  const r = attach(car, f.start - 1, 0, 75, track)
+  for (let i = 0; i < 100 && car.z < yard.z + 8; i++)
+    r.drive(car, { ...neutral(), gas: 1, turn: 1 }, 0, 1, STEP)
+  assert.ok(r.outside && !r.onRails && car.z > yard.z + 7)
+  assert.ok(car.groundSpeed > 70)
 })
 
 test('A car parked off-centre neither slides nor rotates, even at full lock', () => {
@@ -240,7 +248,7 @@ test('Hands off the steering leaves the lane alone, including between the two tr
       }
 })
 
-test('Stopping alone, cancelling, or turning from outside the box takes the road', () => {
+test('Steering at rest does not commit a driver to either route', () => {
   const car = new Car(cars[1])
   for (const [gap, turn] of [
     [stopOffset, 0],
@@ -252,7 +260,7 @@ test('Stopping alone, cancelling, or turning from outside the box takes the road
     r.drive(car, { ...neutral(), brake: 1, turn: turn === -1 ? 1 : turn }, 0, 0, STEP)
     if (turn === -1) r.drive(car, { ...neutral(), turn }, 0, 0, STEP)
     for (let i = 0; i < 6 / STEP && r.s <= f.start; i++) r.drive(car, { ...neutral(), gas: 1 }, 0, 0, STEP)
-    assert.ok(r.outside && !r.railChoice)
+    assert.ok(r.outside && !r.onRails)
   }
 })
 
@@ -325,11 +333,11 @@ test('Both crossings and the shortcut react to the actual carriages and recover 
     recoverSky(car)
     assert.ok(car.ride && !car.ride.air)
     assert.equal(car.ride.outside, wide && s > f.end - 10)
-    assert.ok(!car.ride.onRails && !car.ride.railChoice)
+    assert.ok(!car.ride.onRails)
     assert.ok(car.ride.s < s && car.ride.v > 0)
   }
 })
-test('A clear rail lap saves time even counting the stop, and rivals must also stop to enter', () => {
+test('Players and rivals can take a rolling shortcut and a clear run saves time', () => {
   const times = []
   for (const outside of [true, false]) {
     const g = new Game()
@@ -339,22 +347,22 @@ test('A clear rail lap saves time even counting the stop, and rivals must also s
     g.start(true)
     const pilot = new Pilot(g.circuit)
     const plan = { outside, straight: 61, braking: 8, line: 0, evading: false }
-    const parked = new Set<Car>()
+    const moving = new Set<Car>()
     const took = new Set<Car>()
     for (let i = 0; i < 240 / STEP && !g.lap.finish; i++) {
       g.tick(pilot.drive(g.player, g.rival, g.weather.water, 0.93, STEP, plan))
       for (const car of g.drivers) {
         const r = car.ride
         if (!r || r.air) continue
-        if (r.railChoice && car.groundSpeed === 0) parked.add(car)
         if (r.onRails && !took.has(car)) {
-          assert.ok(parked.has(car))
+          if (car.groundSpeed > 1) moving.add(car)
           took.add(car)
         }
       }
     }
     assert.equal(took.has(g.player), !outside)
-    assert.ok(g.soloRivals.some((bot) => took.has(bot.car)))
+    assert.equal(moving.has(g.player), !outside)
+    assert.ok(g.soloRivals.some((bot) => moving.has(bot.car)))
     assert.equal(g.lap.passed, g.circuit.gates.length)
     assert.ok(g.lap.finish)
     times.push(g.lap.finish)
@@ -405,6 +413,51 @@ test('A delayed approach pose stays on the road until a peer confirms the turn',
     if (!onTracks) assert.ok(Math.abs(g.rival.z - g.player.z - 6.4) < 0.01)
     else assert.ok(Math.abs(g.rival.z - g.player.z) < 0.01)
   }
+})
+
+test('Delayed 20 Hz updates keep a peer continuous through the right turn', () => {
+  const g = new Game()
+  g.route(railroadId)
+  g.start(true)
+  const room: Room = {
+    players: [null, null],
+    course: railroadId,
+    weather: 0,
+    lighting: 1,
+    pace: 1,
+    start: 0,
+    time: 0,
+    winner: -1,
+    gates: [1, 1],
+  }
+  const delay = 18 // 150 ms at 120 Hz
+  let tick = 0
+  const clock = () => 30000 + tick * STEP * 1000
+  const pending: Pose[] = []
+  const duel = new Duel(
+    0,
+    room,
+    clock,
+    (p) => pending.push(p),
+    () => {},
+  )
+  const r = attach(g.player, railRace.fork!.start - 5, 3, 14, railRace)
+  const peer = g.rival
+  for (; tick < 240; tick++) {
+    const input = { ...neutral(), gas: 1, turn: +!r.onRails }
+    r.drive(g.player, input, 0, 1, STEP)
+    g.lap.s = r.s
+    if (tick % 6 === 0) duel.publish(g.player, g.lap, input, true)
+    if (tick < delay) continue
+    if (tick % 6 === 0) duel.receive(pending.shift()!, clock() - 150)
+    const { x, z, heading } = peer
+    duel.predict(peer, g.aiLap, 0, STEP, false)
+    if (tick > delay) {
+      assert.ok(Math.hypot(peer.x - x, peer.z - z) < 0.45)
+      assert.ok(Math.abs(angle(peer.heading - heading)) < 0.07)
+    }
+  }
+  assert.ok(r.onRails && peer.ride?.onRails)
 })
 
 test('Every lap returns to the city with speed and the fifth finish wins', () => {

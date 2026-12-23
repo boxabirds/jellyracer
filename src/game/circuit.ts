@@ -93,7 +93,7 @@ export const courses = [
   {
     name: railroadName,
     key: 'railroad',
-    feature: 'Stop and turn · Save 2 km',
+    feature: 'Rails · Save 2 km',
     corners: trackCorners(railRace),
   },
 ]

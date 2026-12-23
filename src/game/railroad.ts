@@ -19,7 +19,9 @@ export const yard = {
   turnRadius: 8,
   stopLine: 10.8,
   stopDistance: 13,
-  stopZone: 26,
+  markings: 26,
+  crossingHalf: 5.21,
+  railHalf: 3.7,
   north: 140,
   beyond: 97,
   flare: 160,
@@ -36,15 +38,17 @@ export const saving = 2000
 export const turnLength = (Math.PI / 2) * yard.turnRadius
 export const crossingSpeed = 8.6
 export const stopOffset = yard.stopDistance - yard.turnRadius
-export function inStopZone(f: Fork, s: number) {
-  return s >= f.start - (yard.stopZone - yard.turnRadius) && s <= f.start
+// The through road and sleepers share the full crossing. Their lap
+// distances have different scales on either side of the junction.
+export function atRailTurn(f: Fork, s: number) {
+  return !!f.rail && s >= f.start && s <= f.start + (yard.turnRadius + yard.crossingHalf) * f.rail.ratio
 }
 
 // Leave time to react to the brake cue. The tyres can usually pull
 // 12–16 m/s² here, with less grip in rain and a taller ratio on boost.
 export function railBrakeDistance(speed: number, ratio: number, wet: number) {
   const decel = (11.4 + (0.062 * speed) / ratio) * (1 - 0.11 * wet) * ratio
-  return speed * 0.87 + (speed * speed) / (2 * decel) + 2
+  return speed * 0.61 + Math.max(0, speed * speed - 13 ** 2) / (2 * decel)
 }
 
 // The northern city spurs and their bends are equally far from a point on
@@ -81,7 +85,7 @@ export function railEdge(track: Skyway, s: number, outside: boolean, side: numbe
   // The same road carries straight on across the rails. Ease out both
   // kerbs on the approach and keep the train corridor entirely flat.
   const gap = Math.abs(d / (outside ? f.rail!.ratio : 1) - yard.turnRadius)
-  return gap >= 11.2 ? fullEdge : { width: Infinity, rise: smooth((gap - 6.2) / 5) }
+  return gap >= yard.stopLine + 5 ? fullEdge : { width: Infinity, rise: smooth((gap - yard.stopLine) / 5) }
 }
 
 // Each half of the loop is a crossing, an outward kick, a straight

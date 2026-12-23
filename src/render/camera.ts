@@ -136,7 +136,7 @@ export class Chase {
         ? smooth(1 + (ride.s - ride.track.exit) / 30)
         : 0
     if (ride && !merge) {
-      followSky(camera, car, this.far, this.inside, this.orbit, vibration, extraFov)
+      followSky(camera, car, this.far, this.inside, this.orbit, vibration, extraFov, this.heading, this.roll)
       return
     }
     if (this.inside) {

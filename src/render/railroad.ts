@@ -291,7 +291,7 @@ function crossing(group: T.Group, mat: T.Material, x: number) {
     from = channel + 0.16
   }
   for (const k of [-1, 1]) {
-    d.box(0, y + 0.054, k * 5.21, crossingHalf * 2, 0.037, 0.2, honey, 1.41)
+    d.box(0, y + 0.054, k * yard.crossingHalf, crossingHalf * 2, 0.037, 0.2, honey, 1.41)
     for (let i = -4; i <= 4; i++) {
       d.box(k * 7.64, y + 0.064, i * 1.18, 0.51, 0.034, 0.17, i % 2 ? honey : pearl, 1.42)
     }
@@ -333,8 +333,7 @@ function crossing(group: T.Group, mat: T.Material, x: number) {
   }
 }
 
-// Mark the actual braking area on the approach. Leave the crossing
-// panels themselves open so the route across the tracks reads as a road.
+// Show both routes before the crossing. Keep the tracks visible.
 function roadPaint(group: T.Group) {
   const ctx = canvas2d(768, 896)
   ctx.lineJoin = ctx.lineCap = 'round'
@@ -362,27 +361,20 @@ function roadPaint(group: T.Group) {
     ctx.stroke()
     ctx.fillText(right ? 'RAILS' : 'ROAD', x, 535, 315)
     if (right) {
-      ctx.fillStyle = '#e3204c'
-      ctx.beginPath()
-      ctx.roundRect(x - 160, 609, 320, 164, 26)
-      ctx.fill()
-      ctx.strokeStyle = ctx.fillStyle = '#fff7e4'
-      ctx.lineWidth = 7
-      ctx.stroke()
-      ctx.font = '1000 102px system-ui'
-      ctx.fillText('STOP', x, 728, 285)
+      ctx.font = '1000 80px system-ui'
+      ctx.fillText('−2 KM', x, 703, 307)
     }
   }
   ctx.lineWidth = 11
   ctx.strokeStyle = '#ffb838'
   ctx.setLineDash([48, 32])
   ctx.strokeRect(9, 15, 750, 865)
-  const depth = yard.stopZone - yard.stopLine
+  const depth = yard.markings - yard.stopLine
   const m = new T.Mesh(
     new T.PlaneGeometry(13.3, depth),
     new T.MeshBasicMaterial({ map: artTexture(ctx), transparent: true, depthWrite: false }),
   )
-  m.name = 'Stop and turn markings'
+  m.name = 'Rail shortcut arrows'
   m.position.set(east, y + 0.072, z - yard.stopLine - depth / 2)
   m.rotation.set(-pi / 2, pi, 0, 'YXZ')
   m.layers.set(ACTORS)
@@ -409,7 +401,7 @@ function sign(group: T.Group, mat: T.Material) {
     ctx.font = '1000 98px system-ui'
     ctx.fillText(k < 0 ? 'ROAD' : 'RAILS', x + 180, 116)
     ctx.font = 'bold 42px system-ui'
-    ctx.fillText(k < 0 ? 'EXTRA POWER-UPS' : 'STOP THEN RIGHT', x + 184, 175, 406)
+    ctx.fillText(k < 0 ? 'EXTRA POWER-UPS' : 'SAVE 2 KM', x + 184, 175, 406)
     ctx.strokeStyle = '#221540'
     ctx.lineWidth = 23
     ctx.lineJoin = ctx.lineCap = 'round'

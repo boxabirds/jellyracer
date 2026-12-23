@@ -60,7 +60,7 @@ Use nitro on the climb to Signal Bridge to get airborne over the crest. At lower
 
 The waterfront road has extra bottles every lap. There are 32 on Cruise, 24 on Sport and 16 on Pro, with glue, oil, smoke and Ice Blast in rotation. Use a charge when both slots for that power are full to make room for the next bottle. You can save charges for a shortcut on the next lap.
 
-For the **4.98 km rail lap**, watch for **Brake for rails** at the first crossing. Hold the brake (**S** or **↓**) until you reach 0 km/h inside the marked box. Hold right (**D** or **→**) as you accelerate, then straighten up on the tracks. On touchscreens, hold the right arrow and Gas together. Let go of the arrow before the crossing to continue straight. If you roll through, you stay on the waterfront road.
+For the **4.98 km rail lap**, slow to about 40–50 km/h as you reach the first crossing. Turn right (**D** or **→**) as you drive over the first rail, then straighten up when you’re facing along the tracks. On a phone, use the right arrow and Gas. You can take the turn without stopping. If you come in too fast, take the waterfront route and try the turn next lap.
 
 You can switch tracks to dodge a train. Steer right at the second crossing to rejoin the road. A hit on the rails sends you back before the first crossing. A hit on the road sends you back along the approach to that crossing. After both routes merge, go straight at the Sakura Quay sign. Follow the arrows through the market and cross the line for the next lap.
 

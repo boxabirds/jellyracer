@@ -18,16 +18,7 @@ import {
 import { angle, clamp, damp, smooth } from './math.ts'
 import { advanceStation, beltVelocity, factoryLanding, onFork, roadMetres, type Fork } from './candy.ts'
 import { driftSpeed, hairpin, snowAt, snowLine } from './snow.ts'
-import {
-  crossingSpeed,
-  inStopZone,
-  nextTrain,
-  railEdge,
-  stopOffset,
-  trainContact,
-  turnLength,
-  yard,
-} from './railroad.ts'
+import { crossingSpeed, atRailTurn, nextTrain, railEdge, trainContact, turnLength, yard } from './railroad.ts'
 import { bankHeight } from './terrain.ts'
 import { floatTime, gravity, openWater, WaterEntry } from './harbour.ts'
 
@@ -98,8 +89,7 @@ export function speedPlan(
       desired = Math.min(desired, Math.sqrt(64 ** 2 + 2 * braking * 8 * Math.max(0, sec.start - s - 23)))
     }
     if (track.railroad) {
-      // The turns at the ends of the rails exist only for a driver who
-      // stopped. Through traffic has a straight level crossing ahead.
+      // Through traffic has a straight level crossing ahead.
       if (split?.rail && sec.start >= split.start && sec.end <= split.end) continue
       const target = Math.sqrt(sec.radius * 12.55) * pace
       const left = roadMetres(split, sec.start, outside) - roadMetres(split, s, outside)
@@ -174,9 +164,6 @@ export class Ride {
   u: number
   du = 0
   outside = false
-  // A stop only grants permission to take the rails. A steering input
-  // is sampled continuously until the driver actually leaves the road.
-  railChoice?: 'stopped' | 'right'
   get onRails() {
     const f = this.track.fork
     return !!f?.rail && !this.outside && this.s > f.start && this.s < f.end
@@ -298,7 +285,6 @@ export class Ride {
   transfer(car: Car, track: Skyway, s: number) {
     this.track = track
     this.s = s
-    this.railChoice = undefined
     this.outside = false
     this.point = track.at(s)
     this.pose(car)
@@ -590,8 +576,8 @@ export class Ride {
     }
   }
 
-  // Both driver motion and contact pushes have to use the same crossing
-  // rule. Reversing from the far side always rejoins the waterfront road.
+  // Crossing the approach line continues straight. The road still
+  // opens onto the railway for the entire width of the crossing.
   advance(metres: number, turn = 0) {
     const f = this.track.fork
     const prev = this.s
@@ -602,13 +588,12 @@ export class Ride {
       const forward = prev <= f.start && this.s > f.start
       const backward = prev >= f.end && this.s < f.end
       if (forward || backward) {
-        this.outside = !forward || this.railChoice !== 'right' || turn <= 0.32
-        if (this.outside) this.s = advanceStation(f, prev, metres, true)
+        this.outside = true
+        this.s = advanceStation(f, prev, metres, true)
       }
     } else if (!onFork(f, prev)) {
       this.outside = Math.abs(turn) > 0.28 ? turn < 0 : this.u + this.du * 0.23 < 0
     }
-    if (this.railChoice && !inStopZone(f, this.s)) this.railChoice = undefined
   }
 
   // The two road meshes overlap at the Y joints. Sliding across their
@@ -642,6 +627,71 @@ export class Ride {
     this.outside = wide
   }
 
+  // On the shared crossing the road and railway use perpendicular
+  // coordinates. A peer can reach the seam a packet early or late, so
+  // convert either way without changing world position or momentum.
+  switchRailFrame() {
+    const f = this.track.fork!
+    const offset = this.u
+    const forward = this.v
+    if (this.outside) {
+      this.u = yard.z - this.point.pos.z
+      this.s = f.start + turnLength + offset - yard.turnRadius
+      this.v = this.du
+      this.du = -forward
+      this.yaw -= Math.PI / 2
+    } else {
+      this.u = yard.east - this.point.pos.x
+      this.s = advanceStation(f, f.start, yard.turnRadius - offset, true)
+      this.v = -this.du
+      this.du = forward
+      this.yaw += Math.PI / 2
+    }
+    this.outside = !this.outside
+    this.point = this.track.at(this.s, this.outside)
+  }
+
+  // On the level crossing the car can point anywhere between the road
+  // and the sleepers. Integrate the turn on the flat, then express the
+  // same position and momentum along the rails when the car leaves the road.
+  private crossTracks(car: Car, input: Controls, wet: number, grip: number, dt: number) {
+    const f = this.track.fork!
+    const speed = Math.hypot(this.v, this.du)
+    const heading = speed > 0.1 ? Math.atan2(this.du, this.v) : this.yaw
+    const lock = this.steering
+    car.heading = car.yaw = car.vx = 0
+    car.vz = -speed
+    car.step({ ...input, gas: input.gas * (1 - 0.62 * Math.abs(lock) * smooth((speed - 4) / 6)) }, wet, dt)
+    // Wheelbase limits the tightest possible turn. At speed it takes
+    // more tyre force to make the same radius, especially on wet rails.
+    const radius = (2 * car.spec.axle) / Math.tan(0.71 + 0.35 * (car.spec.steer - 1))
+    const demand = (speed * speed * lock) / radius
+    const limit = car.glued ? speed * 4.5 : grip * (input.drift ? 2 : 3.22)
+    const lateral = clamp(demand, -limit, limit)
+    const turn = clamp(heading + (lateral * dt) / Math.max(0.1, speed), -0.61, Math.PI / 2)
+    const v = Math.max(0, -car.vz - speed * 0.046 * dt)
+    this.v = v * Math.cos(turn)
+    this.du = v * Math.sin(turn)
+    const yawStep = Math.min(4.5, v / 2.4) * dt
+    this.yaw += clamp(turn - this.yaw, -yawStep, yawStep)
+    this.u += this.du * dt
+    this.s = advanceStation(f, this.s, this.v * dt, true)
+    this.point = this.track.at(this.s, true)
+    const offset = yard.z - this.point.pos.z
+    if (this.u >= yard.turnRadius && this.du > this.v && Math.abs(offset) <= yard.crossingHalf) {
+      this.switchRailFrame()
+    } else if (this.u > deckHalfWidth - 0.49) {
+      this.u = deckHalfWidth - 0.49
+      if (offset > yard.crossingHalf) this.du = 0
+    }
+    car.ay = clamp(lateral, -25, 25)
+    this.roll = this.pitch = 0
+    this.pose(car)
+    car.speed = v
+    car.lateral = 0
+    return false
+  }
+
   // Run the car's clutch, tyres, differential, roll and dampers on the
   // tangent plane. Resolve weight and the acceleration of that plane in
   // its local basis. A positive normal load is required for contact.
@@ -654,35 +704,20 @@ export class Ride {
       return false
     }
     const fork = this.track.fork
-    const rail = fork?.rail && this.onRails
-    const box = fork?.rail && inStopZone(fork, this.s)
-    // A little trail braking helps a driver holding the pedal on the
-    // cue reach the painted box. Never apply the brakes for them or
-    // make a late stop possible by increasing grip.
-    if (fork?.rail && this.s < fork.start - stopOffset && input.brake >= 0.95 && this.v > 2) {
-      const gap = fork.start - stopOffset - this.s
-      const pressure = (this.v * this.v) / (26 * car.driveRatio * gap)
-      if (pressure > 0.28 && pressure < 1) input = { ...input, brake: Math.max(0.36, pressure) }
-    }
-    // The normal brake pedal doubles as reverse. In the approach hold
-    // zero while braking, including when the car is still sliding sideways.
-    const stopping = box && input.brake > 0 && Math.abs(this.v) <= 0.45
-    const parked = box && (this.v === 0 || stopping) && Math.abs(this.du) < 0.6
-    if (parked) {
-      this.v = this.du = 0
-      if (!car.frozen) this.railChoice = 'stopped'
-    }
-    if (this.railChoice) this.railChoice = input.turn > 0.32 && !car.frozen ? 'right' : 'stopped'
-    const holding = stopping || (parked && (!input.gas || !!car.frozen))
-    const entering = this.railChoice === 'right' || (rail && this.s < fork.start + turnLength)
-    const toExit = rail ? fork.end - this.s - turnLength : Infinity
-    const crossing = (rail && this.s < fork.start + turnLength) || toExit <= 0
-    const turning = entering || crossing
-    const limit = entering ? crossingSpeed : Math.sqrt(crossingSpeed ** 2 + 2 * 11 * Math.max(0, toExit))
+    const rail = this.onRails
+    // The brake pedal doubles as reverse. Keep a driver waiting for
+    // a train stationary while the pedal remains down.
+    const waiting = fork?.rail && this.s <= fork.start && yard.z - car.z <= yard.markings
+    const holding = waiting && input.brake > 0 && Math.abs(this.v) <= 0.45
+    const parked = waiting && (this.v === 0 || holding) && Math.abs(this.du) < 0.6
+    if (parked) this.v = this.du = 0
+    const toExit = rail ? fork!.end - this.s - turnLength : Infinity
+    const turning = rail && (this.s < fork!.start + turnLength || toExit <= 0)
+    const limit = Math.sqrt(crossingSpeed ** 2 + 2 * 11 * Math.max(0, toExit))
     if (holding) input = { ...input, gas: 0, brake: 0, drift: false }
     // Bleed off speed before the second crossing. Its right-angle exit
     // feeds the one-way return road, with no bank or flyover.
-    if (!entering && this.v > limit - 0.15 && this.v > crossingSpeed) {
+    if (this.v > limit - 0.15 && this.v > crossingSpeed) {
       input = { ...input, gas: 0, brake: 1, drift: false }
     }
     const p = this.point
@@ -727,7 +762,16 @@ export class Ride {
       (1 - 0.16 * film * smooth((Math.abs(speed) - 9) / 39)) *
       contact *
       car.gripScale
-    this.steering = car.frozen ? 0 : damp(this.steering, input.turn, 11.2, dt)
+    const crossing = fork && this.outside && atRailTurn(fork, this.s)
+    this.steering = car.frozen ? 0 : damp(this.steering, input.turn, crossing ? 18 : 11.2, dt)
+    if (
+      crossing &&
+      yard.z - car.z <= yard.crossingHalf + car.spec.axle &&
+      this.v >= 0 &&
+      (input.turn > 0 || this.yaw > 0.01 || this.du > 0.1)
+    ) {
+      return this.crossTracks(car, input, water, grip, dt)
+    }
     // Flick the rear into a hairpin, then keep driving the front wheels
     // along the tangent. Countersteering opens the arc. Releasing the
     // handbrake straightens the car before the next acceleration zone.
@@ -796,7 +840,7 @@ export class Ride {
     if (holding) {
       this.v = 0
       this.du = parked ? 0 : damp(this.du, 0, 10, dt)
-      car.brake = stopping ? 1 : 0
+      car.brake = 1
     }
     if (this.v > limit) {
       this.v = limit
@@ -834,12 +878,18 @@ export class Ride {
     // road to the rail bed. Do not clip a wide turn by metres in one tick.
     const roadEdge = deckHalfWidth - 0.49
     const edge = this.onRails
-      ? roadEdge - (roadEdge - 3.7) * smooth((this.s - fork!.start - turnLength) / 16)
+      ? yard.crossingHalf -
+        (yard.crossingHalf - yard.railHalf) * smooth((this.s - fork!.start - turnLength) / 16)
       : roadEdge
     if (fork && !fork.rail && level && Math.abs(this.u) > inner) this.crossSeam(fork, edge)
     const side = Math.sign(this.u)
     const lip = this.lip
-    if (Math.abs(this.u) > edge) {
+    if (this.onRails && Math.abs(this.u) > edge) {
+      // A sleeper edge scrubs the outward slip. There is no raised
+      // guardrail here to throw the car back into the opposite track.
+      this.u = side * edge
+      if (side * this.du > 0) this.du = 0
+    } else if (Math.abs(this.u) > edge) {
       // Candyworks shelters the belts from rain, but its walls are well
       // beyond the edge of the deck. Only a real tunnel contains a car.
       const wall =
@@ -920,28 +970,13 @@ export function skyPilot(car: Car, other: Car | null, pace: number, plan?: Racin
   }
   const fork = r.track.fork
   if (fork?.rail) {
-    // A rail-bound rival has to brake to a standstill and steer just
-    // like a human. Missing the line commits it to the waterfront.
-    const gap = fork.start - r.s - stopOffset
-    if (r.s <= fork.start && gap < 255 && (plan?.outside === false || r.railChoice === 'right')) {
-      // Leave space for a driver braking ahead to stop and turn. A
-      // second car can wait in the same box, one car length back.
-      const lead = other?.ride
-      const queue =
-        lead &&
-        lead.track === r.track &&
-        !lead.air &&
-        !lead.outside &&
-        lead.s > r.s &&
-        lead.s < fork.start + turnLength &&
-        lead.s - r.s < 44 &&
-        (lead.railChoice || other.brake > 0.2 || lead.v < 12)
-      aim = plan?.line ?? 0
-      const remaining = queue ? gap - 6.2 : gap
-      if (r.railChoice && (!queue || r.railChoice === 'right'))
-        return { turn: 1, gas: 1, brake: 0, drift: false }
-      if (remaining < 2.5 || r.railChoice) return { turn: 0, gas: 0, brake: queue ? 0.9 : 1, drift: false }
-      target = Math.min(target, Math.sqrt(2 * 9.3 * remaining) - 3.6)
+    const gap = fork.start - r.s
+    if (plan?.outside === false && gap >= 0 && gap < 280) {
+      aim = plan.line
+      target = Math.min(target, Math.sqrt(11 ** 2 + 2 * 9.3 * Math.max(0, gap - 4)))
+      if (gap < 1.5) return { turn: 1, gas: 0.48, brake: 0, drift: false }
+    } else if (r.outside && atRailTurn(fork, r.s) && (plan?.outside === false || r.yaw > 0.46)) {
+      return { turn: 1, gas: 0.48, brake: 0, drift: false }
     } else if (r.onRails) {
       if (r.s < fork.start + turnLength || r.s > fork.end - turnLength - 1)
         return { turn: 1, gas: 1, brake: 0, drift: false }

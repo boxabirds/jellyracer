@@ -2,6 +2,7 @@ import type { Car, Controls } from '../game/physics.ts'
 import type { Progress } from '../game/circuit.ts'
 import type { Action } from '../game/pickups.ts'
 import { angle, clamp } from '../game/math.ts'
+import { turnLength } from '../game/railroad.ts'
 import { Ride, chamfer, flightGravity, pitchRate, rollRate } from '../game/ride.ts'
 import { advanceStation, onFork } from '../game/candy.ts'
 import { trackFor, trackId } from '../game/skyway.ts'
@@ -122,6 +123,21 @@ export class Duel {
     const s = advanceStation(fork, p[14], air ? 0 : p[16] * lag, !!road)
     let r = car.ride?.track === track ? car.ride : undefined
     if (r) r.drive(car, input, wet, this.room.pace, dt)
+    // The east crossing is continuous in world space, but the road and
+    // railway report perpendicular coordinates. Blend in the same frame
+    // even if prediction crossed the joint a few packets early or late.
+    if (
+      r &&
+      fork?.rail &&
+      !air &&
+      !r.air &&
+      r.outside !== !!road &&
+      s >= fork.start &&
+      r.s >= fork.start &&
+      Math.max(s, r.s) < fork.start + turnLength + 12
+    ) {
+      r.switchRailFrame()
+    }
     const snap = !r || Math.abs(r.s - s) > 6 || !!r.air !== air || r.jump !== jump || !!r.crest !== crest
     // The last airborne packets can arrive after the predicted entry.
     // Applying their ballistic velocity again drives the car underwater.

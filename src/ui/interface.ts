@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu'
 import type { Sound } from '../audio/sound.ts'
 import { cars } from '../game/cars.ts'
-import { nextTrain, railBrakeDistance, stopOffset, turnLength, yard } from '../game/railroad.ts'
+import { atRailTurn, nextTrain, railBrakeDistance, turnLength, yard } from '../game/railroad.ts'
 import { belts } from '../game/candy.ts'
 import { braking } from '../game/circuit.ts'
 import { arcade } from '../game/mall.ts'
@@ -1090,28 +1090,19 @@ export class Interface {
         this.direction('straight', false, 'SAKURA QUAY', Math.max(0, skyway.exit - s), false)
         return
       }
-      if (s <= start && r && start - s < 510) {
-        const distance = start - s - stopOffset
-        const train = nextTrain(yard.east, time) < 3.5
-        if (r.railChoice) {
-          const right = r.railChoice === 'right'
-          this.direction(
-            'turn',
-            false,
-            train ? 'TRAIN NEAR' : right ? 'RAILS · SAVE 2 KM' : 'RAIL SHORTCUT',
-            right ? (train ? 'Check tracks' : 'Hold right + gas') : 'Right + gas',
-            train,
-            'tracks',
-          )
-          return
-        }
+      if (r && ((s <= start && start - s < 510) || (r.outside && atRailTurn(skyway.fork, s)))) {
+        const distance = yard.z - player.z
+        const train = nextTrain(yard.east, time) < 3.5 && distance < 45
         const braking =
-          distance <= railBrakeDistance(player.groundSpeed, player.driveRatio, this.game.weather.water)
-        const label =
-          train && distance < 45
-            ? 'TRAIN NEAR'
+          player.groundSpeed > 15 &&
+          distance - yard.turnRadius <=
+            railBrakeDistance(player.groundSpeed, player.driveRatio, this.game.weather.water)
+        const label = train
+          ? 'TRAIN NEAR'
+          : distance < 17
+            ? 'SAVE 2 KM'
             : braking
-              ? 'BRAKE FOR RAILS'
+              ? 'SLOW FOR RAILS'
               : 'SAVE 2 KM · ' + Math.round(distance) + ' m'
         this.direction('fork', false, label, '', braking || train, 'rail')
         return
@@ -1376,7 +1367,7 @@ export class Interface {
         const options = document.createElement('span')
         options.className = 'beltOptions'
         options.innerHTML =
-          belt === 'rail' ? '<b>↑ Power-ups</b><b>Stop → Rails</b>' : '<b>← Fast</b><b>Short →</b>'
+          belt === 'rail' ? '<b>↑ Power-ups</b><b>Rails →</b>' : '<b>← Fast</b><b>Short →</b>'
         byId('nextTurn').replaceChildren(caption, options)
       } else byId('nextTurn').replaceChildren(caption, detail)
       this.lastUI = id

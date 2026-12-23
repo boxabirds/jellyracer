@@ -168,6 +168,7 @@ try {
       const events = game.onEvent
       const hits = []
       const rewards = new Set()
+      let minCrossingSpeed = Infinity
       let took,
         respawns = 0
       game.onEvent = (event, strength, source, other) => {
@@ -177,11 +178,12 @@ try {
         events(event, strength, source, other)
       }
       const fork = game.circuit.track.fork
+      const east = game.circuit.track.at(fork.start).pos.x
       window.advance = async (s) => {
         let n = 0
         while (
           game.mode !== 'results' &&
-          (s === 'stop' ? !car.ride?.railChoice : (s > 0 && game.mode === 'countdown') || game.lap.s < s)
+          (s === 'turn' ? car.x > east - 4 : (s > 0 && game.mode === 'countdown') || game.lap.s < s)
         ) {
           if (++n > 33000) throw Error('Stalled at ' + game.lap.s)
           plan.railTime = game.railTime
@@ -191,6 +193,9 @@ try {
               : { gas: 0, brake: 0, turn: 0, drift: false }
           if (car.ride?.air) input.turn = 0
           game.tick(input)
+          if (car.ride && car.ride.s >= fork.start - 40 && car.ride.s <= fork.start + 28) {
+            minCrossingSpeed = Math.min(minCrossingSpeed, car.groundSpeed)
+          }
           if (car.ride && !car.ride.air && car.ride.s > fork.start + 115 && car.ride.s < fork.end - 100)
             took = car.ride.outside
         }
@@ -208,7 +213,7 @@ try {
           x: Math.round(car.x),
           z: Math.round(car.z),
           took,
-          choice: car.ride?.railChoice,
+          minCrossingSpeed,
           rewards: [...rewards].sort(),
           hits,
           respawns,
@@ -246,20 +251,19 @@ try {
     await drive(bridge + 201, 'hill')
     const fork = await drive(start - 129, 'choice')
     assert.match(fork.instruction, /Power-ups.*Rails/i)
+    assert.doesNotMatch(fork.instruction, /stop/i)
     if (outside) {
       const crossing = await drive(start + 1.65, 'east')
       assert.ok(crossing.speed > 30 && Math.abs(crossing.z - yard.z) < 2)
       await drive(start + 8, 'first-bottle')
     } else {
-      await drive(start - 29, 'approach')
-      const stop = await drive('stop', 'stop')
-      assert.equal(stop.speed, 0)
-      assert.equal(stop.choice, 'stopped')
-      assert.match(stop.instruction, /Right \+ gas/i)
-      await drive(start - 1, 'launch')
-      await drive(start + turnLength / 2, 'turn')
+      const approach = await drive(start - 29, 'approach')
+      await drive(start - 1, 'crossing')
+      const turn = await drive('turn', 'turn')
+      assert.ok(Math.abs(turn.z - yard.z) <= yard.crossingHalf)
       const tracks = await drive(start + turnLength + 8, 'east')
-      assert.ok(Math.abs(Math.cos(tracks.heading - stop.heading)) < 0.15)
+      assert.ok(tracks.minCrossingSpeed > 1)
+      assert.ok(Math.abs(Math.cos(tracks.heading - approach.heading)) < 0.15)
       assert.ok(Math.abs(tracks.z - yard.z) < 4)
     }
     const chosen = await drive(start + 125, 'entry')

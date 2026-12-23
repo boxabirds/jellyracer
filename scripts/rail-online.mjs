@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { newCode } from '../src/net/protocol.ts'
 import { Circuit } from '../src/game/circuit.ts'
 import { layout } from '../src/game/pickups.ts'
-import { crossingSpeed, railroadId, stopOffset, turnLength } from '../src/game/railroad.ts'
+import { railroadId, turnLength } from '../src/game/railroad.ts'
 
 const origin = new URL(process.env.URL || 'http://127.0.0.1:8787').origin
 const circuit = new Circuit(railroadId)
@@ -138,24 +138,25 @@ try {
     assert.equal(peer.oil.pose[14], oil.s)
   }
   const { start: junction } = circuit.track.fork
-  const waiting = pose(junction - stopOffset, 1, false, 0, 1)
+  const approach = pose(junction + 0.25, 1, true, 13, 1)
   const peers = seats.slice(0, 3)
-  seats[3].send({ type: 'pose', start, pose: waiting })
-  await waitFor(() => peers.every((s) => s.poses[3]?.[14] === waiting[14]))
+  seats[3].send({ type: 'pose', start, pose: approach })
+  await waitFor(() => peers.every((s) => s.poses[3]?.[14] === approach[14]))
   for (const s of peers) {
-    assert.equal(s.poses[3][16], 0)
+    assert.equal(s.poses[3][16], 13)
+    assert.equal(s.poses[3][23], 3)
     assert.equal(s.poses[3][10], 1)
   }
   await delay(210)
-  const rail = pose(junction + turnLength + 2, 1, false, crossingSpeed)
+  const rail = pose(junction + turnLength + 2, 1, false, 12)
   seats[3].send({ type: 'pose', start, pose: rail })
   await waitFor(() => peers.every((s) => s.poses[3]?.[14] === rail[14]))
   for (const s of peers) {
     assert.equal(s.poses[3][23], 0)
-    assert.ok(Math.sin(s.poses[3][2] - waiting[2]) > 0.999)
+    assert.ok(Math.sin(s.poses[3][2] - approach[2]) > 0.999)
   }
   console.log(
-    'Four WebSockets agree on the five-lap grid, first gate, Ice Blast, waterfront oil and a stopped right turn at',
+    'Four WebSockets agree on the five-lap grid, first gate, Ice Blast, waterfront oil and a rolling right turn at',
     origin,
   )
 } finally {

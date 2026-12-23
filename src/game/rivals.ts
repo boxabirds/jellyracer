@@ -306,9 +306,8 @@ export class Rival implements Driver, RacingLine {
     this.braking = profile.braking[level] * (onDeck ? car.driveRatio : Math.min(2.24, car.driveRatio))
     const gridLine = gridLanes[this.slot] * smooth((56 - lap.s) / 38)
     this.line = lap.round === 1 && lap.s < 56 ? gridLine : !bend ? this.seekBottle(field, time) : 0
-    // On the wide station approach keep the three grid lanes separate
-    // until everyone has passed the braking zone. A driver stopping
-    // in the centre needs room on either side for through traffic.
+    // Separate the grid lanes so a driver turning onto the railway
+    // leaves room for through traffic.
     if (onDeck?.track.fork?.rail && onDeck.s <= onDeck.track.fork.start)
       this.line = clamp(gridLanes[this.slot] * 1.5, -3.6, 6.1)
     let corner = (onDeck ? profile.deck : profile.corner)[level] * visibility

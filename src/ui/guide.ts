@@ -134,7 +134,7 @@ export function guide(game: Game) {
                   ' Rejoin the yellow route and cross each gate in order.'
                 : 'Drive back to the yellow route and cross the pink gate.'
               : game.circuit.track?.railroad
-                ? 'Each lap starts and finishes at Sakura Quay. Go straight for power-ups or stop and hold right with the throttle to save 2 km on the rails. Watch for trains. After the second crossing, continue straight back to the city.'
+                ? 'Each lap starts and finishes at Sakura Quay. Go straight for power-ups or slow down and turn right at the crossing to save 2 km on the rails. Watch for trains. After the second crossing, continue straight back to the city.'
                 : game.circuit.track?.candy
                   ? 'Boost on the 600 m straight. Turn left into Candyworks. Choose mint on the left (+9 m/s) or pink on the right (−6 m/s, 80 m shorter). ' +
                     [
