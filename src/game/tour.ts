@@ -130,7 +130,7 @@ export class Tour {
     const street = !circuit.track && !circuit.mall
     const station =
       circuit.track?.entry ?? (circuit.mall ? mall.grid.z - arcade.front + 20 : circuit.gates[0].s)
-    const goal = circuit.track?.closed ? circuit.track.approach.entry : circuit.sample(station)
+    const goal = circuit.sample(station)
     const { heading } = goal
     const lead = street ? cornerRadius : 36
     const before = { x: goal.x - lead * Math.sin(heading), z: goal.z + lead * Math.cos(heading) }

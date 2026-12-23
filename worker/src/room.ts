@@ -150,18 +150,6 @@ export function crosses(route: Circuit, next: number, pose: Pose, elapsed: numbe
   const dx = pose[0] - gate.x
   const dz = pose[1] - gate.z
   const skyway = route.track
-  if (skyway && skyway.closed && gate.s === skyway.exit) {
-    // An intermediate lap wraps the ride before the client publishes.
-    const d = pose[14] ?? -100
-    return (
-      pose.length === 24 &&
-      pose[23] === 0 &&
-      pose[16] > 0 &&
-      ((d >= 0 && d < 3.8) || Math.abs(d - gate.s) < 3.8) &&
-      Math.hypot(dx, dz) < 12 &&
-      Math.abs(pose[18] - skyway.at(0).pos.y) < 9
-    )
-  }
   if (skyway && gate.s > skyway.entry && gate.s < skyway.exit) {
     return (
       pose.length === 24 &&

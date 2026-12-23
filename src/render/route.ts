@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import { railroadTrack } from '../game/skyway.ts'
 import { align } from './aerial.ts'
 import { attribute, positionGeometry, uniform } from 'three/tsl'
 import { FX, ACTORS, material, shader, artTexture, canvas2d } from './gpu.ts'
@@ -136,6 +137,7 @@ export class RaceLine {
   private sign: T.Mesh
   private end: T.Mesh
   private nextLap: T.Mesh
+  private cityExit: T.Mesh
   private turn: T.Mesh
   private stripe: T.Mesh
   private group = new T.Group()
@@ -183,6 +185,10 @@ export class RaceLine {
     this.end = flag(6.512, 1.153, sign('FINISH'))
     this.nextLap = flag(6.512, 1.153, sign('NEXT LAP'))
     this.turn = flag(11.2, 2.84, chevrons())
+    this.cityExit = flag(14.5, 2.56, sign('↑  SAKURA QUAY'))
+    const junction = railroadTrack.at(railroadTrack.cityExit)
+    this.cityExit.position.set(junction.pos.x, junction.pos.y + 6.8, junction.pos.z + 38)
+    this.group.add(this.cityExit)
     const check = material('Start line', shader(strip, positionGeometry, attribute('uv', 'vec2')))
     check.depthWrite = false
     check.transparent = true
@@ -202,7 +208,7 @@ export class RaceLine {
     const { path } = game.rejoin,
       mesh = this.detour
     mesh.visible = path.length > 1
-    this.path.visible = !mesh.visible && !game.circuit.track?.closed
+    this.path.visible = !mesh.visible
     if (!mesh.visible) return
     const pose = this.pose
     let total = 0,
@@ -245,6 +251,7 @@ export class RaceLine {
     }
     const { viewLap: lap, circuit } = game,
       goal = lap.goal
+    this.cityExit.visible = !!circuit.track?.railroad
     this.drawReturn(game)
     const plan = braking(lap, game.viewCar, game.weather.water)
     this.state.value.set(
@@ -257,7 +264,7 @@ export class RaceLine {
       ahead = lap.passed === 0 ? 3.5 : 0
     this.stripe.position.set(
       start.x + Math.sin(start.heading) * ahead,
-      circuit.track?.closed ? circuit.track.at(0).pos.y + 0.069 : 0.038,
+      0.038,
       start.z - Math.cos(start.heading) * ahead,
     )
     this.stripe.rotation.y = -start.heading

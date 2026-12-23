@@ -1,6 +1,17 @@
 import { advanceStation, onFork } from './candy.ts'
-import type { Circuit } from './circuit.ts'
-import { onTrack, trackFor, trackId, type Axis, type Skyway } from './skyway.ts'
+import { Circuit } from './circuit.ts'
+import {
+  onTrack,
+  trackFor,
+  trackId,
+  highways,
+  railRace,
+  railroadTrack,
+  stationEntry,
+  stationExit,
+  type Axis,
+  type Skyway,
+} from './skyway.ts'
 import type { Pose } from '../net/protocol.ts'
 
 export const powers = ['Glue', 'Oil slick', 'Smoke', 'Ice Blast'] as const
@@ -51,13 +62,16 @@ export const loadout = () => ({ stock: powers.map(() => 0), collected: [] as num
 export type Loadout = ReturnType<typeof loadout>
 export const spent = (kit: Loadout, id: number) => !!(kit.collected[id >> 5] & (1 << (id & 31)))
 
-export function layout(circuit: Circuit, difficulty: number) {
+export function layout(circuit: Circuit, difficulty: number, roam = false) {
   const result: Pickup[] = []
   const track = circuit.track
   const spacing = [130, 220, 365][difficulty]
   function place(s: number, ice: boolean) {
+    // Leave room in the inventory for the harbour's four kinds of
+    // pickup. The outbound road gives at most two before the choice.
+    if (track?.stationStart && s < track.fork!.start && (ice || s < track.fork!.start - 2 * spacing)) return
     const deck = !!track && s >= track.entry && s < track.exit
-    if (track?.fork && s > track.fork.start - (track.closed ? 32 : 60) && s < track.fork.end + 15) return
+    if (track?.fork && s > track.fork.start - (track.railroad ? 32 : 60) && s < track.fork.end + 15) return
     const p = deck ? track.at(s) : undefined
     // Don't put refills out of reach on a jump or inside a stunt.
     if (p && (p.up.y < 0.83 || p.section.kind === 'roll' || p.section.kind === 'loop')) return
@@ -110,6 +124,32 @@ export function layout(circuit: Circuit, difficulty: number) {
         id: result.length,
         kind: (i % powers.length) as Power,
       })
+    }
+  }
+  if (roam) {
+    // In free roam the yard and its connecting roads are separate
+    // surfaces. Translate race stations once, for clients and the room.
+    for (const road of highways) {
+      if (track === road) continue
+      for (const item of layout(new Circuit(trackId(road)), difficulty))
+        if (item.deck) result.push({ ...item, id: result.length })
+    }
+    for (const item of result) {
+      if (item.road !== trackId(railRace)) continue
+      const road =
+        item.s < railRace.entry + stationEntry.exit
+          ? stationEntry
+          : item.s >= railRace.cityExit
+            ? stationExit
+            : railroadTrack
+      item.road = trackId(road)
+      item.s -=
+        road === stationEntry
+          ? railRace.entry
+          : road === stationExit
+            ? railRace.cityExit
+            : railRace.stationStart
+      if (item.s < 0) item.s += railroadTrack.exit
     }
   }
   return result

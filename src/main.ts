@@ -20,7 +20,7 @@ import { residents, wardrobe, type Visitor } from './render/crowd.ts'
 import { sculta } from './render/mesh.ts'
 import { Chase } from './render/camera.ts'
 import { cars } from './game/cars.ts'
-import { highways } from './game/skyway.ts'
+import { highways, railroadTrack } from './game/skyway.ts'
 import { courses } from './game/circuit.ts'
 import { Game } from './game/game.ts'
 import { powers } from './game/pickups.ts'
@@ -61,7 +61,9 @@ async function main() {
   const cabin = await cabinReady
   const valley = await landscape
   const assets = { cab: await taxi, visitors }
-  const districts = highways.map((road) => buildSkyline(stage, world.mat, world.tiles, road, valley, assets))
+  const districts = highways.map((road) =>
+    buildSkyline(stage, world.mat, world.tiles, road.railroad ? railroadTrack : road, valley, assets),
+  )
   stage.bake()
   const sprinkle = celebration(stage)
   const effects = new Effects(stage)

@@ -5,7 +5,7 @@ import { arcade } from '../game/mall.ts'
 import type { Game } from '../game/game.ts'
 import { distance, TAU } from '../game/math.ts'
 import { services, trainAt, yard } from '../game/railroad.ts'
-import { roads } from '../game/skyway.ts'
+import { roads, railroadTrack } from '../game/skyway.ts'
 import { bankZ } from '../game/valley.ts'
 
 export function district(x: number, z: number) {
@@ -24,46 +24,48 @@ export class Minimap {
   g: CanvasRenderingContext2D
   roads = new Path2D()
   route = new Path2D()
-  decks = roads.map((track) => {
-    const path = new Path2D()
-    const bounds = new DOMRect()
-    let left = Infinity,
-      top = Infinity,
-      right = -Infinity,
-      bottom = -Infinity
-    for (const { s, pos } of track.points) {
-      if (s < track.entry || s > track.exit) continue
-      left = Math.min(left, pos.x)
-      top = Math.min(top, pos.z)
-      right = Math.max(right, pos.x)
-      bottom = Math.max(bottom, pos.z)
-      path.lineTo(pos.x, pos.z)
-    }
-    let split
-    if (track.fork) {
-      const inside = new Path2D(),
-        outside = new Path2D()
-      const start = track.at(track.fork.start).pos
-      inside.moveTo(start.x, start.z)
-      outside.moveTo(start.x, start.z)
-      for (const [i, q] of track.fork.outside) {
-        const p = track.points[i].pos
-        inside.lineTo(p.x, p.z)
-        outside.lineTo(q.pos.x, q.pos.z)
-        left = Math.min(left, q.pos.x)
-        bottom = Math.max(bottom, q.pos.z)
-        right = Math.max(right, q.pos.x)
-        top = Math.min(top, q.pos.z)
+  decks = roads
+    .filter((road) => road.spur !== 'race')
+    .map((track) => {
+      const path = new Path2D()
+      const bounds = new DOMRect()
+      let left = Infinity,
+        top = Infinity,
+        right = -Infinity,
+        bottom = -Infinity
+      for (const { s, pos } of track.points) {
+        if (s < track.entry || s > track.exit) continue
+        left = Math.min(left, pos.x)
+        top = Math.min(top, pos.z)
+        right = Math.max(right, pos.x)
+        bottom = Math.max(bottom, pos.z)
+        path.lineTo(pos.x, pos.z)
       }
-      path.addPath(outside)
-      split = { inside, outside }
-    }
-    bounds.x = left - 280
-    bounds.y = top - 280
-    bounds.width = right - left + 560
-    bounds.height = bottom - top + 560
-    return { track, path, bounds, split }
-  })
+      let split
+      if (track.fork) {
+        const inside = new Path2D(),
+          outside = new Path2D()
+        const start = track.at(track.fork.start).pos
+        inside.moveTo(start.x, start.z)
+        outside.moveTo(start.x, start.z)
+        for (const [i, q] of track.fork.outside) {
+          const p = track.points[i].pos
+          inside.lineTo(p.x, p.z)
+          outside.lineTo(q.pos.x, q.pos.z)
+          left = Math.min(left, q.pos.x)
+          bottom = Math.max(bottom, q.pos.z)
+          right = Math.max(right, q.pos.x)
+          top = Math.min(top, q.pos.z)
+        }
+        path.addPath(outside)
+        split = { inside, outside }
+      }
+      bounds.x = left - 280
+      bounds.y = top - 280
+      bounds.width = right - left + 560
+      bounds.height = bottom - top + 560
+      return { track, path, bounds, split }
+    })
   river = new Path2D()
   course = -1
   constructor(canvas: HTMLCanvasElement) {
@@ -90,7 +92,8 @@ export class Minimap {
       this.course = game.course
       this.route = new Path2D()
       for (const p of game.circuit.points) this.route.lineTo(p.x, p.z)
-      const deck = this.decks.find((d) => d.track === game.circuit.track)
+      const track = game.circuit.track
+      const deck = this.decks.find((d) => d.track === (track?.railroad ? railroadTrack : track))
       if (deck?.split) this.route.addPath(deck.split.outside)
     }
     const p = game.viewCar
@@ -189,14 +192,14 @@ export class Minimap {
       g.stroke(this.route)
     }
     for (const { track, split } of this.decks) {
-      if (!split || p.ride?.track !== track) continue
+      if (!split || (p.ride?.track !== track && !(track.closed && p.ride?.track.railroad))) continue
       g.lineWidth = 9
       g.strokeStyle = track.railroad ? '#ff9e2e' : '#ff67ad'
       g.stroke(split.inside)
       g.strokeStyle = '#47ffe0'
       g.stroke(split.outside)
     }
-    if (p.ride?.track.closed && Math.abs(p.z - yard.z) < 265) {
+    if (p.ride?.track.railroad && Math.abs(p.z - yard.z) < 265) {
       g.fillStyle = '#d6bdff9c'
       for (const k of [-1, 1]) g.fillRect(yard.mouthW, yard.z + k * 5 - 1, yard.mouthE - yard.mouthW, 2)
       for (let x = yard.mouthW; x < yard.mouthE; x += 12) g.fillRect(x, yard.z - 7, 1.7, 14)

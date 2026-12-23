@@ -1152,47 +1152,43 @@ test('Waterfront pickups require the right branch and survive room hibernation',
   assert.ok(!power(true, { use: 1 }))
 })
 
-test('Five continuous station laps wrap the deck at the line and award only one finish', () => {
+test('Every Railroad Peril lap crosses the city line and five laps award a single win', () => {
   const g = session({ ...lobby(2), rounds: 5, course: 8 })
   g.ready(0)
   g.ready(1)
   const start = g.advance(400)
   const c = new Circuit(8),
     track = c.track!
-  for (let i = 0; i < 5; i++)
-    for (const gate of c.gates) {
-      const passed = g.room.gates[0] + 1
-      const s = gate.s === c.length && i < 4 ? 0 : gate.s
-      const p = track.at(s)
-      const pose: Pose = [
-        gate.x,
-        gate.z,
-        gate.heading,
-        p.forward.x * 47,
-        p.forward.z * 47,
-        0,
-        4200,
-        4,
-        1,
-        0,
-        0,
-        0,
-        passed,
-        s,
-        s,
-        0,
-        47,
-        0,
-        p.pos.y,
-        0,
-        0,
-        0,
-        0,
-        0,
-      ]
-      g.tell(0, { type: 'pose', start, pose })
-      assert.equal(g.room.gates[0], passed)
-      if (passed < 25) assert.equal(g.room.winner, -1)
+  assert.equal(c.gates.length, 10)
+  for (let passed = 1; passed <= 50; passed++) {
+    const gate = c.gates[(passed - 1) % c.gates.length]
+    const s = gate.s
+    const p = track.at(s)
+    const ground: Pose = [
+      gate.x,
+      gate.z,
+      gate.heading,
+      p.forward.x * 47,
+      p.forward.z * 47,
+      0,
+      4200,
+      4,
+      1,
+      0,
+      0,
+      0,
+      passed,
+      passed % 10 === 0 && passed < 50 ? 0 : s,
+    ]
+    const deck: Pose = [...ground, s, 0, 47, 0, p.pos.y, 0, 0, 0, 0, 0]
+    const pose: Pose = s > track.entry && s < track.exit ? deck : ground
+    if (pose === deck) {
+      g.tell(0, { type: 'pose', start, pose: ground })
+      assert.equal(g.room.gates[0], passed - 1)
     }
+    g.tell(0, { type: 'pose', start, pose })
+    assert.equal(g.room.gates[0], passed)
+    if (passed < 50) assert.equal(g.room.winner, -1)
+  }
   assert.equal(g.room.winner, 0)
 })

@@ -24,16 +24,18 @@ import {
   yard,
   yardSound,
 } from '../src/game/railroad.ts'
-import { onTrack, railroadTrack as track, stationEntry, stationExit } from '../src/game/skyway.ts'
+import { onTrack, railRace, railroadTrack as track, stationEntry, stationExit } from '../src/game/skyway.ts'
 import { advanceStation, roadMetres } from '../src/game/candy.ts'
 const f = track.fork!
 const outside = (metres: number) => advanceStation(f, f.start, metres, true)
 
 test('The station loop is 4 km by road or 2 km on the tracks, with the same mandatory gates', () => {
   const c = new Circuit(railroadId)
-  assert.ok(Math.abs(c.length - 2000) < 0.01)
-  assert.equal(courseKm(c.length, 5, f.rail!.extra), '10.00–20.00 km')
-  assert.ok(c.gates.every((p) => p.s < f.start || p.s > f.end))
+  assert.equal(c.track, railRace)
+  assert.ok(Math.abs(track.length - 2000) < 0.01)
+  assert.equal(courseKm(c.length, 1, f.rail!.extra), '4.98–6.98 km')
+  assert.equal(courseKm(c.length, 5, f.rail!.extra), '24.88–34.88 km')
+  assert.ok(c.gates.every((p) => p.s < railRace.fork!.start || p.s > railRace.fork!.end))
   for (const [wide, total] of [
     [false, 2000],
     [true, 4000],
@@ -48,7 +50,7 @@ test('The station loop is 4 km by road or 2 km on the tracks, with the same mand
       last = p
     }
     assert.ok(Math.abs(length - total) < 0.1)
-    assert.ok(Math.abs(length - roadMetres(f, c.length, wide)) < 0.1)
+    assert.ok(Math.abs(length - roadMetres(f, track.length, wide)) < 0.1)
   }
 })
 test('Both city spurs share a level seam until there is space for two kerbs', () => {
@@ -180,15 +182,16 @@ test('A driver can release the brake and steer right in the pack without being p
     g.weather.preset = 1
     g.start(true)
     const player = g.player
+    const f = railRace.fork!
     let cue = Infinity
     let stopped = Infinity
-    for (let i = 0; i < 22 / STEP && !player.ride?.onRails; i++) {
+    for (let i = 0; i < 74 / STEP && !player.ride?.onRails; i++) {
       const t = g.timer
       const r = player.ride!
-      const distance = f.start - r.s - stopOffset
+      const distance = f.start - (r?.s ?? 0) - stopOffset
       if (distance <= railBrakeDistance(player.groundSpeed, player.driveRatio, g.weather.water))
         cue = Math.min(cue, t)
-      if (r.railChoice === 'stopped' && !isFinite(stopped)) {
+      if (r?.railChoice === 'stopped' && !isFinite(stopped)) {
         assert.equal(player.groundSpeed, 0)
         stopped = t
       }
@@ -256,6 +259,8 @@ test('Stopping alone, cancelling, or turning from outside the box takes the road
 test('The harbour stocks all four powers every lap, exclusively on the long road', () => {
   const c = new Circuit(railroadId)
   const car = new Car(cars[0])
+  const track = railRace,
+    f = track.fork!
   for (const [pace, count] of [32, 24, 16].entries()) {
     const field = new PowerField(c, pace)
     const items = field.items.filter((p) => p.outside)
@@ -336,7 +341,7 @@ test('A clear rail lap saves time even counting the stop, and rivals must also s
     const plan = { outside, straight: 61, braking: 8, line: 0, evading: false }
     const parked = new Set<Car>()
     const took = new Set<Car>()
-    for (let i = 0; i < 110 / STEP && !g.lap.finish; i++) {
+    for (let i = 0; i < 240 / STEP && !g.lap.finish; i++) {
       g.tick(pilot.drive(g.player, g.rival, g.weather.water, 0.93, STEP, plan))
       for (const car of g.drivers) {
         const r = car.ride
@@ -350,7 +355,7 @@ test('A clear rail lap saves time even counting the stop, and rivals must also s
     }
     assert.equal(took.has(g.player), !outside)
     assert.ok(g.soloRivals.some((bot) => took.has(bot.car)))
-    assert.equal(g.lap.passed, 5)
+    assert.equal(g.lap.passed, g.circuit.gates.length)
     assert.ok(g.lap.finish)
     times.push(g.lap.finish)
   }
@@ -380,6 +385,8 @@ test('A delayed approach pose stays on the road until a peer confirms the turn',
     (p) => poses.push(p),
     () => {},
   )
+  const track = railRace,
+    f = track.fork!
   for (const onTracks of [false, true]) {
     const r = attach(
       g.player,
@@ -400,24 +407,38 @@ test('A delayed approach pose stays on the road until a peer confirms the turn',
   }
 })
 
-test('Crossing the station line preserves speed and defers the win until the fifth lap', () => {
+test('Every lap returns to the city with speed and the fifth finish wins', () => {
   const g = new Game()
   g.route(railroadId)
   g.rounds = 5
   g.start(true)
   g.mode = 'race'
   const c = g.player
-  for (let i = 1; i <= 5; i++) {
-    for (const gate of g.circuit.gates) {
-      attach(c, gate.s - 0.05, 0, 38, track)
-      g.tick(neutral())
+  const { lap, circuit } = g
+  assert.equal(circuit.gates.length, 10)
+  assert.equal(lap.remainingKm(), '24.88–34.88 km')
+  for (let i = 0; i < 50; i++) {
+    const station = lap.goal.s
+    if (station > railRace.entry && station <= railRace.exit) {
+      attach(c, station - 0.05, 0, 38, railRace)
+    } else {
+      const p = circuit.sample(station - 0.05)
+      c.place(p.x, p.z, p.heading)
+      c.vx = 38 * Math.sin(p.heading)
+      c.vz = -38 * Math.cos(p.heading)
     }
-    assert.equal(g.lap.passed, 5 * i)
-    if (i < 5) {
-      assert.ok(c.ride && c.ride.s < 1 && c.ride.v > 36)
-      assert.ok(!g.lap.finish && g.racing)
+    g.tick(neutral())
+    assert.equal(lap.passed, i + 1)
+    assert.equal(lap.round, Math.min(1 + Math.floor((i + 1) / 10), 5))
+    if (!lap.next) {
+      assert.ok(!c.ride && Math.abs(c.x + 190) < 1 && Math.abs(c.z - 420) < 1)
+      assert.ok(c.groundSpeed > 36)
+      assert.ok(!lap.finish && g.racing)
     }
+    if (i < 49) assert.equal(lap.finish, 0)
   }
+  assert.ok(!c.ride && Math.abs(c.x + 190) < 1 && Math.abs(c.z - 420) < 1)
+  assert.equal(lap.bestSplits().length, 10)
   assert.ok(g.lap.finish > 0 && g.wonGame)
 })
 test('Keep medals and store new times separately from the old ramp layout', () => {
@@ -429,7 +450,7 @@ test('Keep medals and store new times separately from the old ramp layout', () =
   }
   const records = new Records(storage)
   assert.deepEqual(records.list[railroadId], { medal: 2, time: Infinity, splits: [] })
-  assert.ok(records.finish(railroadId, [5, 35, 45, 52, 60], 1))
+  assert.ok(records.finish(railroadId, [5, 15, 25, 35, 45, 50, 52, 55, 58, 60], 1))
   assert.equal(new Records(storage).list[railroadId].time, 60)
   assert.equal(JSON.parse(data.get(key)!).time, 45)
 })

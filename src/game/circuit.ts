@@ -12,10 +12,10 @@ import {
   countryTrack,
   alpineName,
   alpineTrack,
-  railroadTrack,
+  railRace,
 } from './skyway.ts'
 import { extraLength, candyName, roadMetres } from './candy.ts'
-import { attach, roadYaw, skyPilot } from './ride.ts'
+import { roadYaw, skyPilot } from './ride.ts'
 import { railroadName } from './railroad.ts'
 import { mall, mallId } from './mall.ts'
 import { lapIndex, validRounds } from './rounds.ts'
@@ -94,7 +94,7 @@ export const courses = [
     name: railroadName,
     key: 'railroad',
     feature: 'Stop and turn · Save 2 km',
-    corners: trackCorners(railroadTrack),
+    corners: trackCorners(railRace),
   },
 ]
 function rangeKm(metres: number, choices: number, extra = extraLength) {
@@ -121,7 +121,6 @@ export class Circuit {
   place(car: Car, lane: number, ahead = 0) {
     const p = this.sample(ahead)
     car.place(p.x + Math.cos(p.heading) * lane, p.z + Math.sin(p.heading) * lane, p.heading)
-    if (this.track?.closed) attach(car, mod(ahead, this.length), lane, 0, this.track)
     return car
   }
   constructor(index = 0) {
@@ -420,11 +419,6 @@ export class Progress {
     this.clearDetour()
     this.off = 0
     const gate = this.circuit.gates[this.next - 1]
-    if (this.circuit.track?.closed) {
-      this.s = this.safe = gate?.s || 0
-      this.circuit.place(car, -2.2, this.s)
-      return
-    }
     const bend = this.circuit.corners[this.next]
     const cutoff = bend ? bend.s - 35 : this.goal.s - 19
     // A car can drive under the ramp or back out of its entrance.

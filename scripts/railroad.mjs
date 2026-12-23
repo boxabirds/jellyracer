@@ -91,7 +91,7 @@ try {
       assert.ok(clearance.inside > 0 && clearance.highest <= 0.039)
       assert.equal(clearance.asphalt, 0)
     }
-    const { start, end } = await page.evaluate(async (outside) => {
+    const { start, end, gateCount, bridge, home, finish } = await page.evaluate(async (outside) => {
       const renderer = stage.renderer,
         frame = renderer.getAnimationLoop()
       await renderer.setAnimationLoop(null)
@@ -116,7 +116,8 @@ try {
           game.mode !== 'results' &&
           (s === 'stop' ? !car.ride?.railChoice : (s > 0 && game.mode === 'countdown') || game.lap.s < s)
         ) {
-          if (++n > 25000) break
+          if (++n > 33000) throw Error('Stalled at ' + game.lap.s)
+          plan.railTime = game.railTime
           const input =
             game.mode === 'race'
               ? pilot.drive(car, game.rival, game.weather.water, 0.93, 1 / 120, plan)
@@ -154,7 +155,14 @@ try {
           won: game.lap.finish > 0,
         }
       }
-      return { start: fork.start, end: fork.end }
+      return {
+        start: fork.start,
+        end: fork.end,
+        bridge: game.circuit.track.entry,
+        home: game.circuit.track.cityExit,
+        finish: game.circuit.length,
+        gateCount: game.circuit.gates.length,
+      }
     }, outside)
     const drive = async (s, label) => {
       const sample = await page.evaluate((s) => window.advance(s), s)
@@ -162,10 +170,11 @@ try {
       console.log(label, sample.s, sample.x, sample.z, sample.time, sample.instruction, sample.hits)
       return sample
     }
-    await drive(0, 'start')
+    const line = await drive(0, 'start')
+    assert.ok(line.z > 415 && line.z < 425 && Math.abs(line.x + 190) < 1)
     await drive(87, 'grid')
-    await drive(115, 'hill')
-    const fork = await drive(147, 'choice')
+    await drive(bridge + 201, 'hill')
+    const fork = await drive(start - 129, 'choice')
     assert.match(fork.instruction, /Power-ups.*Rails/i)
     if (outside) {
       const crossing = await drive(start + 1.65, 'east')
@@ -185,19 +194,21 @@ try {
     }
     const chosen = await drive(start + 125, 'entry')
     assert.equal(chosen.took, outside)
-    await drive(453, 'train')
-    await drive(628, 'middle')
+    await drive(start + 177, 'train')
+    await drive(start + 352, 'middle')
     await drive(end - (outside ? 2 : 45), 'west')
     if (!outside) await drive(end - turnLength / 2, 'exit')
-    await drive(1036, 'merge')
-    await drive(1401, 'summit')
-    await drive(1735, 'return')
-    const results = await drive(5000, 'finish')
+    const merge = await drive(home - 142, 'merge')
+    assert.match(merge.instruction, /CITY FINISH/i)
+    await drive(home + 280, 'summit')
+    await drive(finish - 460, 'return')
+    const results = await drive(finish + 1, 'finish')
+    assert.ok(Math.abs(results.x - line.x) < 2 && Math.abs(results.z - line.z) < 10)
     console.log(results)
     assert.deepEqual(results.rewards, outside ? [0, 1, 2, 3] : [])
     assert.equal(results.mode, 'results')
     assert.ok(results.won)
-    assert.equal(results.passed, 5)
+    assert.equal(results.passed, gateCount)
     times.push(results.time)
     await page.close()
   }

@@ -31,7 +31,7 @@ export function paintGuide(game: Game) {
   const { viewCar: player, viewLap: lap, tour } = game
   const routes = atlas().routes
   const { ride } = player
-  const current = ride ? routes[ride.track.spur ? railroadId : trackId(ride.track)] : undefined
+  const current = ride ? routes[ride.track.railroad ? railroadId : trackId(ride.track)] : undefined
   const chosen = game.racing ? routes[game.course] : current
   const expanded = !!ride || (game.racing && game.circuit.skyline)
   const canvas = document.getElementById('guideMap') as HTMLCanvasElement
@@ -133,8 +133,8 @@ export function guide(game: Game) {
                     : 'gate ' + (game.lap.next + 1) + '.') +
                   ' Rejoin the yellow route and cross each gate in order.'
                 : 'Drive back to the yellow route and cross the pink gate.'
-              : game.circuit.track?.closed
-                ? 'Go straight for extra power-ups. To save 2 km, stop in the marked box at the first crossing, steer right and accelerate along the tracks. Red lights and a bell warn of trains. Choose again each lap.'
+              : game.circuit.track?.railroad
+                ? 'Each lap starts and finishes at Sakura Quay. Go straight for power-ups or stop and hold right with the throttle to save 2 km on the rails. Watch for trains. After the second crossing, continue straight back to the city.'
                 : game.circuit.track?.candy
                   ? 'Boost on the 600 m straight. Turn left into Candyworks. Choose mint on the left (+9 m/s) or pink on the right (−6 m/s, 80 m shorter). ' +
                     [

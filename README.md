@@ -35,7 +35,7 @@ Click a circuit to open it in the garage. Press **Space** to race or **F** to ex
 | [Mall Chase](https://jellyracer.away.software/?map=mall) | 2.52 km | The only race through Mochi Mall, with stacks of shoppers to dodge |
 | [Spire Dive](https://jellyracer.away.software/?map=spire) | 4.74 km | A spiral climb and a rooftop jump into a tunnel |
 | [Meadow Run](https://jellyracer.away.software/?map=country) | 4.13 km | Two bridges, orchards and grass that slows your car |
-| [Railroad Peril](https://jellyracer.away.software/?map=railroad&view=city&rounds=5) | 2.00 or 4.00 km | Drive straight for waterfront power-ups, or stop at the crossing and turn right onto the rails to save 2 km |
+| [Railroad Peril](https://jellyracer.away.software/?map=railroad&view=city&rounds=5) | 4.98 or 6.98 km | Drive straight for waterfront power-ups, or stop at the crossing and turn right onto the rails to save 2 km |
 | [Alpine Escape](https://jellyracer.away.software/?map=alpine) | 13.86 km | A 448 m summit, snow patches and ten hairpins |
 
 [![The Sakura GT descending towards Meadow Run and the city on Alpine Escape](public/circuits/alpine.jpg)](https://jellyracer.away.software/?map=alpine)

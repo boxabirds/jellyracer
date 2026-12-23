@@ -1048,21 +1048,29 @@ export class Interface {
     if (skyway.fork?.rail) {
       const { start, end } = skyway.fork
       const time = this.game.railTime
-      if (s < 32) {
-        this.direction('straight', false, 'FIZZY JUNCTION', start - s, false)
+      if (s < skyway.entry + 35 && !skyway.closed) {
+        this.direction('straight', false, 'SIGNAL BRIDGE', Math.max(0, skyway.entry - s), false)
         return
       }
-      if (!goal && s > end) {
+      if (skyway.closed && s > end && !goal) {
+        this.direction('straight', false, 'FIZZY JUNCTION', Math.max(0, skyway.exit - s), false)
+        return
+      }
+      if (s > end && s < skyway.cityExit + 36 && !skyway.closed) {
         this.direction(
-          'flag',
+          'straight',
           false,
-          lap.finalLap ? 'FINISH' : 'NEXT LAP',
-          Math.max(0, skyway.exit - s),
+          lap.finalLap ? 'CITY FINISH' : 'BACK TO CITY',
+          Math.max(0, skyway.cityExit - s),
           false,
         )
         return
       }
-      if (s <= start && r) {
+      if (s > skyway.cityExit && !skyway.closed && !goal) {
+        this.direction('straight', false, 'SAKURA QUAY', Math.max(0, skyway.exit - s), false)
+        return
+      }
+      if (s <= start && r && start - s < 510) {
         const distance = start - s - stopOffset
         const train = nextTrain(yard.east, time) < 3.5
         if (r.railChoice) {

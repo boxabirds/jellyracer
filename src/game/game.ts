@@ -1,4 +1,4 @@
-import { entrances, railroadTrack, stationExit } from './skyway.ts'
+import { entrances, railroadTrack, railRace, stationEntry, stationExit } from './skyway.ts'
 import { Tour } from './tour.ts'
 import { Rejoin } from './rejoin.ts'
 import { Companion } from './companion.ts'
@@ -364,7 +364,9 @@ export class Game {
           speed = car.vx * sin - car.vz * cos
         if (s < 0 || s > 4 || Math.abs(u) >= 8.62 || speed <= 1) continue
         const du = car.vx * cos + car.vz * sin
-        const ride = attach(car, track.entry + s, u, speed, track)
+        const road =
+          this.racing && track === stationEntry && lap.circuit.track === railRace ? railRace : track
+        const ride = attach(car, road.entry + s, u, speed, road)
         ride.du = du
         ride.pose(car)
         break
@@ -417,7 +419,7 @@ export class Game {
       if (r.track.spur === 'in' && r.s >= r.track.exit) {
         const start = railroadTrack.sections.at(-1)!.start
         r.transfer(car, railroadTrack, start + r.s - r.track.exit)
-      } else if (r.track.closed && !(this.racing && this.circuit.track?.closed)) {
+      } else if (r.track.closed) {
         if (r.s >= railroadTrack.exit) r.transfer(car, railroadTrack, r.s - railroadTrack.exit)
         else if (
           r.s >= railroadTrack.cityExit &&
@@ -440,11 +442,7 @@ export class Game {
   }
   onCourse(car: Car, lap: Progress) {
     if (!car.ride) return true
-    return (
-      car.ride.track === lap.circuit.track &&
-      (lap.next > 0 || car.ride.track.closed) &&
-      lap.goal.s <= car.ride.track.exit
-    )
+    return car.ride.track === lap.circuit.track && lap.next > 0 && lap.goal.s <= car.ride.track.exit
   }
   private score(lap: Progress, car: Car) {
     if (!car.ride) return lap.update(car, this.timer)
@@ -455,11 +453,7 @@ export class Game {
       lap.offerRecovery = true
     }
     const pass = active && advanceScore(lap, car.ride, this.timer)
-    if (car.ride.s >= car.ride.track.exit && !car.ride.air) {
-      if (car.ride.track.closed) {
-        if (!lap.finish) car.ride.transfer(car, car.ride.track, car.ride.s - car.ride.track.exit)
-      } else car.ride = undefined
-    }
+    if (car.ride.s >= car.ride.track.exit && !car.ride.air && !car.ride.track.closed) car.ride = undefined
     return pass
   }
   // Keep short rendering stalls on the simulation clock. A local car

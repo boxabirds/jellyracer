@@ -61,13 +61,18 @@ function sharedEdge(radius: number, distance: number, straight: boolean) {
 // approach to the tracks. Physics and both mesh resolutions use this cut.
 export const levelRun = (radius: number) => 2 * Math.sqrt(9 * radius)
 export function railEdge(track: Skyway, s: number, outside: boolean, side: number) {
-  if (track.spur) {
+  if (track.spur && track.spur !== 'race') {
     const d = track.spur === 'in' ? track.exit - s : s
     return side > 0 && d < 85 ? sharedEdge(yard.north, d, true) : fullEdge
   }
+  if (track.stationStart && side > 0) {
+    const entry = track.stationStart - (yard.grid - junctionZ)
+    const gap = s <= entry ? entry - s : s - track.cityExit
+    if (gap >= 0 && gap < 85) return sharedEdge(yard.north, gap, true)
+  }
   const f = track.fork!
   const d = Math.min(s - f.start, f.end - s)
-  if (d < 0) {
+  if (d < 0 && track.closed) {
     const home = track.exit - (yard.grid - junctionZ)
     const north = Math.min(s - track.cityExit, home - s)
     if (side < 0 && north >= 0 && north < 85) return sharedEdge(yard.north, north, false)

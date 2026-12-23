@@ -52,13 +52,13 @@ The HUD shows how far you slid. The Sakura recorded 21.37 metres in this run. Th
 
 ## Railroad Peril
 
-[Start a five-lap race](https://jellyracer.away.software/?map=railroad&view=city&rounds=5) at Fizzy Junction. Drive straight across the tracks in any lane to take the 4 km waterfront road. Flashing red lights and a bell warn of an approaching train. The minimap marks the front of each train in yellow.
+[Start a five-lap race](https://jellyracer.away.software/?map=railroad&view=city&rounds=5) at Sakura Quay. Every lap starts and finishes in the city. Cross Signal Bridge to reach Fizzy Junction. Drive straight across the tracks for a 6.98 km waterfront lap. Flashing red lights and a steady-pitched bell warn of trains. Listen for the horn rising on approach and dropping in pitch as it passes. The minimap marks the front of each train in yellow.
 
 The waterfront road has extra bottles every lap. There are 32 on Cruise, 24 on Sport and 16 on Pro, with glue, oil, smoke and Ice Blast in rotation. Use a charge when both slots for that power are full to make room for the next bottle. You can save charges for a shortcut on the next lap.
 
-For the **2 km rail lap**, watch for **Brake for rails** at the first crossing. Hold the brake (**S** or **↓**) until you reach 0 km/h inside the marked box. Hold right (**D** or **→**) as you accelerate, then straighten up on the tracks. On touchscreens, hold the right arrow and Gas together. Let go of the arrow before the crossing to continue straight. If you roll through, you stay on the waterfront road.
+For the **4.98 km rail lap**, watch for **Brake for rails** at the first crossing. Hold the brake (**S** or **↓**) until you reach 0 km/h inside the marked box. Hold right (**D** or **→**) as you accelerate, then straighten up on the tracks. On touchscreens, hold the right arrow and Gas together. Let go of the arrow before the crossing to continue straight. If you roll through, you stay on the waterfront road.
 
-The car makes a tight right turn onto the sleepers. You can switch tracks to dodge a train. At the second crossing the car slows and turns right to rejoin the road. A train can knock you off either route. A hit on the rails sends you back before the first crossing. A hit on the road sends you back along the approach to that crossing. Both routes count towards the same lap. The timetable continues between laps, so check the lights each time.
+You can switch tracks to dodge a train. Steer right at the second crossing to rejoin the road. A hit on the rails sends you back before the first crossing. A hit on the road sends you back along the approach to that crossing. After both routes merge, go straight at the Sakura Quay sign. Follow the arrows through the market and cross the line for the next lap.
 
 In free roam, take the southwest ramp from Sakura. Go straight at the north junction to return to the city or steer right there for another loop.
 
@@ -129,7 +129,7 @@ Every circuit is open from the start. Beat all three rivals on a circuit to put 
 | [Spire Dive](https://jellyracer.away.software/?map=tower) | 4.74 km | 15 |
 | [Meadow Run](https://jellyracer.away.software/?map=country) | 4.13 km | 15 |
 | [Alpine Escape](https://jellyracer.away.software/?map=alpine) | 13.86 km | 27 |
-| [Railroad Peril](#railroad-peril) | 2.00–4.00 km | 5 |
+| [Railroad Peril](#railroad-peril) | 4.98–6.98 km | 10 |
 
 The map marks your next gate in pink. The circuit picker remembers your best time and your highest trophy independently. The pacing options are **Cruise**, **Sport** and **Pro**. If you change pace mid-race, the lowest setting used counts for the trophy.
 

@@ -140,7 +140,7 @@ export class Sound {
       gain: gain * this.volume,
       player: state(car, 1),
       other,
-      rail: car.ride?.track.closed
+      rail: car.ride?.track.railroad
         ? yardSound(car.x, car.z, car.elevation, car.heading, railTime)
         : nearbyTrain(car.x, car.z, car.heading, time),
       factory:

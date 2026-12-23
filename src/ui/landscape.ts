@@ -1,6 +1,6 @@
 import { random, TAU } from '../game/math.ts'
 import { plazas } from '../game/places.ts'
-import { stationEntry, stationExit } from '../game/skyway.ts'
+import { railroadTrack, stationEntry, stationExit } from '../game/skyway.ts'
 import { yard } from '../game/railroad.ts'
 import { bankZ } from '../game/valley.ts'
 import { approaches } from '../game/world.ts'
@@ -242,9 +242,12 @@ export function landscape(g: Brush, scale: number) {
   for (let i = 0; i < 3; i++) fill(g, rect(857 + 53 * i, 1525, 36, 53, 7), i % 2 ? '#f975a5' : '#ffe3a8')
   const freight = rect(-1827, 1080, 1236, 695, 87)
   island(g, freight, gradient(g, 1080, 1775, '#503059', '#30254c'), '#f69261')
-  for (const spur of [stationEntry, stationExit]) {
+  for (const spur of [stationEntry, stationExit, railroadTrack]) {
     const road = new Path2D()
-    for (let i = 0; i < spur.points.length; i += 6) road.lineTo(spur.points[i].pos.x, spur.points[i].pos.z)
+    for (let i = 0; i < spur.points.length; i += 6) {
+      if (spur.closed && spur.points[i].s < spur.cityExit) continue
+      road.lineTo(spur.points[i].pos.x, spur.points[i].pos.z)
+    }
     stroke(g, road, '#1b1441', 22)
     stroke(g, road, '#c9b9dd', 7)
   }

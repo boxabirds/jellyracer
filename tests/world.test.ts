@@ -14,7 +14,7 @@ import {
   alpineTrack,
   countryTrack,
   candyTrack,
-  railroadTrack,
+  railRace,
   stationEntry,
   stationExit,
   highways,
@@ -75,7 +75,7 @@ test('The countdown frames all occupied lanes from every seat before settling be
 test('The six outer circuits have separate entrances, returns and aligned grids', () => {
   const joints = new Set<string>()
   const expected = new Map([
-    [railroadTrack, [-910, 1086, -370, 420, -370, 300]],
+    [railRace, [-190, 420, -370, 420, -370, 300]],
     [towerTrack, [0, 12, 0, -348, 240, -348]],
     [candyTrack, [300, 420, 370, 420, 370, 300]],
     [skyway, [0, -12, 0, 348, -240, 348]],
@@ -131,8 +131,8 @@ test('One free roam session enters and leaves all six districts without a course
     const r = enter(g, track)
     assert.ok(r.v > 37.5 && Math.abs(r.u + 2.4) < 0.03)
     assert.equal(g.circuit === grid && g.crowd === crowd, true)
-    assert.ok(g.powers.items.some((item) => item.road === trackId(track)))
-    const exit = track.closed ? stationExit : track
+    assert.ok(g.powers.items.some((item) => item.road === trackId(r.track)))
+    const exit = track.railroad ? stationExit : track
     attach(car, exit.exit - 0.036, 1.75, 33, exit)
     g.tick(neutral())
     assert.equal(!!car.ride, false)
@@ -160,7 +160,7 @@ test('Every bridge has a solid base, an open cross street and room to join the d
     }
     enter(g, road)
     for (let i = 0; i < 83; i++) g.tick({ ...neutral(), gas: 1 })
-    assert.ok(g.player.ride && g.player.ride.s > road.entry + 24)
+    assert.ok(g.player.ride && g.player.ride.s > g.player.ride.track.entry + 24)
     const exit = road.closed ? stationExit : road
     attach(g.player, exit.exit - 0.04, 0, 34, exit)
     for (let i = 0; i < 31; i++) g.tick(neutral())

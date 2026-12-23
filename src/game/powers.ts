@@ -2,7 +2,7 @@ import { cone, icePoint, inBlast, iceDuration, thawProtection, blastLife, type C
 import type { Car } from './physics.ts'
 import { Circuit } from './circuit.ts'
 import { roadMetres, beltVelocity, advanceStation } from './candy.ts'
-import { onTrack, highways, trackFor, trackId, type Axis } from './skyway.ts'
+import { onTrack, trackFor, trackId, type Axis } from './skyway.ts'
 import { clamp } from './math.ts'
 import {
   behind,
@@ -110,15 +110,7 @@ export class PowerField {
     kit.collected.length = 0
   }
   constructor(circuit?: Circuit, pace = 1, roam = false) {
-    this.items = circuit ? layout(circuit, pace) : []
-    if (roam) {
-      for (const track of highways) {
-        if (track === circuit?.track) continue
-        for (const item of layout(new Circuit(trackId(track)), pace)) {
-          if (item.deck) this.items.push({ ...item, id: this.items.length })
-        }
-      }
-    }
+    this.items = circuit ? layout(circuit, pace, roam) : []
   }
   available(id: number) {
     return !spent(this.kit, id)
