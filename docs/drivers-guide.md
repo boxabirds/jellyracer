@@ -50,6 +50,10 @@ The HUD shows how far you slid. The Sakura recorded 21.37 metres in this run. Th
 
 [![Two jelly residents bouncing over the sliding Sakura GT](drift.jpg)](drift.mp4)
 
+## Jumping a rise
+
+Use nitro on the climb to Signal Bridge to get airborne over the crest. At lower speed the tyres stay on the road. Line up before take-off, since steering and brakes need tyre contact. On landing, let the suspension settle before a sharp turn. Active glue holds the tyres down.
+
 ## Railroad Peril
 
 [Start a five-lap race](https://jellyracer.away.software/?map=railroad&view=city&rounds=5) at Sakura Quay. Every lap starts and finishes in the city. Cross Signal Bridge to reach Fizzy Junction. Drive straight across the tracks for a 6.98 km waterfront lap. Flashing red lights and a steady-pitched bell warn of trains. Listen for the horn rising on approach and dropping in pitch as it passes. The minimap marks the front of each train in yellow.
@@ -97,7 +101,7 @@ All three drivers collect their own bottles and use nitro on every difficulty. *
 
 On Pro, a driver who falls over an open edge is out of the race. Retired rivals appear as **DNF** below the active drivers. Keep going to the finish even if you’re the only one left.
 
-Free roam keeps Mochi as your companion. Friend rooms only include the people who joined.
+Mochi keeps you company in solo Free Roam. Friend rooms only include the people who joined.
 
 ## Race or explore
 
@@ -208,16 +212,16 @@ From the garage, press **Q** and choose **Skyline Rush**. Keep the throttle open
 
 ![The first vertical loop above the city](skyline.jpg)
 
-The route cuts through the Orbit Hotel, rolls over the skyline and dives into the Midnight tube. Listen for the exhaust echoes underground. The second loop and roll bring you back to the original streets. Brake before the banks. Cruise helps hold your line. On Sport you can slide off a raised edge and recover. On Pro, going over an open edge costs you the race.
+The route cuts through the Orbit Hotel, rolls over the skyline and dives into the Midnight tube. Listen for the exhaust echoes underground. The second loop and roll bring you back to the original streets. Brake before the banks. Cruise keeps the guardrails up. On Sport you can slide off a raised edge and recover. On Pro, going over an open edge costs you the race.
 
 ### Play against a friend
 
 Choose **Play against a friend** or press **J** in the garage.
 
-1. **Host** a race with **Host a game**, or pick a circuit in the carousel and choose **Race a friend**. The host can set **Laps** and **Wait for** in the lobby. Changing the number of laps clears ready checks so everyone can confirm the new length.
+1. Choose **Host race** or **Free roam**. For a specific race you can also choose **Race a friend** on the course carousel. Set **Wait for** to two, three or four drivers. Only races have **Laps**. Changing the lap count clears ready checks so everyone can confirm the new length.
 2. **Share** the link or read out the six digits. The code looks like `012-345` and the link looks like `jellyracer.away.software/012345`. Tap the code to copy the link.
 3. **Join** by opening the link or by entering the code under **Play against a friend**. The dash is automatic. You can paste the link there too.
-4. Choose a name and car, then press **Ready**. Everyone can pick the same car. Names must be distinct and pass a basic profanity check. The countdown starts once the group reaches the requested size and every connected driver is ready.
+4. Choose a name and car, then press **Ready**. Everyone can pick the same car. Names must be distinct and pass a basic profanity check. Once the group reaches the requested size and everyone is ready, a race counts down or Free Roam starts immediately.
 
 ![Four online drivers lining up for Meadow Run, facing west toward Sundew Bridge](grid.jpg)
 
@@ -235,11 +239,17 @@ Five seconds into a live Skyline Rush race, Sora edges ahead on the way to the h
 | --- | --- |
 | [![Nova sees Sora just ahead on the right](duel-nova.jpg)](duel-nova.jpg) | [![Sora sees Nova alongside on the left](duel-sora.jpg)](duel-sora.jpg) |
 
+### Free roam with friends
+
+Start together in Sakura Central. Drive anywhere, jump off a crest or collect power-ups. There are no laps, rankings or finish line. Coloured arrows on the minimap point towards distant friends. Press **G** or tap the minimap, then choose **City map** to see names and positions. Each driver can pin their own route.
+
+Use **Invite** on the driving screen or **Settings → Share drive** to invite another driver. They choose a name and car, then select **Join drive**. They start in the city and everyone else keeps driving. **Settings → Leave drive** returns you to the garage. The session stays open while anyone is connected, even if the host leaves. When everyone has left, the same link opens a fresh lobby.
+
 ### Explore the city
 
-**Free roam** starts with **F**. You can visit the mall on the northwest quay, take any of the five district roads and come back to the city without leaving the session. Tap the minimap or press **G**, then open **City map**. Choose a course and select **Drive there** for directions to the ramp, the mall entrance or the first turn of a street race. Select it again and press **Clear route** to remove the directions.
+For solo **Free roam**, press **F**. You can visit the mall on the northwest quay, take any of the five district roads and come back to the city without leaving the session. Tap the minimap or press **G**, then open **City map**. Choose a course and select **Drive there** for directions to the ramp, the mall entrance or the first turn of a street race. Select it again and press **Clear route** to remove the directions.
 
-To hunt for stars, press **G**, select a numbered destination on the [star map](map.jpg) and follow the gold chevrons. Mochi plans a separate route and waits beside the star if they arrive first. Only you can collect it. For a quick first stop, choose [Neon Loop](https://jellyracer.away.software/?map=neon), press **F**, pin [Central Line](central-line.jpg) and drive straight ahead under the train.
+To hunt for stars, press **G**, select a numbered destination on the [star map](map.jpg) and follow the gold chevrons. In solo play, Mochi plans a separate route and waits beside the star if they arrive first. Only you can collect it. For a quick first stop, choose [Neon Loop](https://jellyracer.away.software/?map=neon), press **F**, pin [Central Line](central-line.jpg) and drive straight ahead under the train.
 
 Collect all eight jelly stars in any order. Tap a selected stop again to clear your route. The stars, records and preferences are stored locally in this browser. Choosing **Collect again** resets only the stars.
 
@@ -270,7 +280,7 @@ From left to right, look for **Nori** with the bell, **Ume** with rabbit ears, *
 | Drop oil | 2 while driving | LB + D-pad down |
 | Smoke exhaust | 3 while driving | LB + D-pad right |
 | Ice Blast | 4 while driving | LB + D-pad up |
-| Start race from free roam | Enter | LB + A |
+| Start race from solo free roam | Enter | LB + A |
 | Driver view / previous exterior view | Tab | Y cycles cameras |
 | Chase, wide or cockpit / look back | C / hold V | Y / hold LB |
 | Windscreen wipers | E or B | Click left stick |

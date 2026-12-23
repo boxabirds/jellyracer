@@ -4,11 +4,13 @@
 
 ## Where things stand
 
-[Version 1.18.4](https://github.com/boxabirds/jellyracer/tree/v1.18.4) brings the street-level shops and anime cast to Nova City, Pearl Spire and Fizzy Junction. Try the descent towards the **Subway** arch in [Skyline Rush](https://jellyracer.away.software/?map=skyline&view=city&rounds=1) or look down during the [Spire Dive](https://jellyracer.away.software/?map=tower&view=city&rounds=1) jump. See [offshore streets](engineering.md#offshore-streets) for the geometry, traffic and camera checks.
+[Version 1.19.0](https://github.com/boxabirds/jellyracer/tree/v1.19.0) adds [Free Roam with friends](drivers-guide.md#free-roam-with-friends). Press **J** in the garage and choose **Free roam**. Two to four friends can explore separate districts, pin individual routes and find one another on the live city map. Drivers can join or leave mid-drive. The same code works again after the room empties.
 
-[Railroad Peril](engineering.md#railroad-peril) keeps the stop and 90° right turn introduced in 1.18.3. Driving straight across in any lane takes the longer waterfront route with extra power-ups. Both routes rejoin at the second crossing.
+[Railroad Peril](engineering.md#railroad-peril) starts at Sakura Quay and returns through the market **on every lap**. The rail shortcut takes a full stop and a right turn. Straight ahead is the longer waterfront road. Both routes rejoin at the second crossing. Stationary bells hold pitch. The moving five-chime horns have Doppler shift. Check the full width of both approaches for waterfront geometry when changing the city.
 
-The 1.18.4 release build passed TypeScript, formatting and 279 Node tests. WebGPU checks in Chrome included a 32.3 km drive across the shared city, both rail routes, the two elevated races, fall recovery and the cockpit mirror on five viewport sizes. The [release fingerprint](../scripts/release.mjs) is `2eb136b336a4350e` for 72 served files and the Worker inputs. Compare it with [production health](https://jellyracer.away.software/api/health).
+Cars stay where they stop. There is no automatic lane centring. [Crest jumps](engineering.md#crest-jumps) use the car’s momentum and the grade of the road. Use nitro on Signal Bridge for a quick check. Landing should compress the suspension, and peers should see the same flight.
+
+The release passed TypeScript, formatting and 290 Node tests. The browser checks cover the host menu, an active drive with late arrivals, a lost socket and rejoin, the full city map, course tabs with trophies and both routes through the railway district. Compare the [local release fingerprint](../scripts/release.mjs) with [production health](https://jellyracer.away.software/api/health) after deploying.
 
 ## First five minutes
 
@@ -43,7 +45,7 @@ Open [the local course map](http://127.0.0.1:5173/?view=city&map=skyline&rounds=
 | Graphics and weather | [stage.ts](../src/render/stage.ts), [gpu.ts](../src/render/gpu.ts), [car.ts](../src/render/car.ts), [weather.ts](../src/game/weather.ts), [puddles.ts](../src/game/puddles.ts) | Inspect daylight, night, wet roads and heavy rain in chase and cockpit. Check GPU warnings and frame times. |
 | Menus, HUD and input | [view.ts](../src/ui/view.ts), [interface.ts](../src/ui/interface.ts), [controls.ts](../src/ui/controls.ts), [tilt.ts](../src/ui/tilt.ts) | Check touch overlap in portrait and landscape, simultaneous steering and gas, and tilt on real hardware when available. |
 | Engine and Jelly FM | [powertrain.ts](../src/game/powertrain.ts), [motor.js](../src/audio/motor.js), [sound.ts](../src/audio/sound.ts), [radio.ts](../src/audio/radio.ts) | Listen for throttle, gear changes and tunnel reflections. Verify music from first interaction through grid, race and results. |
-| Online races | [friends.ts](../src/ui/friends.ts), [duel.ts](../src/net/duel.ts), [protocol.ts](../src/net/protocol.ts), [room.ts](../worker/src/room.ts) | Exercise joins, rematch, a hidden tab, reconnect and the final crossing with several clients. |
+| Multiplayer | [friends.ts](../src/ui/friends.ts), [duel.ts](../src/net/duel.ts), [protocol.ts](../src/net/protocol.ts), [room.ts](../worker/src/room.ts) | Exercise late arrivals and host departure in Free Roam. Check rematch, a hidden tab, reconnect and the final crossing in a race. |
 
 ## Decisions to preserve
 
@@ -59,7 +61,7 @@ Open [the local course map](http://127.0.0.1:5173/?view=city&map=skyline&rounds=
 | 5 | Spire Dive | `tower` | Rooftop jump into the shaft and tunnel |
 | 6 | Meadow Run | `country` | River bridges and grass that slows the car |
 | 7 | Alpine Escape | `alpine` | Snow, summit and hairpins |
-| 8 | Railroad Peril | `railroad` | Fizzy Junction, two crossings and a 2 km shortcut |
+| 8 | Railroad Peril | `railroad` | Sakura Quay, Fizzy Junction, two crossings and a 2 km shortcut |
 
 `candyworks` and `spire` are URL aliases. Keep numeric IDs stable across saved progress, rooms and test scripts. Change the shared survey first when moving a road, then check scenery, collisions, navigation and the atlas together. If a redesign invalidates lap times, [records.ts](../src/game/records.ts) shows how to preserve trophies while starting fresh splits for a course.
 
@@ -94,6 +96,7 @@ For multiplayer, run `npm run build && npm run stack` to serve `dist/` and the l
 ```sh
 export URL=http://127.0.0.1:8787/
 npm run test:online
+node scripts/rail-online.mjs
 COURSE=2 LAP=1 LAPS=2 OUT=.work/check/party node scripts/party.mjs
 node scripts/live-tabs.mjs
 ```

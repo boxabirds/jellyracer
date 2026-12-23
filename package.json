@@ -7,7 +7,7 @@
   },
   "homepage": "https://jellyracer.away.software/",
   "license": "GPL-3.0-only",
-  "version": "1.18.4",
+  "version": "1.19.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -37,7 +37,7 @@
     "pack:reel": "npm run test:reel && npm run reel:short && node scripts/reel/share.mjs && node scripts/reel/review.mjs",
     "format": "prettier --write src scripts models tests worker/src index.html vite.config.ts",
     "format:check": "prettier --check src scripts models tests worker/src index.html vite.config.ts",
-    "test:online": "node scripts/invites.mjs && node scripts/friends.mjs && node scripts/friends-touch.mjs && node scripts/party.mjs"
+    "test:online": "node scripts/invites.mjs && node scripts/friends.mjs && node scripts/friends-touch.mjs && node scripts/party.mjs && node scripts/friends-roam.mjs"
   },
   "dependencies": {
     "three": "0.185.0"
