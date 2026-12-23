@@ -214,44 +214,64 @@ export function trainContact(car: Car, time: number) {
   }
 }
 
-// A short-long whistle above the wheel noise and a fixed crossing bell.
-// Distances, approach times and Doppler delay follow the same train as the lights.
+// The bells are attached to the crossbucks. The locomotive horn is a
+// separate source at the leading cab, even when another train is nearer.
 export function yardSound(x: number, z: number, height: number, heading: number, time: number) {
-  if (Math.abs(z - yard.z) > 174 || x < yard.mouthW || x > yard.mouthE) return
+  if (Math.abs(z - yard.z) > 292 || x < yard.mouthW || x > yard.mouthE) return
+  const cos = Math.cos(heading),
+    sin = Math.sin(heading)
+  const pan = (a: number, b: number, distance: number) => clamp((a * cos + b * sin) / distance, -1, 1)
   const crossing = x > (yard.east + yard.west) / 2 ? yard.east : yard.west
-  const eta = nextTrain(crossing, time)
-  const bell = eta < 4 ? smooth((144 - Math.hypot(x - crossing, z - yard.z)) / 121) : 0
+  const toBell = Math.hypot(crossing - x, yard.z - z, yard.y + 6 - height)
+  const bell = nextTrain(crossing, time) < 4 ? smooth((144 - toBell) / 121) : 0
   let nearest = Infinity,
     dx = 0,
     dz = 0,
     index = 0
-  for (let i = 0; i < services.length; i++) {
+  const horns = services.map((line, i) => {
     const t = trainAt(i, time)
     const a = t.x - x + clamp(x - t.x, -t.half, t.half)
     const b = t.z - z
     const distance = Math.hypot(a, b, yard.y + 2 - height)
-    if (distance >= nearest) continue
-    nearest = distance
-    index = i
-    dx = a
-    dz = b
-  }
-  if (!bell && nearest >= 153) return
+    if (distance < nearest) {
+      nearest = distance
+      index = i
+      dx = a
+      dz = b
+    }
+    const cab = t.x + Math.sign(line.speed) * (t.half - 2)
+    const across = cab - x
+    const side2 = b * b + (yard.y + 4.4 - height) ** 2
+    if (across * across + side2 > 292 ** 2) return
+    // A short call followed by a long one, sustained through the
+    // crossing. Trigger at the track, independently of the listener.
+    const eta = ((cab < (yard.east + yard.west) / 2 ? yard.west : yard.east) - cab) / line.speed
+    const sounding = (eta < 4.2 && eta > 3.43) || (eta < 2.94 && eta > -1.58)
+    // Solve d = |cab(t - d/c) - listener(t)| for the delay and direction
+    // of the wave arriving now. Only the horn follows this moving point.
+    const beta = line.speed / 343
+    const k = 1 - beta * beta
+    const metres = (Math.sqrt(across * across + k * side2) - across * beta) / k
+    return {
+      metres,
+      pan: pan(across - metres * beta, b, metres),
+      gain: smooth((288 - metres) / 72) / (1 + metres * 0.009),
+      sounding,
+    }
+  })
+  if (!bell && nearest >= 153 && !horns.some(Boolean)) return
   const t = trainAt(index, time)
-  const ahead = -(t.x - x) * Math.sign(t.speed) - t.half
-  const horn = smooth((ahead + 3) / 16) * smooth((138 - ahead) / 42) * smooth((121 - Math.abs(dz)) / 66)
   const metres = Math.max(1, Math.min(nearest, 156))
-  const volume = smooth((153 - metres) / 65) / (1 + metres * 0.033)
-  const pan = clamp((dx * Math.cos(heading) + dz * Math.sin(heading)) / metres, -1, 1)
   return {
     metres,
-    volume,
-    pan,
+    volume: smooth((153 - metres) / 65) / (1 + metres * 0.033),
+    pan: pan(dx, dz, metres),
     centre: t.x,
     speed: t.speed,
     pitch: spacing,
     axle: 3.749 * trainScale,
     bell,
-    horn,
+    bellPan: pan(crossing - x, yard.z - z, Math.max(toBell, 1)),
+    horns,
   }
 }

@@ -350,9 +350,9 @@ class StreetEcho {
 // length shifts frequency continuously. Split it at the listener's ears,
 // including a small interaural time difference and high frequency shadow.
 export class AirPath {
-  constructor(rate) {
+  constructor(rate, seconds = 0.48) {
     this.rate = rate
-    this.line = new Float32Array(Math.ceil(0.48 * rate))
+    this.line = new Float32Array(Math.ceil(seconds * rate))
     this.head = 0
     this.left = 0
     this.right = 0
@@ -399,14 +399,57 @@ export class AirPath {
   }
 }
 
+// Five brass chimes fed by the same air valve. Pressure builds before
+// the reeds lock, then the higher harmonics fall away as the valve closes.
+class TrainHorn {
+  constructor(rate) {
+    this.path = new AirPath(rate, 1.02)
+    this.phase = 0
+    this.pressure = 0
+    this.gain = 0
+  }
+  update(cab) {
+    this.open = !!cab?.sounding
+    if (!cab) return
+    this.path.set(cab.metres, cab.pan)
+    this.target = cab.gain
+  }
+  tick(noise) {
+    const dt = 1 / this.path.rate
+    this.pressure += (+this.open - this.pressure) * dt * (this.open ? 24 : 13)
+    this.gain += (this.target - this.gain) * dt * 44
+    const p = this.pressure
+    let signal = 0
+    if (p > 0.0001) {
+      this.phase = (this.phase + dt * (0.978 + 0.022 * p)) % 1
+      const a = tau * this.phase
+      const chord =
+        Math.sin(a * 233) +
+        0.9 * Math.sin(a * 311) +
+        0.78 * Math.sin(a * 369) +
+        0.62 * Math.sin(a * 415) +
+        0.53 * Math.sin(a * 554)
+      const brass =
+        Math.sin(a * 466) +
+        0.84 * Math.sin(a * 622) +
+        0.72 * Math.sin(a * 738) +
+        0.51 * Math.sin(a * 933) +
+        0.43 * Math.sin(a * 1107)
+      signal = 0.235 * p * Math.tanh(0.66 * chord + p * 0.31 * brass + noise * (0.24 - 0.19 * p))
+    }
+    this.path.tick(signal)
+  }
+}
+
 // Rail-wheel noise excites the deck and individual rails. Each carriage
 // has two bogies at +/- 3.749 m on the Sculta model. Their crossing of
 // repeated expansion joints supplies paired impacts at the running speed.
-class RailSound {
+export class RailSound {
   constructor(rate) {
     this.rate = rate
     this.bellAge = 0
-    this.whistle = 0
+    this.bellPan = 0
+    this.horns = [new TrainHorn(rate), new TrainHorn(rate)]
     this.chime = 0
     this.deck = new Mode(rate, 96, 0.029)
     this.steel = new Mode(rate, 621, 0.011)
@@ -415,7 +458,17 @@ class RailSound {
     this.level = 0
     this.angle = 0
   }
+  get active() {
+    return (
+      this.train ||
+      this.path.tail > 0 ||
+      this.chime > 0.0001 ||
+      this.horns[0].path.tail > 0 ||
+      this.horns[1].path.tail > 0
+    )
+  }
   update(train) {
+    for (let i = 0; i < this.horns.length; i++) this.horns[i].update(train?.horns?.[i])
     if (train?.bell && !this.train?.bell) this.bellAge = 0
     this.train = train
     if (!train) return
@@ -448,27 +501,36 @@ class RailSound {
       this.angle = (this.angle + Math.abs(train.speed) * 15.14 * dt) % 1
       const motor = 0.018 * Math.sin(tau * this.angle)
       value = (roll + rattle + motor) * this.level
-      if (train.axle) {
-        this.whistle = (this.whistle + dt) % 1
-        this.chime += ((train.bell || 0) - this.chime) * dt * 75
-        const phase = tau * this.whistle
-        const t = (this.bellAge = (this.bellAge + dt) % 0.42)
-        const knock = (1 - Math.exp(-t * 760)) * Math.exp(-t * 10.4)
-        value +=
-          0.105 *
-          this.chime *
-          knock *
-          (Math.sin(t * tau * 923) + 0.55 * Math.sin(t * tau * 1462) + 0.34 * Math.sin(t * tau * 2339))
-        value +=
-          0.056 *
-          train.horn *
-          (Math.sin(phase * 311) +
-            0.76 * Math.sin(phase * 392) +
-            0.65 * Math.sin(phase * 466) +
-            0.15 * Math.sin(phase * 933))
-      }
     }
-    this.path.tick(value)
+    this.left = this.right = 0
+    if (this.path.tail > 0) {
+      this.path.tick(value)
+      this.left = this.path.left
+      this.right = this.path.right
+    }
+    // Never send the signal bell through a carriage delay. Distance
+    // and driver orientation change only its volume and stereo balance.
+    const dt = 1 / this.rate
+    this.chime += ((train?.bell || 0) - this.chime) * dt * 75
+    if (this.chime > 0.0001) {
+      this.bellPan += ((train?.bellPan || 0) - this.bellPan) * dt * 52
+      const t = (this.bellAge = (this.bellAge + dt) % 0.42)
+      const knock = (1 - Math.exp(-t * 760)) * Math.exp(-t * 10.4)
+      const ring =
+        0.105 *
+        this.chime *
+        knock *
+        (Math.sin(t * tau * 923) + 0.55 * Math.sin(t * tau * 1462) + 0.34 * Math.sin(t * tau * 2339))
+      this.left += ring * (1 - this.bellPan * 0.61)
+      this.right += ring * (1 + this.bellPan * 0.61)
+    }
+    for (let i = 0; i < this.horns.length; i++) {
+      const horn = this.horns[i]
+      if (horn.path.tail <= 0) continue
+      horn.tick(noise)
+      this.left += horn.path.left * horn.gain
+      this.right += horn.path.right * horn.gain
+    }
   }
 }
 
@@ -656,10 +718,10 @@ export class Soundscape {
         b += this.rival.right
       }
       const noise = driver.random()
-      if (this.rail.train || this.rail.path.tail > 0) {
+      if (this.rail.active) {
         this.rail.tick(noise)
-        a += this.rail.path.left
-        b += this.rail.path.right
+        a += this.rail.left
+        b += this.rail.right
       }
       this.tyre += (clamp(driver.control.speed / 61) - this.tyre) * dt * 12
       this.skid += ((driver.control.slip || 0) - this.skid) * dt * 21

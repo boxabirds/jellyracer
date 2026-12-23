@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Motor, Soundscape, AirPath, Tunnel } from '../src/audio/motor.js'
+import { trainAt, yard, yardSound } from '../src/game/railroad.ts'
+import { Motor, Soundscape, AirPath, Tunnel, RailSound } from '../src/audio/motor.js'
 import { die, lines, presses, shaft } from '../src/game/moulds.ts'
 
 test('tunnel paths arrive after the correct delay, diffuse in stereo and decay', () => {
@@ -34,6 +35,68 @@ function amplitude(samples, frequency, rate) {
   }
   return Math.hypot(real, imag) / samples.length
 }
+// Advance real crossing signals at 60 Hz while the worklet runs at audio rate.
+// Sample the same crossing just before and after the front cab passes.
+function trainPass(rate, vx = 0) {
+  const voice = new RailSound(rate)
+  const bells = new RailSound(rate)
+  const start = trainAt(0, 0)
+  const crossing = (yard.east - start.x - start.half + 2) / start.speed
+  const frames = rate / 60
+  const horn = new Float32Array(7 * rate),
+    bell = new Float32Array(7 * rate)
+  let max = 0
+  for (let i = 0; i < horn.length; i++) {
+    if (i % frames === 0) {
+      const t = i / rate - 5
+      const train = yardSound(yard.east + vx * t, yard.z - 13, yard.y, Math.PI, crossing + t)
+      voice.update(train && { ...train, volume: 0, bell: 0, horns: [train.horns[0]] })
+      bells.update(train && { ...train, volume: 0, horns: [] })
+    }
+    if (!voice.active) continue
+    voice.tick(0)
+    bells.tick(0)
+    horn[i] = (voice.left + voice.right) * 0.5
+    bell[i] = (bells.left + bells.right) * 0.5
+    max = Math.max(max, Math.abs(voice.left), Math.abs(voice.right))
+  }
+  return { horn, bell, max }
+}
+
+function peak(samples, rate, time, low, high) {
+  const sample = samples.subarray(Math.round(time * rate), Math.round((time + 0.36) * rate))
+  let strength = 0,
+    hz = 0
+  for (let i = low; i <= high; i++) {
+    const power = amplitude(sample, i, rate)
+    if (power > strength) {
+      strength = power
+      hz = i
+    }
+  }
+  return { strength, hz }
+}
+test('Crossing bells keep their pitch while the horn rises and falls with the locomotive', () => {
+  for (const [rate, speed] of [
+    [48000, 0],
+    [44100, 16],
+  ]) {
+    const { horn, bell, max } = trainPass(rate, speed)
+    for (const t of [3.36, 5.44]) {
+      const ring = peak(bell, rate, t, 890, 950)
+      assert.equal(ring.hz, 923)
+      assert.ok(ring.strength > 0.008)
+    }
+    const approach = peak(horn, rate, 3.36, 183, 286)
+    const leaving = peak(horn, rate, 5.91, 183, 286)
+    assert.ok(approach.hz > 248 && leaving.hz < 222)
+    assert.ok(approach.strength > 0.015 && leaving.strength > 0.015)
+    assert.ok(max < 0.6)
+  }
+  const together = trainPass(48000, trainAt(0, 0).speed).horn
+  for (const t of [3.36, 5.91]) assert.equal(peak(together, 48000, t, 193, 277).hz, 233)
+})
+
 const rpm = 3300
 const state = { rpm, load: 0.87, gear: 2, boost: 0.73, speed: 29, slip: 0, volume: 1 }
 
