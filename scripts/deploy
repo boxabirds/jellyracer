@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url'
 import { domain, release } from './release.mjs'
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)))
-const dryRun = process.argv.includes('--dry-run')
+// npm consumes the flag itself if the caller omits the extra "--".
+// Both spellings must reach Wrangler as a dry run.
+const dryRun = process.argv.includes('--dry-run') || process.env.npm_config_dry_run === 'true'
 if (process.argv.slice(2).some((arg) => arg !== '--dry-run')) {
   throw new Error('Usage: scripts/deploy [--dry-run]')
 }
