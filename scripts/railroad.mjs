@@ -90,6 +90,41 @@ try {
       console.log('Train clearance', clearance)
       assert.ok(clearance.inside > 0 && clearance.highest <= 0.039)
       assert.equal(clearance.asphalt, 0)
+      // Both city bridges must clear even the simplified, distant mesh.
+      // Test triangle spans so that a roof wider than the road cannot hide
+      // between two widely spaced samples.
+      const blocked = await page.evaluate(() => {
+        const { entry, exit } = game.circuit.track.approach
+        const result = []
+        for (const name of ['West waterfront', 'City panorama']) {
+          const {
+            attributes: { position: p },
+            index,
+          } = stage.scene.getObjectByName(name).geometry
+          for (let i = 0; i < (index?.count ?? p.count); i += 3) {
+            const a = index?.getX(i) ?? i,
+              b = index?.getX(i + 1) ?? i + 1,
+              c = index?.getX(i + 2) ?? i + 2
+            const x = Math.min(p.getX(a), p.getX(b), p.getX(c))
+            if (x > entry.x || x < -655) continue
+            // The quay below the elevated span stays underwater or at dock level.
+            const top = Math.max(p.getY(a), p.getY(b), p.getY(c))
+            if (top < (x < -458 ? 3 : 0.05)) continue
+            for (const { z } of [entry, exit]) {
+              if (
+                Math.min(p.getZ(a), p.getZ(b), p.getZ(c)) > z + 9.4 ||
+                Math.max(p.getZ(a), p.getZ(b), p.getZ(c)) < z - 9.4
+              )
+                continue
+              result.push({ name, x, z, top })
+              break
+            }
+            if (result.length >= 3) return result
+          }
+        }
+        return result
+      })
+      assert.deepEqual(blocked, [])
     }
     const { start, end, gateCount, bridge, home, finish } = await page.evaluate(async (outside) => {
       const renderer = stage.renderer,

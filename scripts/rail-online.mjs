@@ -62,6 +62,27 @@ try {
     assert.equal(room.start, start)
   }
   const pose = (s, passed = 1, outside = false, speed = 41, turn = 0) => {
+    // The first and last gates of every lap are at street level.
+    // Pack them exactly as the client does, without a deck station.
+    if (s < circuit.track.entry || s >= circuit.track.exit) {
+      const { x, z, heading } = circuit.sample(s)
+      return [
+        x,
+        z,
+        heading,
+        Math.sin(heading) * speed,
+        -Math.cos(heading) * speed,
+        0,
+        5300,
+        3,
+        1,
+        0,
+        turn,
+        0,
+        passed,
+        s,
+      ]
+    }
     const p = circuit.track.at(s, outside)
     const { x, z, y } = p.pos,
       f = p.forward
@@ -93,7 +114,9 @@ try {
     ]
   }
   await delay(Math.max(0, start - Date.now() + 1500))
-  for (const s of seats) s.send({ type: 'pose', start, pose: pose(circuit.gates[0].s) })
+  const first = pose(circuit.gates[0].s)
+  assert.equal(first.length, 14)
+  for (const s of seats) s.send({ type: 'pose', start, pose: first })
   await waitFor(() => seats.every((s) => s.room.gates.every((n) => n === 1)))
   await delay(75)
   for (const [i, s] of seats.entries())

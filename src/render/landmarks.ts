@@ -2,6 +2,7 @@ import * as T from 'three/webgpu'
 import { lines, trainPosition, carriagePitch, railHeight, railRise } from '../game/rail.ts'
 import { LIMIT_X, LIMIT_Z } from '../game/map.ts'
 import { arcade } from '../game/mall.ts'
+import { approaches } from '../game/world.ts'
 import { random, TAU, mod } from '../game/math.ts'
 import type { Obstacle } from '../game/collision.ts'
 import type { Stage } from './stage.ts'
@@ -41,12 +42,21 @@ function structure(stage: Stage, d: District, mat: T.Material, animated = false)
   return mesh
 }
 
-// Waterfront clusters flank the four permanent road crossings.
+// The bridges at both southern corners pass through the outer waterfront.
+// Keep the city edge, buildings and distant silhouettes clear in both directions.
 function skyline(stage: Stage, mat: T.Material, far: District, near: T.Mesh[]) {
   const rnd = random(574)
   const pastels = [0x8f43b3, 0x5b589f, 0x5481cb, 0x425492, 0x9e62ce, 0x37388b, 0xad417e]
   for (let side = 0; side < 4; side++) {
     const d = new District().at(0, 0, Math.PI * 0.5 * side)
+    // Side 1 runs north along the east bank, side 3 south along the west bank.
+    const lanes =
+      side === 1
+        ? [-approaches.candy.entry.z, -approaches.candy.exit.z]
+        : side === 3
+          ? [approaches.railroad.exit.z, approaches.railroad.entry.z]
+          : []
+    const crosses = (x: number, half: number) => lanes.some((lane) => Math.abs(x - lane) < half + 10)
     const length = side % 2 ? LIMIT_Z : LIMIT_X,
       edge = side % 2 ? LIMIT_X : LIMIT_Z
     far.at(0, 0, Math.PI * 0.5 * side)
@@ -71,16 +81,23 @@ function skyline(stage: Stage, mat: T.Material, far: District, near: T.Mesh[]) {
         const rad = Math.min(width, depth) * (0.21 + 0.25 * rnd())
         const pier = (side === 1 && x < 0) || (side === 0 && x > 544)
         if (!pier && Math.abs(x) > cut + width / 2) {
-          far.slab(x, h / 2, z, width, h, depth, rad, 0, color, -3, 1)
-          far.box(x, h - 1, z, width * 0.86, 1.34, depth * 0.86, rim, 1.86)
-          d.slab(x, h * 0.5, z, width, h, depth, rad, 1.6, color, rnd() < 0.5 ? -3 : -4, 2)
-          d.slab(x, h - 2, z, width + 0.433, 0.52, depth + 0.373, rad, 0, rim, 2.54, 2)
-          if (rnd() < 0.37) {
-            d.slab(x, h + 4.61, z, width * 0.75, 11, depth * 0.675, rad * 0.63, 1, color, -2, 2)
-            d.post(x, h + 14, z, 0.315, 14, midnight)
-            d.ball(x, h + 21, z, 0.82, 0.98, 0.82, coral, 5)
-          } else if (rnd() < 0.46) {
-            d.box(x, h * 0.51, z - depth * 0.5, 0.52, h * 0.864, 0.413, rim, 1.34)
+          // Draw the same random sequence beyond a skipped tower so the
+          // rest of the harbour retains its established skyline.
+          const facade = rnd() < 0.5 ? -3 : -4
+          const antenna = rnd() < 0.37
+          const stripe = !antenna && rnd() < 0.46
+          if (!crosses(x, width / 2 + 4)) {
+            far.slab(x, h / 2, z, width, h, depth, rad, 0, color, -3, 1)
+            far.box(x, h - 1, z, width * 0.86, 1.34, depth * 0.86, rim, 1.86)
+            d.slab(x, h * 0.5, z, width, h, depth, rad, 1.6, color, facade, 2)
+            d.slab(x, h - 2, z, width + 0.433, 0.52, depth + 0.373, rad, 0, rim, 2.54, 2)
+            if (antenna) {
+              d.slab(x, h + 4.61, z, width * 0.75, 11, depth * 0.675, rad * 0.63, 1, color, -2, 2)
+              d.post(x, h + 14, z, 0.315, 14, midnight)
+              d.ball(x, h + 21, z, 0.82, 0.98, 0.82, coral, 5)
+            } else if (stripe) {
+              d.box(x, h * 0.51, z - depth * 0.5, 0.52, h * 0.864, 0.413, rim, 1.34)
+            }
           }
         }
         x += width + 1.8 + rnd() * 12
@@ -94,7 +111,7 @@ function skyline(stage: Stage, mat: T.Material, far: District, near: T.Mesh[]) {
     const n = Math.ceil(span / 3.55)
     for (let i = 0; i < n; i++) {
       const x = first + ((i + 0.5) * 2 * span) / n
-      if (side === 1 && (Math.abs(x + 300) < 10.5 || Math.abs(x + 420) < 10.5)) continue
+      if (crosses(x, span / n)) continue
       d.slab(
         x,
         0.336,
@@ -126,19 +143,14 @@ function skyline(stage: Stage, mat: T.Material, far: District, near: T.Mesh[]) {
         d.post(x, 1.73, edge + 13.78, 0.121, 0.549, butter, 2.66)
       }
     }
-    const runs =
-      side === 1
-        ? [
-            [first, -430],
-            [-410, -310],
-            [-290, last],
-          ]
-        : [[first, last]]
-    for (const [a, b] of runs) {
+    let a = first
+    for (const b of [...lanes.map((lane) => lane - 10), last]) {
       d.box((a + b) / 2, 0.01, edge + 12.28, b - a, 0.061, 2.87, midnight)
       d.box((a + b) / 2, 0.04, edge + 10.87, b - a, 0.13, 0.094, coral, 2.4)
+      a = b + 20
     }
     const mesh = structure(stage, d, mat)
+    mesh.name = ['South', 'East', 'North', 'West'][side] + ' waterfront'
     near.push(mesh)
   }
 }

@@ -467,7 +467,7 @@ export class Skyway {
   }
   cityExit = 0
   // The race uses the same two access roads and level crossings as free
-  // roam. Only the first grid and the last finish are down in Sakura.
+  // roam. Every lap runs through the market and back to Sakura Quay.
   stationStart = 0
   private railway(gate: () => void) {
     const q = Math.PI / 2
