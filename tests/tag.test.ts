@@ -4,12 +4,14 @@ import { Game } from '../src/game/game.ts'
 import { neutral } from '../src/game/physics.ts'
 import { layout, powers, spent } from '../src/game/pickups.ts'
 import { inCity, HALF_ROAD } from '../src/game/map.ts'
+import { arcade, insideMall } from '../src/game/mall.ts'
 import { entrances } from '../src/game/skyway.ts'
 import {
   bumper,
   changeIt,
   Contacts,
   newTag,
+  mallBarriers,
   TagContacts,
   tagDuration,
   tagGrace,
@@ -74,6 +76,56 @@ test('All four pickups are spread over city streets and return independently to 
   assert.ok(spent(ai, item.id))
   field.tick(game.drivers, 2, game.player)
   assert.ok(!spent(ai, item.id))
+})
+
+test('Mall Tag starts inside, keeps all four bottles on the shop floor and preserves the area for rematches', () => {
+  const g = new Game()
+  const sizes = [0, 1, 2].map((pace) => {
+    g.difficulty = pace
+    g.startTag(true)
+    assert.ok(g.mallOnly && g.tag)
+    assert.ok(g.drivers.every((c) => insideMall(c.x, c.z)))
+    assert.ok(g.powers.items.every((p) => insideMall(p.x, p.z) && !p.deck))
+    assert.equal(new Set(g.powers.items.map((p) => p.kind)).size, 4)
+    g.countdown = 0
+    g.tick(neutral())
+    assert.deepEqual(g.powers.kit.stock, [0, 0, 0, 0])
+    return g.powers.items.length
+  })
+  assert.deepEqual(sizes, [19, 15, 10])
+  g.restart()
+  assert.ok(g.mallOnly && insideMall(g.player.x, g.player.z))
+  g.startTag(false)
+  assert.ok(!g.mallOnly && !insideMall(g.player.x, g.player.z))
+})
+
+test('The four mall exits withstand a boosted hit from both kerbs and reopen in city Tag', () => {
+  const g = new Game()
+  g.startTag(true)
+  g.countdown = 0
+  g.tick(neutral())
+  g.opponents.forEach(({ car }, i) => car.place(arcade.west + i * 120, arcade.north, 0))
+  assert.equal(mallBarriers.length, 4)
+  for (const b of mallBarriers) {
+    const x = Math.sin(b.heading),
+      z = -Math.cos(b.heading)
+    for (const side of [-12, -8, 0, 8, 12]) {
+      const car = g.player.place(b.x - 15 * x - side * z, b.z - 15 * z + side * x, b.heading)
+      car.vx = 180 * x
+      car.vz = 180 * z
+      for (let j = 0; j < 22; j++) {
+        g.tick(neutral())
+        assert.ok(insideMall(car.x, car.z))
+      }
+    }
+  }
+  g.startTag()
+  g.countdown = 0
+  g.tick(neutral())
+  const car = g.player.place(arcade.middle, arcade.front - 7, Math.PI)
+  car.vz = 40
+  for (let i = 0; i < 42; i++) g.tick(neutral())
+  assert.ok(car.z > arcade.front)
 })
 
 test('Room samples compare swept bumpers at matching times and never through a reset', () => {

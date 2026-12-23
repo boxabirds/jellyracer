@@ -1,3 +1,4 @@
+import { insideMall } from './mall.ts'
 import { junctions } from './map.ts'
 import { angle, clamp, distance, type XZ } from './math.ts'
 import { neutral, type Car, type Controls } from './physics.ts'
@@ -24,8 +25,10 @@ export class TagPilot {
   private reverse = 0
   private side = 1
   private choices = 0
-  constructor(bot: Rival) {
+  private nodes: XZ[]
+  constructor(bot: Rival, mallOnly = false) {
     this.bot = bot
+    this.nodes = mallOnly ? junctions.filter((p) => insideMall(p.x, p.z)) : junctions
   }
   private escape(hunter: Car, player: Car, tour: Tour) {
     const { car, slot } = this.bot
@@ -34,7 +37,7 @@ export class TagPilot {
     const threat = predicted(hunter, 0.78)
     // Keep moving through the intersection rather than aiming for a wall
     // directly opposite the pursuer.
-    for (const node of junctions) {
+    for (const node of this.nodes) {
       const d = distance(car, node)
       if (d < 65 || d > 276) continue
       // Don't try to reach the far side of a closed flyover by driving straight up it.
@@ -104,7 +107,7 @@ export class TagPilot {
       this.route = this.escape(target, cars[0], tour)
     }
     if (!this.route.length)
-      this.route = [junctions.reduce((a, b) => (distance(car, a) < distance(car, b) ? a : b))]
+      this.route = [this.nodes.reduce((a, b) => (distance(car, a) < distance(car, b) ? a : b))]
   }
 
   drive(

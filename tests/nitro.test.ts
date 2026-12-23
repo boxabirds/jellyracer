@@ -8,6 +8,26 @@ import { Nitro } from '../src/game/nitro.ts'
 import { attach } from '../src/game/ride.ts'
 import { skyway } from '../src/game/skyway.ts'
 
+test('Reloading during boost or recharge keeps the original tank deadline for every car', () => {
+  for (const spec of cars) {
+    const car = new Car(spec)
+    const tank = new Nitro()
+    assert.ok(tank.fire(car))
+    const full = tank.readyIn
+    const rejoined = new Nitro()
+    rejoined.restore(car, full - 1)
+    assert.equal(rejoined.remaining, spec.nitro.duration - 1)
+    assert.equal(car.nitro, 1)
+    assert.ok(!rejoined.fire(car))
+    rejoined.restore(car, full - spec.nitro.duration - 3)
+    assert.equal(rejoined.cooldown, spec.nitro.recharge - 3)
+    assert.equal(car.nitro, 0)
+    assert.ok(!rejoined.fire(car))
+    rejoined.restore(car, -1)
+    assert.ok(rejoined.fire(car))
+  }
+})
+
 const accelerator = { ...neutral(), gas: 1 }
 for (const [index, spec] of cars.entries()) {
   test(spec.name + ' turns 90° on street tyres, with a digital steering input and no handbrake', () => {

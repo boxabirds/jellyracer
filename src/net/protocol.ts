@@ -1,9 +1,12 @@
 import type { TagState } from '../game/tag.ts'
 import type { Gap } from '../game/timing.ts'
-import type { Power } from '../game/pickups.ts'
+import type { Loadout, Power } from '../game/pickups.ts'
 
 export type Driver = { name: string; car: number; ready: boolean }
 export const MAX_DRIVERS = 4
+// If every connection disappears, keep the match through a network change
+// or Worker restart, then let the same code open a fresh lobby.
+export const reconnectWindowMs = 5 * 60 * 1000
 export const gridLanes = [-2.18, 2.18, -6.54, 6.54]
 export const driverColors = ['#ff5897', '#42e4ff', '#ffc941', '#ac91ff']
 export type Rules = {
@@ -14,6 +17,7 @@ export type Rules = {
   rounds?: number
   roam?: boolean
   tag?: boolean
+  mallOnly?: boolean
 }
 export type Room = Rules & {
   players: (Driver | null)[]
@@ -72,9 +76,13 @@ export type Pose = StreetPose | SkyPose
 type PoseUpdate = { type: 'pose'; now: number; start: number; pose: Pose; slot?: number; nitro?: number }
 // Older browsers can still read the deployment pose during a rolling release.
 export type PowerUpdate = PoseUpdate & { slot: number; kind: Power; targets?: number[] }
+export type Inventory = Loadout & { refills?: Record<number, number> }
+// Sent only to the driver who presents the matching private ticket.
+export type Recovery = { pose?: Pose; nitroReadyAt?: number; kit: Inventory; splits: number[]; ack: number }
 export type Update =
   | PowerUpdate
-  | { type: 'state'; slot: number; room: Room; now: number; ticket?: string }
+  | { type: 'state'; slot: number; room: Room; now: number; ticket?: string; recovery?: Recovery }
+  | { type: 'ack'; start: number; seq: number }
   | { type: 'error'; reason: string }
   | { type: 'pong'; now: number; sent: number }
   | PoseUpdate

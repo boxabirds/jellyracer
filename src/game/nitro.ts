@@ -11,6 +11,20 @@ export class Nitro {
   get ready() {
     return !this.remaining && !this.cooldown
   }
+  get readyIn() {
+    return this.remaining ? this.remaining + this.recharge : this.cooldown
+  }
+  // A page reload can span the transition from boost to recharge.
+  restore(car: Car, readyIn: number) {
+    this.duration = car.spec.nitro.duration
+    this.recharge = car.spec.nitro.recharge
+    this.remaining = Math.max(0, Math.min(this.duration, readyIn - this.recharge))
+    this.cooldown = this.remaining ? 0 : Math.max(0, readyIn)
+    car.nitro = this.boostLevel()
+  }
+  private boostLevel() {
+    return smooth((this.duration - this.remaining) / 0.3) * smooth(this.remaining / 0.42)
+  }
   get charge() {
     if (this.ready) return 1
     return this.remaining ? this.remaining / this.duration : 1 - this.cooldown / this.recharge
@@ -36,7 +50,7 @@ export class Nitro {
     // Engage and unwind the taller drive ratio over several frames. Scale
     // only the forward component, so impacts and side slip stay physical.
     const previous = car.driveRatio
-    car.nitro = smooth((this.duration - this.remaining) / 0.3) * smooth(this.remaining / 0.42)
+    car.nitro = this.boostLevel()
     const ratio = car.driveRatio / previous
     if (ratio === 1) return
     const ride = car.ride

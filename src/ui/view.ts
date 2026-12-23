@@ -156,6 +156,7 @@ export const view = `
   </div>
 </section>
 <div id="note" role="status" hidden></div>
+<div id="connection" role="status" hidden><span>Reconnecting…</span><button id="retryConnection" type="button">Retry now</button></div>
 <div id="shade" hidden>
   <section id="panel" role="dialog" aria-modal="true" aria-labelledby="title">
     <div id="titlebar"><h2 id="title"></h2>
@@ -165,9 +166,19 @@ export const view = `
     <div id="tagPane" hidden>
       <div class="tagHero">
         <div class="tagBadge">${icon('tag')} IT</div>
-        <div><strong>Don’t be IT at zero.</strong><p>3 minutes · City streets</p></div>
+        <div><strong>Don’t be IT at zero.</strong><p id="tagVenue">3 minutes · City streets</p></div>
       </div>
-      <p>The glowing car is IT. If that’s you, follow the arrow and bump another driver. You’ll have 2.5 seconds to escape before they can tag you back. Collect power-ups on the streets.</p>
+      <div id="tagArea" role="group" aria-label="Tag location">
+        <button type="button" id="tagCity" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21h20M3 21V9h6m0 12V3h8v18m0-10h4v10M6 13v1m0 3v1m6-11h2m-2 4h2m-2 4h2"/></svg>
+          Whole city
+        </button>
+        <button type="button" id="tagMall" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16l2 6a3.34 3.34 0 0 1-6.67 0 3.33 3.33 0 0 1-6.66 0A3.34 3.34 0 0 1 2 9ZM4 12v9h16v-9M9 21v-6h6v6"/></svg>
+          Mochi Mall only
+        </button>
+      </div>
+      <p>The glowing car is IT. Collect power-ups and bump a driver to pass IT. You have 2.5 seconds before they can tag you back.</p>
       <div class="row">
         ${action('tagFriends', 'Host Tag', 'friends')}
         ${action('startTag', 'Play solo', 'play', 'primary')}
@@ -194,6 +205,10 @@ export const view = `
       <div id="roomBar">
         <div id="roomCourse" class="eyebrow"></div>
         ${roundPicker('roomRounds')}
+        <select id="roomArea" aria-label="Tag location" hidden>
+          <option value="city">Whole city</option>
+          <option value="mall">Mall only</option>
+        </select>
         <div id="waitFor" role="group" aria-label="Minimum number of drivers">
           <span>Wait for</span>
           ${[2, 3, 4].map((n) => `<button type="button" data-count="${n}" aria-label="Wait for ${n} drivers">${n}</button>`).join('')}

@@ -1,3 +1,5 @@
+import { arcade } from './mall.ts'
+import { northPier } from './map.ts'
 import { entrances } from './skyway.ts'
 import type { Car } from './physics.ts'
 import { angle, clamp } from './math.ts'
@@ -10,6 +12,20 @@ export const tagBarriers = entrances.map(({ approach: { entry, sin } }) => ({
   hd: sin ? 9.25 : 0.63,
   r: 0.27,
 }))
+
+// Three storefront entrances and the smaller eastern doorway. Extend
+// through the kerbs into the shop walls so a car can't slip round an end.
+export const mallBarriers = [
+  ...northPier.lanes.map((x) => ({
+    x,
+    z: arcade.front - 3,
+    heading: Math.PI,
+    hw: 16.5,
+    hd: 0.63,
+    r: 0.27,
+  })),
+  { x: arcade.right - 0.5, z: arcade.cross, heading: Math.PI / 2, hw: 0.63, hd: 19.75, r: 0.27 },
+]
 
 // All times are seconds from the green light, shared by solo play and the room.
 export const tagDuration = 180
@@ -44,9 +60,11 @@ export function changeIt(state: TagState, slot: number, time: number, leaving = 
 
 // Stagger cars on the first straight. The chaser is last, with a
 // clear view of the runners. Slots need not be consecutive online.
-export function tagGrid(car: Car, slots: number[], it: number, slot: number) {
+export function tagGrid(car: Car, slots: number[], it: number, slot: number, mallOnly = false) {
   const seat = (slots.indexOf(slot) - slots.indexOf(it) + slots.length) % slots.length
-  return car.place([-1.9, 1.9, -4.8, 4.8][seat], [23, 5, -9, -22][seat], 0)
+  const x = [-1.9, 1.9, -4.8, 4.8][seat],
+    z = [23, 5, -9, -22][seat]
+  return car.place(x + (mallOnly ? arcade.middle : 0), z + (mallOnly ? arcade.front - 44 : 0), 0)
 }
 
 export type Bumper = { x: number; z: number; heading: number; half: number }

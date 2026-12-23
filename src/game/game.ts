@@ -2,6 +2,7 @@ import { entrances, railroadTrack, railRace, stationEntry, stationExit } from '.
 import { RaceTiming, type Gap } from './timing.ts'
 import {
   tagBarriers,
+  mallBarriers,
   bumper,
   Contacts,
   newTag,
@@ -101,7 +102,9 @@ export class Game {
   playerBumps = 0
   rivalStuck = 0
   tag?: TagState
+  mallOnly = false
   private tagCity?: ObstacleField
+  private tagTour?: Tour
   private tagContacts = new Contacts()
   private tagPilots: TagPilot[] = []
   online?: Duel
@@ -275,7 +278,8 @@ export class Game {
   }
   park() {
     this.tag = undefined
-    this.tagCity = undefined
+    this.tagCity = this.tagTour = undefined
+    this.mallOnly = false
     this.nitro = new Nitro()
     this.powers = new PowerField()
     this.rejoin.reset()
@@ -292,20 +296,34 @@ export class Game {
   start(race: boolean, online?: Duel) {
     this.grid(online ? !online.room.roam : race, online)
   }
-  startTag() {
-    this.grid(true, undefined, true)
+  startTag(mallOnly = false) {
+    this.grid(true, undefined, true, mallOnly)
   }
   restart() {
     if (this.online || !(this.racing || this.mode === 'roam')) return
-    this.grid(this.racing, undefined, !!this.tag)
+    this.grid(this.racing, undefined, !!this.tag, this.mallOnly)
   }
-  private grid(race: boolean, online?: Duel, tagging = !!online?.room.tag) {
+  private grid(
+    race: boolean,
+    online?: Duel,
+    tagging = !!online?.room.tag,
+    mallOnly = !!online?.room.mallOnly,
+  ) {
+    this.mallOnly = tagging && mallOnly
     this.tag = tagging
       ? (online?.room.chase ?? newTag(this.tag && this.mode === 'results' ? this.tag.it : 0))
       : undefined
     this.tagCity = tagging
-      ? new ObstacleField([...(this.obstacles?.objects ?? foundations), ...tagBarriers])
+      ? new ObstacleField([
+          ...(this.obstacles?.objects ?? foundations),
+          ...(this.mallOnly ? mallBarriers : tagBarriers),
+        ])
       : undefined
+    this.tagTour = undefined
+    if (this.tagCity && !online) {
+      this.tagTour = new Tour()
+      this.tagTour.bind(this.tagCity)
+    }
     this.tagContacts = new Contacts()
     this.tagPilots = []
     this.remainder = 0
@@ -329,7 +347,7 @@ export class Game {
     this.wipers.reset()
     this.paused = false
     this.route(this.course, tagging ? 1 : online ? online.room.rounds : race ? this.rounds : 1)
-    this.powers = new PowerField(this.circuit, this.difficulty, !race, tagging)
+    this.powers = new PowerField(this.circuit, this.difficulty, !race, tagging, this.mallOnly)
     this.powers.onBlast = (burst) => this.onEvent('ice', burst.hits, burst.owner)
     this.weather.begin(online?.room.start)
     this.crowd = new Crowd(true)
@@ -345,8 +363,10 @@ export class Game {
     this.racePace = this.difficulty
     this.soloRivals = []
     if (online) {
-      if (online.room.roam) {
+      if (online.room.roam || online.recovery) {
         this.time = this.timer = Math.max(0, online.elapsed)
+        if (online.room.retired?.includes(online.slot)) this.out = true
+        if (!online.room.roam && this.timer > 0) this.mode = 'race'
         this.weather.tick(this.timer)
       }
       const lane = online.room.roam ? online.slot : occupied(online.room).indexOf(online.slot)
@@ -363,8 +383,15 @@ export class Game {
     this.syncGrid()
     if (this.tag) {
       const seats = online ? occupied(online.room) : [0, ...this.soloRivals.map((bot) => bot.slot)]
-      this.drivers.forEach((car, i) => tagGrid(car, seats, this.tag!.it, seats[i]))
-      this.tagPilots = this.soloRivals.map((bot) => new TagPilot(bot))
+      this.drivers.forEach((car, i) => tagGrid(car, seats, this.tag!.it, seats[i], this.mallOnly))
+      this.tagPilots = this.soloRivals.map((bot) => new TagPilot(bot, this.mallOnly))
+    }
+    if (online?.recovery) {
+      online.restore(this.player, this.lap)
+      const now = online.room.start + this.timer * 1000
+      this.powers.restore(online.recovery.kit, now)
+      if (online.recovery.nitroReadyAt)
+        this.nitro.restore(this.player, (online.recovery.nitroReadyAt - now) / 1000)
     }
     this.onEvent('start', +race)
   }
@@ -715,7 +742,7 @@ export class Game {
         const controls = pilot.drive(
           this.tag,
           this.drivers,
-          this.tour,
+          this.tagTour!,
           this.timer,
           this.difficulty,
           dt,

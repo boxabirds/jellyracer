@@ -40,8 +40,10 @@ export const cars = [
     tail: 0.75,
     track: [0.875, 0.9],
     mass: 1160,
-    power: 283,
-    drive: 0.47,
+    // Rear-biased AWD follows the load transfer when launching or
+    // accelerating out of a hairpin. Keep the short rally gearing.
+    power: 344,
+    drive: 0.35,
     grip: 1.46,
     steer: 1.16,
     top: 234,

@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs'
 import { launchBrowser } from './browser.mjs'
 import assert from 'node:assert/strict'
 const url = new URL(process.env.URL || 'http://127.0.0.1:8787').origin + '/'
+const mall = process.env.MODE === 'mall'
 const out = process.env.OUT
 if (out) mkdirSync(out, { recursive: true })
 const browser = await launchBrowser()
@@ -30,6 +31,7 @@ try {
     if (out) await p.screenshot({ path: out + '/' + id + '.jpg', quality: 88 })
   }
   const [host, friend] = await Promise.all([open(url + '?mode=tag&rounds=5'), open(url, true)])
+  if (mall) await host.click('#tagMall')
   await host.click('#tagFriends')
   await host.waitForSelector('#ready:enabled')
   const code = await host.textContent('#roomKey')
@@ -45,6 +47,8 @@ try {
     await p.click('#roomCar' + i)
     assert.equal(await p.isVisible('#roomRounds'), false)
     assert.match(await p.textContent('#roomCourse'), /Tag/)
+    assert.equal(await p.inputValue('#roomArea'), mall ? 'mall' : 'city')
+    assert.equal(await p.isDisabled('#roomArea'), !!i)
     await shot(p, 'lobby' + i)
   })
   await each((p) => p.click('#ready'))
@@ -62,6 +66,7 @@ try {
     runner = clients[1 - it]
   await each((p) => p.waitForFunction(() => game.mode === 'race'))
   await each(async (p) => {
+    assert.equal(await p.evaluate(() => game.mallOnly), mall)
     assert.ok(await p.isVisible('#powers'))
     assert.deepEqual(await p.evaluate(() => game.powers.kit.stock), [0, 0, 0, 0])
     assert.equal(await p.evaluate(() => game.powers.items.some((item) => item.deck)), false)
@@ -69,12 +74,18 @@ try {
   // Line up the cars on the same street, then tag using a real accelerator input.
   await each(async (p, i) => {
     await p.evaluate(() => {
-      game.player.place(0, game.slot === game.tag.it ? 12 : 0, 0)
+      const gap = game.slot === game.tag.it ? 12 : 0
+      if (game.mallOnly) game.player.place(-240, gap - 471, 0)
+      else game.player.place(0, gap, 0)
     })
     await shot(p, 'init' + i)
   })
   await each((p) =>
-    p.waitForFunction(() => Math.abs(game.rival.x) < 0.2 && Math.abs(game.player.z - game.rival.z) > 11),
+    p.waitForFunction(
+      () =>
+        Math.abs(game.rival.x - (game.mallOnly ? -240 : 0)) < 0.2 &&
+        Math.abs(game.player.z - game.rival.z) > 11,
+    ),
   )
   await chaser.keyboard.down('ArrowUp')
   await each((p) => p.waitForFunction((i) => game.tag.it !== i, it, { timeout: 9500 })).catch(async (e) => {
@@ -112,11 +123,20 @@ try {
     game.player.place(bottle.x, bottle.z, bottle.heading)
   })
   await friend.waitForSelector('#power3[data-stock="1"]')
-  await host.evaluate(() => game.player.place(120, -33, 0))
-  await friend.evaluate(() => game.player.place(120, 0, 0))
+  await each((p, i) =>
+    p.evaluate(
+      (gap) => {
+        if (game.mallOnly) game.player.place(-120, gap - 475, 0)
+        else game.player.place(120, gap, 0)
+      },
+      i ? 0 : -33,
+    ),
+  )
   await each((p) =>
     p.waitForFunction(
-      () => Math.abs(game.rival.x - 120) < 0.2 && Math.abs(game.rival.z - game.player.z) > 30,
+      () =>
+        Math.abs(game.rival.x - (game.mallOnly ? -120 : 120)) < 0.2 &&
+        Math.abs(game.rival.z - game.player.z) > 30,
     ),
   )
   await friend.tap('#power3')
@@ -140,6 +160,7 @@ try {
     await each((p) => p.waitForFunction(() => game.mode === 'countdown' || game.mode === 'race'))
     const rematch = await each((p) => p.evaluate(() => [game.tag.it, game.tag.tags]))
     for (const start of rematch) assert.deepEqual(start, [1 - it, [0, 0, 0, 0]])
+    for (const p of clients) assert.equal(await p.evaluate(() => game.mallOnly), mall)
   }
   assert.deepEqual(errors, [])
   console.log('Tag passed in both browser sessions')

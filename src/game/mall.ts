@@ -17,6 +17,9 @@ export const arcade = {
   right: east + 17,
   back: north - 17,
 }
+export const insideMall = (x: number, z: number) =>
+  x >= arcade.left && x <= arcade.right && z >= arcade.back && z <= arcade.front
+
 export const mall = {
   name: 'Mall Chase',
   key: 'mall',

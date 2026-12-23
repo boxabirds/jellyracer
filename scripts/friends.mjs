@@ -297,6 +297,11 @@ try {
     assert.ok(Math.abs(positions[0][2] - positions[1][2]) < 0.24)
     await both((p, i) => shot(p, 'racer-' + i))
   }
+  // Leaving via the game releases the seat. A page close also happens
+  // during a refresh and keeps the driver's private ticket available.
+  await b.click('#settings')
+  await b.click('#home')
+  await b.waitForFunction(() => !game.online)
   await b.close()
   await a.locator('#roomMessage').filter({ hasText: 'left' }).waitFor()
   await a.click('#close')

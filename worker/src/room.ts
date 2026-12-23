@@ -10,9 +10,9 @@ import {
   loadout,
   oilHasRoad,
   touches,
-  type Loadout,
   type Pickup,
 } from '../../src/game/pickups.ts'
+import { insideMall } from '../../src/game/mall.ts'
 import { inCity } from '../../src/game/map.ts'
 import { onFork, beltVelocity } from '../../src/game/candy.ts'
 import { deckHalfWidth, deckSpeedLimit, trackFor, onTrack } from '../../src/game/skyway.ts'
@@ -24,8 +24,11 @@ import {
   MAX_DRIVERS,
   occupied,
   raceEnded,
+  reconnectWindowMs,
   racingSlots,
+  type Inventory,
   type Pose,
+  type Recovery,
   type Room,
   type Rules,
   type Update,
@@ -33,10 +36,24 @@ import {
 import { raceDistance, RaceTiming } from '../../src/game/timing.ts'
 import { RaceOrder } from './order.ts'
 
-// Live names, progress and results only exist with the socket attachments.
-// Persist just the game settings so old links reopen the same race.
-type Inventory = Loadout & { refills?: Record<number, number> }
-type Seat = { slot: number; ticket?: string; kit?: Inventory }
+// Old sockets carry a full attachment. During a live match, store the
+// private seat data once for the room, independently of any one socket.
+type Seat = {
+  slot: number
+  reservedUntil?: number
+  nitroReadyAt?: number
+  ticket?: string
+  kit?: Inventory
+  ack?: number
+}
+type Checkpoint = {
+  room: Room
+  seats: Seat[]
+  poses: (Pose | undefined)[]
+  splits: number[][]
+  protectedUntil: number[]
+  expires: number
+}
 type Attachment = Seat & { room: Room; away?: Seat[] }
 interface Socket extends WebSocket {
   accept(): void
@@ -51,6 +68,7 @@ interface State {
     setAlarm?(time: number): Promise<void>
     get<T>(key: string): Promise<T | undefined>
     put<T>(key: string, value: T): Promise<void>
+    delete(key: string): Promise<boolean>
   }
   blockConcurrencyWhile<T>(fn: () => Promise<T>): Promise<T>
 }
@@ -74,6 +92,7 @@ function rulesFrom(url: URL): Rules {
   const rounds = Number(url.searchParams.get('rounds'))
   return {
     ...(roam ? { roam } : tag ? { tag } : {}),
+    ...(tag && url.searchParams.get('area') === 'mall' ? { mallOnly: true } : {}),
     course: roam || tag ? 0 : choice('course', courses.length),
     lighting: choice('lighting', lightingModes.length),
     weather: choice('weather', climates.length),
@@ -203,7 +222,12 @@ export class RaceRoom {
   private protectedUntil: number[] = []
   private kits: Inventory[] = Array.from({ length: MAX_DRIVERS }, loadout)
   private tickets: (string | undefined)[] = []
-  private away = new Set<number>()
+  private away = new Map<number, number>()
+  private receipts: number[] = []
+  private nitroReadyAt: number[] = []
+  private splits: number[][] = []
+  private expires = 0
+  private alarmAt = 0
   private pickups?: Pickup[]
   private rules?: Rules
   private room!: Room
@@ -213,23 +237,66 @@ export class RaceRoom {
     for (const socket of ctx.getWebSockets()) {
       const attachment = socket.deserializeAttachment()
       this.sockets.set(socket, attachment.slot)
-      this.tickets[attachment.slot] = attachment.ticket
-      if (attachment.kit) this.kits[attachment.slot] = attachment.kit
+      this.restoreSeat(attachment)
       for (const seat of attachment.away ?? []) {
-        this.away.add(seat.slot)
-        this.tickets[seat.slot] = seat.ticket
-        if (seat.kit) this.kits[seat.slot] = seat.kit
+        this.away.set(seat.slot, seat.reservedUntil ?? Date.now() + reconnectWindowMs)
+        this.restoreSeat(seat)
       }
       this.room = attachment.room
     }
     if (this.room) this.circuit = new Circuit(this.room.course)
     if (ctx.storage) {
       void ctx.blockConcurrencyWhile(async () => {
-        this.rules = await ctx.storage.get<Rules>('rules')
+        const [rules, saved] = await Promise.all([
+          ctx.storage.get<Rules>('rules'),
+          ctx.storage.get<Checkpoint>('match'),
+        ])
+        this.rules = rules
+        if (!saved || (this.room && saved.room.start !== this.room.start)) return
+        this.expires = saved.expires
+        if (!this.sockets.size) {
+          if (this.expire(Date.now())) return
+          this.room = saved.room
+          this.circuit = new Circuit(this.room.course)
+        }
+        this.protectedUntil = saved.protectedUntil
+        this.poses = saved.poses
+        this.splits = saved.splits
+        const here = new Set(this.sockets.values())
+        for (const seat of saved.seats) {
+          this.restoreSeat(seat)
+          const id = seat.slot
+          if (!here.has(id)) {
+            this.away.set(id, seat.reservedUntil ?? saved.expires)
+            if (this.room.roam) this.room.players[id]!.ready = false
+          }
+          // Rebuild the timing curve from validated checkpoints on a cold start.
+          this.splits[id]?.forEach((time, i) => {
+            const count = this.circuit.gates.length
+            this.timing.record(
+              id,
+              Math.floor(i / count) * this.circuit.length + this.circuit.gates[i % count].s,
+              time,
+            )
+          })
+        }
+        for (const id of occupied(this.room)) {
+          if (!here.has(id) && !this.tickets[id]) this.room.players[id] = null
+        }
+        if (!here.has(this.room.host!)) this.room.host = this.sockets.values().next().value
       })
     }
   }
+  private restoreSeat(seat: Seat) {
+    this.tickets[seat.slot] = seat.ticket
+    this.receipts[seat.slot] = seat.ack ?? 0
+    this.nitroReadyAt[seat.slot] = seat.nitroReadyAt ?? 0
+    if (seat.kit) this.kits[seat.slot] = seat.kit
+  }
   fetch(request: Request) {
+    const now = Date.now()
+    this.expire(now)
+    this.endTag(now)
     const { 0: client, 1: socket } = new WebSocketPair()
     // Only the returning tab knows its ticket. Keep it off share links,
     // room broadcasts and URLs. A room code alone never reclaims a car.
@@ -251,19 +318,20 @@ export class RaceRoom {
     }
     if (resume) {
       const slot = this.tickets.indexOf(resume.slice(7))
-      if (slot < 0 || !this.sockets.size || !this.room.start || !this.room.players[slot])
+      if (slot < 0 || !this.room?.start || !this.room.players[slot])
         return reject(4008, 'This race is no longer available.')
       // Close and resume notifications can arrive in either order.
       for (const [old, id] of this.sockets)
         if (id === slot) {
           this.sockets.delete(old)
-          old.close(1000, 'Resumed')
+          if (old.readyState === 1) old.close(1000, 'Resumed')
         }
       this.away.delete(slot)
+      this.room.host ??= slot
       if (this.room.roam) this.room.players[slot]!.ready = true
       this.ctx.acceptWebSocket(socket)
       this.sockets.set(socket, slot)
-      this.broadcast()
+      this.broadcast(socket)
       return new Response(null, upgrade)
     }
     // The room itself arbitrates collisions, including simultaneous hosts.
@@ -271,9 +339,8 @@ export class RaceRoom {
     if (create && exists) return reject(4006, 'Code already used.')
     if (!create && !exists && /\/\d{6}$/.test(url.pathname)) return reject(4007, 'Unknown code.')
     if (full) return reject(4004, 'All four places are taken.')
-    if (this.sockets.size && !this.room.roam && this.room.start && !raceEnded(this.room))
-      return reject(4005, 'Race in progress.')
-    if (!this.sockets.size) {
+    if (this.room?.start && !this.room.roam && !raceEnded(this.room)) return reject(4005, 'Race in progress.')
+    if (!this.sockets.size && (!this.room?.start || raceEnded(this.room))) {
       this.away.clear()
       this.tickets = []
       if (!this.rules) {
@@ -289,9 +356,10 @@ export class RaceRoom {
       this.room.players.push(null)
       this.room.gates.push(0)
     }
-    // A lost connection keeps its private return ticket until someone else needs the seat.
+    // Free Roam allows late joins. Give disconnected drivers the full
+    // retry window before letting a newcomer take their place.
     if (this.room.roam && !this.room.players.includes(null)) {
-      const vacant = this.away.values().next().value
+      const vacant = Array.from(this.away).find(([, until]) => now >= until)?.[0]
       if (vacant === undefined) return reject(4004, 'All four places are taken.')
       this.away.delete(vacant)
       this.room.players[vacant] = null
@@ -306,30 +374,105 @@ export class RaceRoom {
     return new Response(null, upgrade)
   }
   private releaseAway() {
-    for (const slot of this.away) {
+    for (const slot of this.away.keys()) {
       this.room.players[slot] = null
       this.tickets[slot] = undefined
     }
     this.away.clear()
   }
   private seat(slot: number): Seat {
-    return { slot, ticket: this.tickets[slot], kit: this.kits[slot] }
+    return {
+      slot,
+      ticket: this.tickets[slot],
+      reservedUntil: this.away.get(slot),
+      nitroReadyAt: this.nitroReadyAt[slot],
+      kit: this.kits[slot],
+      ack: this.receipts[slot],
+    }
+  }
+  private recovery(slot: number): Recovery {
+    return {
+      pose: this.poses[slot],
+      nitroReadyAt: this.nitroReadyAt[slot],
+      kit: this.kits[slot],
+      splits: this.splits[slot] ?? [],
+      ack: this.receipts[slot] ?? 0,
+    }
+  }
+  private expire(now: number) {
+    if (!this.expires || this.sockets.size || now < this.expires) return false
+    this.clearCheckpoint()
+    this.tickets = []
+    this.away.clear()
+    if (this.rules) this.room = openRoom(this.rules)
+    return true
+  }
+  private clearCheckpoint() {
+    if (this.expires) void this.ctx.storage.delete('match')
+    this.expires = 0
+  }
+  // The Durable Object has one alarm. Never replace an earlier Tag buzzer
+  // with a later cleanup. An early cleanup can just recheck the deadline.
+  private schedule() {
+    const room = this.room
+    const at = room.chase && !raceEnded(room) ? room.start + tagDuration * 1000 : this.expires
+    if (at && (!this.alarmAt || this.alarmAt > at)) {
+      this.alarmAt = at
+      void this.ctx.storage?.setAlarm?.(at)
+    }
+  }
+  private checkpoint(now: number) {
+    if (!this.ctx.storage) return
+    const seats = occupied(this.room)
+      .filter((id) => this.tickets[id])
+      .map((id) => this.seat(id))
+    if (!this.room.start || !seats.length) return this.clearCheckpoint()
+    // A Tag buzzer while everyone is offline must not extend the reservation.
+    if (this.sockets.size || !this.expires || !raceEnded(this.room)) this.expires = now + reconnectWindowMs
+    void this.ctx.storage.put<Checkpoint>('match', {
+      room: this.room,
+      seats,
+      poses: this.poses,
+      splits: this.splits,
+      protectedUntil: this.protectedUntil,
+      expires: this.expires,
+    })
+    this.schedule()
   }
   private save() {
-    const away = this.away.size ? Array.from(this.away, (slot) => this.seat(slot)) : undefined
-    for (const [socket, slot] of this.sockets)
-      socket.serializeAttachment({ ...this.seat(slot), room: this.room, away })
+    // Keep attachments small. Recovery must also work during a rolling
+    // upgrade from rooms whose only records were on the sockets.
+    const away =
+      !this.ctx.storage && this.away.size
+        ? Array.from(this.away.keys(), (slot) => this.seat(slot))
+        : undefined
+    for (const [socket, slot] of this.sockets) {
+      if (socket.readyState !== 1) continue
+      const seat = this.ctx.storage ? { slot, ticket: this.tickets[slot] } : this.seat(slot)
+      socket.serializeAttachment({ ...seat, room: this.room, away })
+    }
   }
-  private broadcast() {
-    this.save()
+  private broadcast(returning?: Socket, orderOnly = false) {
     const now = Date.now()
+    if (!orderOnly) this.checkpoint(now)
+    this.save()
     for (const [socket, slot] of this.sockets)
-      send(socket, { type: 'state', room: this.room, slot, now, ticket: this.tickets[slot] })
+      send(socket, {
+        type: 'state',
+        room: this.room,
+        slot,
+        now,
+        ticket: this.tickets[slot],
+        recovery: socket === returning ? this.recovery(slot) : undefined,
+      })
   }
-  // A scheduled alarm also ends a game if both phones are backgrounded.
-  // A delayed alarm from the previous game cannot end a rematch early.
   alarm() {
-    this.endTag(Date.now())
+    this.alarmAt = 0
+    const now = Date.now()
+    if (this.expire(now) || !this.room?.start) return
+    this.endTag(now)
+    if (this.expires <= now && this.sockets.size) this.checkpoint(now)
+    else this.schedule()
   }
   private endTag(now: number) {
     const room = this.room
@@ -374,7 +517,6 @@ export class RaceRoom {
           last !== undefined && slots.includes(last) ? last : slots[Math.floor(Math.random() * slots.length)]
         room.chase = newTag(first)
         this.contacts = new TagContacts()
-        void this.ctx.storage?.setAlarm?.(room.start + tagDuration * 1000)
       } else if (!room.roam) {
         room.order = slots
         room.leader = slots[0]
@@ -387,9 +529,12 @@ export class RaceRoom {
       room.gates.fill(0)
       this.last.fill(0)
       this.poses = []
+      this.receipts = []
+      this.nitroReadyAt = []
+      this.splits = []
       this.protectedUntil = []
       this.kits = Array.from({ length: MAX_DRIVERS }, loadout)
-      this.pickups = layout(this.circuit, room.pace, room.roam, room.tag)
+      this.pickups = layout(this.circuit, room.pace, room.roam, room.tag, room.mallOnly)
     }
     this.broadcast()
   }
@@ -405,6 +550,10 @@ export class RaceRoom {
     const now = Date.now()
     const room = this.room
     this.endTag(now)
+    // Checkpoint motion occasionally for sudden Worker loss. Scoring,
+    // inventory and membership mutations are always saved immediately.
+    if (room.start && !raceEnded(room) && this.expires - now <= reconnectWindowMs - 15000)
+      this.checkpoint(now)
     if (data?.type === 'ping' && Number.isFinite(data.sent)) {
       send(socket, { type: 'pong', now, sent: data.sent })
       return
@@ -418,6 +567,16 @@ export class RaceRoom {
       this.rules = { course, lighting, pace, weather, rounds }
       void this.ctx.storage?.put('rules', this.rules)
       // Changing the length of the game needs a new ready signal from everyone.
+      for (const driver of room.players) if (driver) driver.ready = false
+      this.broadcast()
+      return
+    }
+    if (data?.type === 'area' && room.tag && mayConfigure && !room.players[slot]!.ready) {
+      if (typeof data.mallOnly !== 'boolean' || data.mallOnly === !!room.mallOnly) return
+      room.mallOnly = data.mallOnly
+      const { course, lighting, pace, weather, rounds, tag, mallOnly } = room
+      this.rules = { course, lighting, pace, weather, rounds, tag, mallOnly }
+      void this.ctx.storage?.put('rules', this.rules)
       for (const driver of room.players) if (driver) driver.ready = false
       this.broadcast()
       return
@@ -436,6 +595,8 @@ export class RaceRoom {
         return
       }
       if (typeof data.name !== 'string' || !Number.isInteger(data.car) || !cars[data.car]) return
+      if (room.tag && !!data.mallOnly !== !!room.mallOnly)
+        return error(socket, 'Check the Tag area and ready up again. Refresh if you cannot see it.')
       if (room.tag && data.tag !== true) return error(socket, 'Refresh Jellyracer to join Tag.')
       if (room.roam && data.roam !== true) return error(socket, 'Refresh Jellyracer to join Free Roam.')
       if (data.rounds !== undefined && data.rounds !== (room.rounds ?? 1))
@@ -452,13 +613,24 @@ export class RaceRoom {
       if (joining) {
         this.tickets[slot] = crypto.randomUUID()
         this.kits[slot] = loadout()
-        this.last[slot] = this.protectedUntil[slot] = 0
+        this.nitroReadyAt[slot] = 0
+        this.last[slot] = this.protectedUntil[slot] = this.receipts[slot] = 0
         delete this.poses[slot]
         this.broadcast()
       } else this.readyGrid(now)
       return
     }
     if (waiting || joining || data?.start !== room.start || room.retired?.includes(slot)) return
+    const seq = Number.isSafeInteger(data.seq) && data.seq > 0 ? data.seq : 0
+    if (seq && seq <= (this.receipts[slot] ?? 0)) {
+      send(socket, { type: 'ack', start: room.start, seq })
+      return
+    }
+    const confirm = () => {
+      if (!seq) return
+      this.receipts[slot] = seq
+      send(socket, { type: 'ack', start: room.start, seq })
+    }
     if (
       !room.roam &&
       !room.tag &&
@@ -467,6 +639,7 @@ export class RaceRoom {
       room.pace === 2 &&
       now >= room.start
     ) {
+      confirm()
       room.offTrack = slot
       ;(room.retired ??= []).unshift(slot)
       const active = (room.order ?? occupied(room)).filter((i) => !room.retired!.includes(i))
@@ -485,6 +658,7 @@ export class RaceRoom {
     const pose: Pose = data.pose
     if (room.tag && (pose.length !== 14 || !inCity(pose[0], pose[1], 14) || pose[12] !== 0 || pose[13] !== 0))
       return
+    if (room.mallOnly && !insideMall(pose[0], pose[1])) return
     if (room.roam && pose[12] !== 0) return
     const passed = room.gates[slot]
     // Power events bypass the pose throttle. They never advance gates or
@@ -528,7 +702,9 @@ export class RaceRoom {
             })
         }
       } else if (Number.isInteger(take) && use === undefined) {
-        const item = (this.pickups ??= layout(this.circuit, room.pace, room.roam, room.tag))[take]
+        const item = (this.pickups ??= layout(this.circuit, room.pace, room.roam, room.tag, room.mallOnly))[
+          take
+        ]
         if (
           !item ||
           (room.roam ? item.road !== pose[24] : pose.length === 25) ||
@@ -547,13 +723,18 @@ export class RaceRoom {
         if (!collect(kit, item)) return
         if (room.roam || room.tag) (kit.refills ??= {})[take] = now + bottleReturnSeconds * 1000
       } else return
-      socket.serializeAttachment({ ...socket.deserializeAttachment(), room, kit })
+      confirm()
+      if (this.ctx.storage) this.checkpoint(now)
+      else socket.serializeAttachment({ ...socket.deserializeAttachment(), ...this.seat(slot), room })
       return
     }
     if (pose[12] !== passed) {
       const elapsed = (now - room.start) / 1000
       if (!crosses(this.circuit, passed, pose, elapsed, room.rounds)) return
+      confirm()
+      ;(this.splits[slot] ??= []).push(elapsed)
       room.gates[slot]++
+      this.poses[slot] = pose
       const count = this.circuit.gates.length
       if (room.gates[slot] === count * (room.rounds ?? 1)) {
         this.finish(slot, now)
@@ -563,6 +744,8 @@ export class RaceRoom {
     } else if (now - this.last[slot] < 20) return
     this.poses[slot] = pose
     this.last[slot] = now
+    this.nitroReadyAt[slot] =
+      Number.isSafeInteger(data.recharge) && data.recharge > 0 ? now + Math.min(25000, data.recharge) : 0
     if (room.chase) {
       if (now >= room.start) {
         const at = Number.isFinite(data.sampled)
@@ -593,7 +776,7 @@ export class RaceRoom {
       if (room.gates[slot] !== passed || ranked.some((id, i) => previous[i] !== id)) {
         room.order = [...ranked, ...(room.retired ?? [])]
         room.leader = ranked[0]
-        this.broadcast()
+        this.broadcast(undefined, room.gates[slot] === passed)
       }
     }
     for (const [peer, i] of this.sockets) {
@@ -607,10 +790,10 @@ export class RaceRoom {
     this.sockets.delete(socket)
     const room = this.room
     if (room.tag) this.contacts.forget(slot)
-    if (code !== 1000 && room.start && !raceEnded(room) && this.tickets[slot] && this.sockets.size) {
-      // A browser may drop the socket when it freezes a background tab.
-      // The other cars keep racing and can win while this seat is away.
-      this.away.add(slot)
+    if (code !== 1000 && room.start && this.tickets[slot]) {
+      // Even the last driver to lose connectivity keeps a seat. A clean
+      // Leave action still frees it immediately.
+      this.away.set(slot, Date.now() + reconnectWindowMs)
       if (room.roam) room.players[slot]!.ready = false
       if (room.host === slot) room.host = this.sockets.values().next().value
       this.broadcast()
@@ -619,7 +802,7 @@ export class RaceRoom {
     this.tickets[slot] = undefined
     room.players[slot] = null
     if (room.host === slot) room.host = occupied(room).find((id) => !this.away.has(id))
-    if (room.roam && room.start && this.sockets.size) {
+    if (room.roam && room.start && (this.sockets.size || this.away.size)) {
       delete this.poses[slot]
       this.broadcast()
       return

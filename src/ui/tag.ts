@@ -1,5 +1,6 @@
 import type { Game } from '../game/game.ts'
-import { tagBarriers, tagDuration, tagLocked } from '../game/tag.ts'
+import { arcade } from '../game/mall.ts'
+import { mallBarriers, tagBarriers, tagDuration, tagLocked } from '../game/tag.ts'
 import { icon } from './icons.ts'
 
 const element = (id: string) => document.getElementById(id)!
@@ -8,9 +9,20 @@ function set(id: string, value: string) {
   if (el.textContent !== value) el.textContent = value
 }
 // Draw closures in street coordinates on the north-up and rotating maps.
-export function tagLimits(g: CanvasRenderingContext2D) {
+export function tagLimits(g: CanvasRenderingContext2D, mallOnly = false) {
   g.save()
-  for (const gate of tagBarriers) {
+  if (mallOnly) {
+    const { left, back, right, front } = arcade
+    const mask = new Path2D()
+    mask.rect(-650, -800, 1300, 1500)
+    mask.roundRect(left, back, right - left, front - back, 12)
+    g.fillStyle = '#0a051ed9'
+    g.fill(mask, 'evenodd')
+    g.strokeStyle = '#ff8fd7'
+    g.lineWidth = 1.65
+    g.stroke(mask)
+  }
+  for (const gate of mallOnly ? mallBarriers : tagBarriers) {
     g.save()
     g.translate(gate.x, gate.z)
     g.rotate(gate.heading)

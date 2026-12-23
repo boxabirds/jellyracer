@@ -98,6 +98,7 @@ export class Interface {
   private stage: Stage
   private sound: Sound
   private friends: Friends
+  private mallTag = new URL(location.href).searchParams.get('area') === 'mall'
   private rivalPos = new T.Vector3()
   private pane?: Pane
   private guideAt = 0
@@ -209,6 +210,15 @@ export class Interface {
         btn.blur()
         next(+btn.dataset.id!)
       }
+    const chooseArea = (mall: boolean) => {
+      this.mallTag = mall
+      byId('tagCity').setAttribute('aria-pressed', String(!mall))
+      byId('tagMall').setAttribute('aria-pressed', String(mall))
+      text('tagVenue', mall ? '3 minutes · Inside Mochi Mall' : '3 minutes · City streets')
+    }
+    chooseArea(this.mallTag)
+    click('tagCity', () => chooseArea(false))
+    click('tagMall', () => chooseArea(true))
     click('tag', () => this.open('tag'))
     click('startTag', () => this.start(true, true))
     click('tagFriends', () => this.invite(undefined, false, true))
@@ -443,13 +453,14 @@ export class Interface {
       const url = inviteURL('https://jellyracer.away.software', newCode())
       url.searchParams.set('host', '1')
       if (tag) url.searchParams.set('tag', '1')
+      if (tag && this.mallTag) url.searchParams.set('area', 'mall')
       url.searchParams.set('course', String(this.game.course))
       url.searchParams.set('car', String(this.game.selected))
       url.searchParams.set('rounds', String(this.game.rounds))
       window.open(url.href, '_blank', 'noopener,noreferrer')
       return
     }
-    this.friends.open(code, roam, tag)
+    this.friends.open(code, roam, tag, this.mallTag)
     this.open('friends')
   }
   private lobby() {
@@ -765,7 +776,7 @@ export class Interface {
   private start(race: boolean, tag = false) {
     if (this.game.onlineActive) return
     this.prepareStart()
-    if (tag) this.game.startTag()
+    if (tag) this.game.startTag(this.mallTag)
     else this.game.start(race)
   }
   private garage() {
@@ -810,7 +821,13 @@ export class Interface {
       atlas: 'City & surrounds',
       friends: 'Game lobby',
       recent: 'Play with friends',
-      guide: game.tag ? 'Tag · Live map' : game.racing ? 'My route' : 'Explore',
+      guide: game.tag
+        ? game.mallOnly
+          ? 'Tag · Mochi Mall'
+          : 'Tag · Live map'
+        : game.racing
+          ? 'My route'
+          : 'Explore',
       settings: game.mode === 'garage' || game.online ? 'Settings' : 'Paused',
       tracks: 'Choose circuit',
       help: 'Controls',

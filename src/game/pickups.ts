@@ -1,5 +1,6 @@
 import { advanceStation, onFork } from './candy.ts'
-import { BLOCK, junctions } from './map.ts'
+import { arcade } from './mall.ts'
+import { BLOCK, junctions, northPier } from './map.ts'
 import { Circuit } from './circuit.ts'
 import {
   onTrack,
@@ -98,8 +99,47 @@ export function tagLayout(difficulty: number) {
   return items
 }
 
-export function layout(circuit: Circuit, difficulty: number, roam = false, tag = false) {
-  if (tag) return tagLayout(difficulty)
+// Give every aisle a bottle. More forgiving settings add a second one
+// on the opposite side. Keep the starting grid clear on all settings.
+function mallLayout(difficulty: number) {
+  const items: Pickup[] = []
+  const { west, middle, north, cross } = arcade
+  const add = (x: number, z: number, horizontal: boolean, kind: Power) => {
+    items.push({
+      x,
+      y: 0,
+      z,
+      s: 0,
+      u: 0,
+      deck: false,
+      kind,
+      id: items.length,
+      heading: horizontal ? Math.PI / 2 : 0,
+    })
+  }
+  let aisle = 0
+  function line(x: number, z: number, horizontal: boolean, kind: Power) {
+    const pair = difficulty === 0 || (difficulty === 1 && aisle % 2 === 0)
+    aisle++
+    if (!pair) return add(x, z, horizontal, kind)
+    const dx = horizontal ? 21 : 1.9,
+      dz = horizontal ? 1.9 : 21
+    add(x - dx, z - dz, horizontal, kind)
+    add(x + dx, z + dz, horizontal, ((kind + 2) % 4) as Power)
+  }
+  add(middle - 1.9, cross + 20, false, 0)
+  line(west, cross + 49, false, 1)
+  line(arcade.east, cross + 49, false, 2)
+  for (const [i, x] of northPier.lanes.entries()) line(x, north + BLOCK / 2, false, ([3, 2, 1] as const)[i])
+  for (const [i, z] of [cross, north].entries()) {
+    line(west + BLOCK / 2, z, true, i ? 0 : 3)
+    line(middle + BLOCK / 2, z, true, i ? 1 : 2)
+  }
+  return items
+}
+
+export function layout(circuit: Circuit, difficulty: number, roam = false, tag = false, mallOnly = false) {
+  if (tag) return mallOnly ? mallLayout(difficulty) : tagLayout(difficulty)
   const result: Pickup[] = []
   const track = circuit.track
   const spacing = [130, 220, 365][difficulty]

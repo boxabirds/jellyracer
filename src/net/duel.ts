@@ -7,7 +7,7 @@ import { Ride, chamfer, flightGravity, pitchRate, rollRate } from '../game/ride.
 import { advanceStation, onFork } from '../game/candy.ts'
 import { trackFor, trackId } from '../game/skyway.ts'
 import { mallRoof } from '../game/mall.ts'
-import { MAX_DRIVERS, type Pose, type SkyPose, type Room } from './protocol.ts'
+import { MAX_DRIVERS, type Pose, type SkyPose, type Recovery, type Room } from './protocol.ts'
 import { brakeToStop, neutral } from '../game/physics.ts'
 
 type Sender = (pose: Pose, immediate: boolean, nitro?: number, action?: Action) => void
@@ -18,6 +18,7 @@ type Sender = (pose: Pose, immediate: boolean, nitro?: number, action?: Action) 
 export class Duel {
   readonly slot: number
   readonly room: Room
+  readonly recovery?: Recovery
   private transmit: Sender
   readonly offTrack: () => void
   private clock: () => number
@@ -29,7 +30,15 @@ export class Duel {
   }))
   private sent = -Infinity
   private remainingMs = 0
-  constructor(slot: number, room: Room, clock: () => number, send: Sender, offTrack: () => void) {
+  constructor(
+    slot: number,
+    room: Room,
+    clock: () => number,
+    send: Sender,
+    offTrack: () => void,
+    recovery?: Recovery,
+  ) {
+    this.recovery = recovery
     this.slot = slot
     this.room = room
     this.clock = clock
@@ -105,6 +114,19 @@ export class Duel {
       nitro,
       action,
     )
+  }
+  // Only a page reload needs a new chassis. An ordinary reconnect keeps
+  // the car already being simulated, including its suspension and momentum.
+  restore(car: Car, lap: Progress) {
+    if (!this.recovery) return
+    const { pose: p, splits } = this.recovery
+    lap.splits = splits.slice()
+    lap.follow(this.room.gates[this.slot], p?.[13] ?? 0)
+    if (!p) return
+    car.place(p[0], p[1], p[2])
+    if (p.length !== 14) this.sky(car, p, 0, 0, 0, neutral())
+    car.engine.gear = p[7]
+    car.engine.rpm = p[6]
   }
   // Follow distance along the ribbon, not a straight chord through a loop.
   // Airborne departures instead move in world space until the recovery.

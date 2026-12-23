@@ -95,6 +95,31 @@ test('Driven wheels spin up on a wet launch, then return to rolling after lift',
   assert.ok(turns[2] > turns[0] && turns[0] > turns[1])
 })
 
+test('Ramune RS leads dry and wet launches and the 30–80 km/h sprint', () => {
+  for (const wet of [0, 1]) {
+    const times = cars.map((spec) => {
+      const car = new Car(spec).place(-2.18, 12, 0)
+      run(car, 1, {}, wet)
+      const input = { ...neutral(), gas: 1 }
+      let t = 0,
+        at30 = 0,
+        at80 = 0
+      while (car.groundSpeed * 3.6 < 100 && t < 10) {
+        car.step(input, wet)
+        t += STEP
+        if (!at30 && car.groundSpeed * 3.6 >= 30) at30 = t
+        if (!at80 && car.groundSpeed * 3.6 >= 80) at80 = t
+      }
+      return { launch: t, sprint: at80 - at30 }
+    })
+    assert.ok(times[1].launch < 2.85)
+    for (const i of [0, 2, 3]) {
+      assert.ok(times[1].launch + 0.21 < times[i].launch)
+      assert.ok(times[1].sprint < times[i].sprint)
+    }
+  }
+})
+
 test('Wet tyres need more braking distance', () => {
   const distance = (wet: number) => {
     const car = new Car(cars[0])

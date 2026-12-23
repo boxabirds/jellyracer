@@ -1,4 +1,5 @@
 import { cone, icePoint, inBlast, iceDuration, thawProtection, blastLife, type Cone } from './ice.ts'
+import type { Inventory } from '../net/protocol.ts'
 import type { Car } from './physics.ts'
 import { Circuit } from './circuit.ts'
 import { roadMetres, beltVelocity, advanceStation } from './candy.ts'
@@ -110,8 +111,20 @@ export class PowerField {
     const kit = car ? this.rival(car).kit : this.kit
     kit.collected.length = 0
   }
-  constructor(circuit?: Circuit, pace = 1, roam = false, tag = false) {
-    this.items = circuit ? layout(circuit, pace, roam, tag) : []
+  constructor(circuit?: Circuit, pace = 1, roam = false, tag = false, mallOnly = false) {
+    this.items = circuit ? layout(circuit, pace, roam, tag, mallOnly) : []
+  }
+  restore(inventory: Inventory, now: number) {
+    const kit = this.kit
+    kit.stock = inventory.stock.slice()
+    kit.collected = inventory.collected.slice()
+    this.returns = []
+    for (const [key, at] of Object.entries(inventory.refills ?? {})) {
+      const id = Number(key)
+      if (at <= now) kit.collected[id >> 5] &= ~(1 << (id & 31))
+      else this.returns.push({ kit, id, ready: this.clock + (at - now) / 1000 })
+    }
+    this.returns.sort((a, b) => a.ready - b.ready)
   }
   available(id: number) {
     return !spent(this.kit, id)

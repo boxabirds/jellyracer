@@ -1,4 +1,5 @@
 import { tagLimits, tagRoster, tagStatus, tagTime } from './tag.ts'
+import { arcade } from '../game/mall.ts'
 import type { Game } from '../game/game.ts'
 import { atlas, frame } from '../game/atlas.ts'
 import { railroadId } from '../game/railroad.ts'
@@ -40,7 +41,12 @@ export function paintGuide(game: Game) {
   const bounds = { left: -432, top: -492, right: 432, bottom: 492 }
   // A wrong turn onto another district road can lead well beyond both
   // the current car and the race. Keep the whole way home on screen.
-  if (game.tag) {
+  if (game.mallOnly) {
+    bounds.left = arcade.left - 24
+    bounds.top = arcade.back - 24
+    bounds.right = arcade.right + 24
+    bounds.bottom = arcade.front + 24
+  } else if (game.tag) {
     bounds.top = -558
     for (const car of game.drivers) {
       bounds.left = Math.min(bounds.left, car.x - 116)
@@ -101,7 +107,7 @@ export function paintGuide(game: Game) {
     stroke(game.rejoin.path, 10, '#56faff')
   }
   if (game.tag) {
-    tagLimits(g)
+    tagLimits(g, game.mallOnly)
     const status = document.getElementById('tagMapStatus')!
     status.textContent = tagStatus(game) + ' · ' + tagTime(game)
     tagRoster(game, document.getElementById('tagMapRoster')!, false)

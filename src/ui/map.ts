@@ -111,7 +111,7 @@ export class Minimap {
     g.lineWidth = 4
     g.stroke()
     g.clip()
-    const scale = game.tag ? 0.79 : p.ride ? 0.79 : game.racing ? 1.175 : 1.018
+    const scale = game.mallOnly ? 1.12 : game.tag ? 0.79 : p.ride ? 0.79 : game.racing ? 1.175 : 1.018
     g.save()
     g.rotate(-p.heading)
     g.scale(scale, scale)
@@ -150,7 +150,7 @@ export class Minimap {
     g.lineWidth = 2
     g.stroke(this.roads)
     g.setLineDash([])
-    if (game.tag) tagLimits(g)
+    if (game.tag) tagLimits(g, game.mallOnly)
     for (const place of plazas) {
       const { x, z, radius } = place
       if (Math.abs(x - p.x) > 261 || Math.abs(z - p.z) > 261) continue

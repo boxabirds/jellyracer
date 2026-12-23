@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu'
 import { BLOCK, junctions } from '../game/map.ts'
-import { tagBarriers } from '../game/tag.ts'
+import { mallBarriers, tagBarriers } from '../game/tag.ts'
 import { yard } from '../game/railroad.ts'
 import { highways, quay, railRace, railroadTrack, rampBase, type Skyway } from '../game/skyway.ts'
 import { District } from './district.ts'
@@ -95,19 +95,26 @@ export function closures(root: T.Scene, city: T.Material) {
   for (let i = -5; i <= 5; i++)
     d.box(i * 1.38, p.pos.y + 0.55, 0.28, 1.23, 0.32, 0.1, i % 2 ? red : white, 1.74)
   const loop = add(d, 'Station loop closed for racing')
-  const gates = new District()
-  for (const gate of tagBarriers) {
-    gates.at(gate.x, gate.z, -gate.heading)
-    for (const side of [-1, 1]) mount(gates, side * 6, 0, 1.12, 2.74)
-    gates.slab(0, 0.58, 0, 18.5, 1.22, 1.26, 0.34, 0.25, rim, -2)
-    for (let i = -6; i <= 6; i++) {
-      gates.slab(i * 1.4, 0.61, 0.61, 1.35, 0.72, 0.17, 0.08, 0.06, i % 2 ? red : white, 1.36)
+  function boundary(limits: typeof tagBarriers, title: string) {
+    const gates = new District()
+    for (const gate of limits) {
+      const half = Math.max(gate.hw, gate.hd)
+      gates.at(gate.x, gate.z, -gate.heading)
+      for (const side of [-1, 1]) mount(gates, side * Math.min(8, half * 0.65), 0, 1.12, 2.74)
+      gates.slab(0, 0.58, 0, half * 2, 1.22, 1.26, 0.34, 0.25, rim, -2)
+      const bars = Math.floor((half - 0.65) / 1.4)
+      for (let i = -bars; i <= bars; i++) {
+        gates.slab(i * 1.4, 0.61, 0.61, 1.35, 0.72, 0.17, 0.08, 0.06, i % 2 ? red : white, 1.36)
+      }
+      gates.slab(0, 1.18, 0, half * 2 - 0.2, 0.1, 1.11, 0.04, 0.04, red, 2)
     }
-    gates.slab(0, 1.18, 0, 18.3, 0.1, 1.11, 0.04, 0.04, red, 2)
+    return add(gates, title)
   }
-  const tag = add(gates, 'Tag · city limits')
-  return (road?: Skyway, tagging = false) => {
-    tag.visible = tagging
+  const tag = boundary(tagBarriers, 'Tag · city limits')
+  const mall = boundary(mallBarriers, 'Tag · mall doors')
+  return (road?: Skyway, tagging = false, mallOnly = false) => {
+    tag.visible = tagging && !mallOnly
+    mall.visible = tagging && mallOnly
     ends.visible = !road
     rail.visible = !!road?.railroad
     loop.visible = road === railRace

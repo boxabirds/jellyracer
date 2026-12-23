@@ -23,7 +23,7 @@ To boost off the grid, hold **Space**, gamepad **A** or the lightning button thr
 | Car | Powertrain | Power | Base top speed | Handling |
 | --- | --- | ---: | ---: | --- |
 | 1 · Sakura GT | Rear-biased AWD, turbo inline-six | 351 kW | 268 km/h | Strong launch and balanced cornering |
-| 2 · Ramune RS | AWD, turbo inline-four | 283 kW | 234 km/h | Lightest car, quick steering, soft springs and the most grip |
+| 2 · Ramune RS | AWD, turbo inline-four | 344 kW | 234 km/h | Quickest launch, lightest car and most grip. A good choice for Tag and tight corners. |
 | 3 · Yuzu R | Rear drive, V10 | 536 kW | 318 km/h | Strongest at speed, needs a lighter throttle on wet exits |
 | 4 · Boba Jet | AWD, turbo inline-four | 184 kW | 205 km/h | Short wheelbase, slower launch and the strongest nitro |
 
@@ -32,7 +32,7 @@ Top speeds are the gearing and governor targets. The table below compares standi
 | Engine sample | Dry 0–100 km/h | Wet 0–100 km/h | Dry braking | Wet braking |
 | --- | ---: | ---: | ---: | ---: |
 | [Sakura GT](sakura-gt.wav) | 3.02 s | 3.11 s | 31.4 m | 34.2 m |
-| [Ramune RS](ramune-rs.wav) | 3.21 s | 3.32 s | 30.1 m | 31.6 m |
+| [Ramune RS](ramune-rs.wav) | 2.67 s | 2.76 s | 30.0 m | 32.2 m |
 | [Yuzu R](yuzu-r.wav) | 3.82 s | 4.49 s | 35.0 m | 37.7 m |
 | [Boba Jet](boba-jet.wav) | 4.69 s | 4.80 s | 30.1 m | 32.5 m |
 
@@ -220,11 +220,16 @@ The route cuts through the Orbit Hotel, rolls over the skyline and dives into th
 
 ### Tag
 
-Choose **[Tag](https://jellyracer.away.software/?mode=tag)** in the garage, then **Play solo** or **Host Tag**. Stay on city streets, cut through the plazas or duck into Mochi Mall. Red and white barriers close the six outbound ramps for Tag. You have three minutes. **Whoever is IT when the clock hits zero loses.** Everyone else escapes.
+Choose **[Tag](https://jellyracer.away.software/?mode=tag)** in the garage, pick a location, then choose **Play solo** or **Host Tag**. You have three minutes. **Whoever is IT when the clock hits zero loses.** Everyone else escapes.
+
+- **Whole city** lets you cut through the plazas and duck into Mochi Mall. Six barriers close the outbound ramps.
+- **[Mochi Mall only](https://jellyracer.away.software/?mode=tag&area=mall&car=ramune)** starts in the middle aisle. Circle the shops, dodge the stacks of jelly shoppers and watch for dead ends at the four doors. The Ramune RS has the quickest launch in every game mode.
+
+In a friends room, the host can change the location before pressing **Ready**. Everyone confirms the new location before the game starts.
 
 The chaser glows gold and has an arrow above the roof. The top of the screen tells you who is IT. If you’re running, the compass shows the direction and distance to the chaser. If you’re IT, it points to the nearest driver you can catch. Tap the minimap or press **G** to see everyone.
 
-Bump another car to pass IT. You get **2.5 seconds** to get clear before that driver can tag you back. They can chase the other runners in the meantime. Nitro works as usual. Your power-up slots start empty. Drive through a bottle to collect it, then use **1** for Glue, **2** for Oil, **3** for Smoke or **4** for Ice Blast. You can also tap the matching button. Each bottle returns for you after 30 seconds. Cruise has 94 bottles, Sport has 67 and Pro has 45.
+Bump another car to pass IT. You get **2.5 seconds** to get clear before that driver can tag you back. They can chase the other runners in the meantime. Nitro works as usual. Your power-up slots start empty. Drive through a bottle to collect it, then use **1** for Glue, **2** for Oil, **3** for Smoke or **4** for Ice Blast. You can also tap the matching button. Each bottle returns for you after 30 seconds. The city has 94 bottles on Cruise, 67 on Sport and 45 on Pro. The mall has 19, 15 and 10 respectively.
 
 You start as IT in solo play. A friends room picks the first chaser at random. In a rematch, the last driver caught starts as IT. The tag counts on the results screen are for bragging rights.
 
@@ -241,7 +246,9 @@ Choose **Play against a friend** or press **J** in the garage.
 
 Stay on the throttle across the line between laps. After the finish, choose **Rematch** for a fresh race on the same link. You can change your selection while waiting.
 
-The clock keeps running in multiplayer. The gear opens **Settings**. Your car brakes while the menu is open or the tab is hidden. Friends can overtake you and finish while you're away. If the browser suspends the connection, return to the same tab to let it reconnect while the room is still active.
+The clock keeps running in multiplayer. The gear opens **Settings**. Your car brakes while the menu is open or the tab is hidden. Friends can overtake you and finish while you're away. If **Reconnecting…** appears, stay in the same tab. The game retries automatically. You can also press **Retry now**. If everyone drops at once, the room holds the match for five minutes. Tag’s clock still runs and you can come back to the results if time ran out.
+
+Refreshing the same tab can restore your car at its last saved position with the same gates and inventory. Nitro keeps recharging while you reconnect. Keep the tab open so the browser retains your private seat. Sharing the code lets friends find the lobby. Choosing **Leave** gives up your seat immediately.
 
 Coming back another day? Open **Recent games** in the garage. This browser keeps the last six rooms with your name and car. The × removes an entry from this device. Anyone with the original link or code can reopen the same circuit, lap count, difficulty, weather and lighting.
 
