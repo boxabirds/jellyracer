@@ -1,6 +1,16 @@
 import { entrances, railroadTrack, railRace, stationEntry, stationExit } from './skyway.ts'
 import { RaceTiming, type Gap } from './timing.ts'
-import { bumper, Contacts, newTag, tagDuration, tagGrid, tagLocked, touching, type TagState } from './tag.ts'
+import {
+  tagBarriers,
+  bumper,
+  Contacts,
+  newTag,
+  tagDuration,
+  tagGrid,
+  tagLocked,
+  touching,
+  type TagState,
+} from './tag.ts'
 import { TagPilot } from './tag-pilot.ts'
 import { Tour } from './tour.ts'
 import { Rejoin } from './rejoin.ts'
@@ -9,7 +19,7 @@ import { Crowd } from './crowd.ts'
 import { cars } from './cars.ts'
 import { Circuit, grid, Pilot, Progress, courses } from './circuit.ts'
 import { attach, advanceScore, recoverSky, skyContact } from './ride.ts'
-import { hitCars, hitCity, type ObstacleField } from './collision.ts'
+import { hitCars, hitCity, foundations, ObstacleField } from './collision.ts'
 import { clamp, distance, mod } from './math.ts'
 import { brakeToStop, Car, neutral, STEP, type Controls } from './physics.ts'
 import { Weather } from './weather.ts'
@@ -91,6 +101,7 @@ export class Game {
   playerBumps = 0
   rivalStuck = 0
   tag?: TagState
+  private tagCity?: ObstacleField
   private tagContacts = new Contacts()
   private tagPilots: TagPilot[] = []
   online?: Duel
@@ -264,6 +275,7 @@ export class Game {
   }
   park() {
     this.tag = undefined
+    this.tagCity = undefined
     this.nitro = new Nitro()
     this.powers = new PowerField()
     this.rejoin.reset()
@@ -291,6 +303,9 @@ export class Game {
     this.tag = tagging
       ? (online?.room.chase ?? newTag(this.tag && this.mode === 'results' ? this.tag.it : 0))
       : undefined
+    this.tagCity = tagging
+      ? new ObstacleField([...(this.obstacles?.objects ?? foundations), ...tagBarriers])
+      : undefined
     this.tagContacts = new Contacts()
     this.tagPilots = []
     this.remainder = 0
@@ -314,7 +329,7 @@ export class Game {
     this.wipers.reset()
     this.paused = false
     this.route(this.course, tagging ? 1 : online ? online.room.rounds : race ? this.rounds : 1)
-    this.powers = tagging ? new PowerField() : new PowerField(this.circuit, this.difficulty, !race)
+    this.powers = new PowerField(this.circuit, this.difficulty, !race, tagging)
     this.powers.onBlast = (burst) => this.onEvent('ice', burst.hits, burst.owner)
     this.weather.begin(online?.room.start)
     this.crowd = new Crowd(true)
@@ -429,6 +444,7 @@ export class Game {
     const lap = bot?.lap ?? (human ? this.lap : this.aiLap)
     if (!car.ride) {
       car.step(input, wet * (1 - this.roof(car)), dt)
+      if (this.tag) return
       // Each entrance is a one-way joint. Carry forward and sideways
       // momentum across it, even if the selected course goes elsewhere.
       for (const track of entrances) {
@@ -442,9 +458,7 @@ export class Game {
         if (s < 0 || s > 4 || Math.abs(u) >= 8.62 || speed <= 1) continue
         const du = car.vx * cos + car.vz * sin
         const road =
-          !this.tag && this.racing && track === stationEntry && lap.circuit.track === railRace
-            ? railRace
-            : track
+          this.racing && track === stationEntry && lap.circuit.track === railRace ? railRace : track
         const ride = attach(car, road.entry + s, u, speed, road)
         ride.du = du
         ride.pose(car)
@@ -698,7 +712,15 @@ export class Game {
       if (this.out) return
     } else if (this.tag) {
       for (const pilot of this.tagPilots) {
-        const controls = pilot.drive(this.tag, this.drivers, this.tour, this.timer, this.difficulty, dt)
+        const controls = pilot.drive(
+          this.tag,
+          this.drivers,
+          this.tour,
+          this.timer,
+          this.difficulty,
+          dt,
+          this.powers,
+        )
         this.drive(pilot.bot.car, controls, wet, dt, pilot.bot)
       }
     } else if (this.mode === 'race') {
@@ -714,7 +736,7 @@ export class Game {
     this.nitro.tick(player, dt)
     this.drive(player, input, wet, dt)
     if (this.out) return
-    const pickup = this.powers.pickup(player, this.mode === 'roam')
+    const pickup = this.powers.pickup(player, this.mode === 'roam' || !!this.tag)
     if (pickup) {
       online?.publish(player, this.lap, input, true, { take: pickup.id })
       this.onEvent('pickup', pickup.kind, player)
@@ -747,7 +769,7 @@ export class Game {
         entry.announced = true
         this.onEvent('splash', entry.speed, car)
       }
-      const hit = car.ride ? 0 : hitCity(car, this.obstacles, dt)
+      const hit = car.ride ? 0 : hitCity(car, this.tagCity ?? this.obstacles, dt)
       if (hit > 2 && (car === player || distance(player, car) < 12))
         this.onEvent('impact', hit * (car === player ? 1 : 0.47), car)
     }

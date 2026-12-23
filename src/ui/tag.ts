@@ -1,11 +1,29 @@
 import type { Game } from '../game/game.ts'
-import { tagDuration, tagLocked } from '../game/tag.ts'
+import { tagBarriers, tagDuration, tagLocked } from '../game/tag.ts'
 import { icon } from './icons.ts'
 
 const element = (id: string) => document.getElementById(id)!
 function set(id: string, value: string) {
   const el = element(id)
   if (el.textContent !== value) el.textContent = value
+}
+// Draw closures in street coordinates on the north-up and rotating maps.
+export function tagLimits(g: CanvasRenderingContext2D) {
+  g.save()
+  for (const gate of tagBarriers) {
+    g.save()
+    g.translate(gate.x, gate.z)
+    g.rotate(gate.heading)
+    g.fillStyle = '#391032'
+    g.fillRect(-16, -7, 32, 14)
+    g.fillStyle = '#ff5366'
+    g.fillRect(-14, -5, 28, 10)
+    g.fillStyle = '#fff9e3'
+    g.fillRect(-7, -5, 5, 10)
+    g.fillRect(2, -5, 5, 10)
+    g.restore()
+  }
+  g.restore()
 }
 export function tagTime(game: Game) {
   const remaining = Math.max(0, Math.ceil(tagDuration - game.timer))

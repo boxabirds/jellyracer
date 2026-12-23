@@ -1,3 +1,4 @@
+import { tagLimits } from './tag.ts'
 import { plazaAt, plazas } from '../game/places.ts'
 import { stops } from '../game/tour.ts'
 import { lanesX, lanesZ, northPier } from '../game/map.ts'
@@ -117,18 +118,19 @@ export class Minimap {
     g.translate(-p.x, -p.z)
     g.lineCap = 'round'
     g.lineJoin = 'round'
-    for (const { track, bounds: b } of this.decks) {
-      if (!track.rural || p.x < b.left || p.x > b.right || p.z < b.top || p.z > b.bottom) continue
-      const { x, z, heading } = track.approach
-      g.save()
-      g.translate(x, z)
-      g.rotate(heading)
-      g.fillStyle = track.alpine ? '#6f9cdc51' : '#177d6863'
-      g.fillRect(-1770, -2960, 3540, 2420)
-      g.fillStyle = '#2d8cdb94'
-      g.fill(this.river)
-      g.restore()
-    }
+    if (!game.tag)
+      for (const { track, bounds: b } of this.decks) {
+        if (!track.rural || p.x < b.left || p.x > b.right || p.z < b.top || p.z > b.bottom) continue
+        const { x, z, heading } = track.approach
+        g.save()
+        g.translate(x, z)
+        g.rotate(heading)
+        g.fillStyle = track.alpine ? '#6f9cdc51' : '#177d6863'
+        g.fillRect(-1770, -2960, 3540, 2420)
+        g.fillStyle = '#2d8cdb94'
+        g.fill(this.river)
+        g.restore()
+      }
     {
       const { left, right, back, front } = arcade
       g.fillStyle = '#ac47bc57'
@@ -148,6 +150,7 @@ export class Minimap {
     g.lineWidth = 2
     g.stroke(this.roads)
     g.setLineDash([])
+    if (game.tag) tagLimits(g)
     for (const place of plazas) {
       const { x, z, radius } = place
       if (Math.abs(x - p.x) > 261 || Math.abs(z - p.z) > 261) continue
@@ -168,20 +171,21 @@ export class Minimap {
       g.lineWidth = 3
       g.stroke()
     }
-    for (const { track, path, bounds: b } of this.decks) {
-      if (p.x < b.left || p.x > b.right || p.z < b.top || p.z > b.bottom) continue
-      const riding = p.ride?.track === track
-      g.lineWidth = riding ? 14 : 18
-      g.strokeStyle = '#29244e'
-      g.stroke(path)
-      g.lineWidth = riding ? 8 : 12
-      g.strokeStyle = riding
-        ? game.racing && !game.tag && game.circuit.track !== track
-          ? '#5cf7ff'
-          : '#fff662'
-        : '#847db7'
-      g.stroke(path)
-    }
+    if (!game.tag)
+      for (const { track, path, bounds: b } of this.decks) {
+        if (p.x < b.left || p.x > b.right || p.z < b.top || p.z > b.bottom) continue
+        const riding = p.ride?.track === track
+        g.lineWidth = riding ? 14 : 18
+        g.strokeStyle = '#29244e'
+        g.stroke(path)
+        g.lineWidth = riding ? 8 : 12
+        g.strokeStyle = riding
+          ? game.racing && !game.tag && game.circuit.track !== track
+            ? '#5cf7ff'
+            : '#fff662'
+          : '#847db7'
+        g.stroke(path)
+      }
     const routeVisible = (game.racing && !game.tag) || (game.mode === 'roam' && game.tour.course >= 0)
     if (routeVisible) {
       g.lineWidth = 12

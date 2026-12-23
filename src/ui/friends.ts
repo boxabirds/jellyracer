@@ -550,7 +550,7 @@ export class Friends {
               : ready
                 ? 'You’re ready. Waiting for the other drivers.'
                 : this.tagging
-                  ? 'Bump a driver to pass IT. Whoever is IT when time runs out loses.'
+                  ? 'City streets · Collect power-ups and bump a driver to pass IT. Whoever is IT at zero loses.'
                   : this.roaming
                     ? 'Explore the whole city together. No laps or finish line.'
                     : 'Starts when everyone is ready · ' +

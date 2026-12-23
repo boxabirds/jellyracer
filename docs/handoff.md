@@ -4,7 +4,7 @@
 
 ## Where things stand
 
-[Version 1.21.0](https://github.com/boxabirds/jellyracer/tree/v1.21.0) adds [Tag](https://jellyracer.away.software/?mode=tag) across the shared city and surrounds. Try solo or host a room for two to four drivers. The driver who is IT at zero loses. Keep the room clock authoritative and preserve the [bumper and rematch rules](engineering.md#tag). Check both [Tag physics](../tests/tag.test.ts) and [multiplayer](../tests/multiplayer.test.ts) when changing the contact model.
+[Version 1.21.1](https://github.com/boxabirds/jellyracer/tree/v1.21.1) keeps [Tag](https://jellyracer.away.software/?mode=tag) on city streets, including the plazas and Mochi Mall. All four power-ups are available as pickups. Each driver starts empty. Six barriers block outbound ramps for Tag only. Try solo or host a room for two to four drivers. The driver who is IT at zero loses. Keep the room clock authoritative and preserve the [bumper and rematch rules](engineering.md#tag). Check both [Tag physics](../tests/tag.test.ts) and [multiplayer](../tests/multiplayer.test.ts) when changing the contact model.
 
 [Version 1.20.1](https://github.com/boxabirds/jellyracer/tree/v1.20.1) halves the width of oil slicks to 3.45 m and keeps their length at 9.2 m. Cars retain 45% grip and get a sideways kick of up to 4 m/s. The slick lasts 12 seconds and the tyres take 2.25 seconds to clear after leaving it. All four cars can dodge a centred slick on either side of the railway.
 
@@ -18,7 +18,7 @@
 
 Cars stay where they stop. There is no automatic lane centring. [Crest jumps](engineering.md#crest-jumps) use the car’s momentum and the grade of the road. Use nitro on Signal Bridge for a quick check. Landing should compress the suspension, and peers should see the same flight.
 
-Version 1.21.0 passed TypeScript and 311 Node tests. Run `node scripts/tag.mjs` against the local Worker to check a desktop and a touch client in the same room. Set `FULL=1` to check the three-minute buzzer and rematch as well. The [geometry tests](../tests/rail-clearance.test.mjs) check the banked deck against the triangles of each trestle and keep the train corridor clear of safety rails. The [railway check](../scripts/railroad.mjs) measures clearance across both ramps and confirms the car keeps moving through the turn. The wider browser checks cover the host menu, an active drive with late arrivals, a lost socket and rejoin, the full city map, course tabs with trophies and both routes through the railway district. Compare the [local release fingerprint](../scripts/release.mjs) with [production health](https://jellyracer.away.software/api/health) after deploying.
+Version 1.21.1 includes 312 Node tests. Run `node scripts/tag.mjs` against the local Worker to check a desktop and a touch client in the same room. Set `FULL=1` to check the three-minute buzzer and rematch as well. The [geometry tests](../tests/rail-clearance.test.mjs) check the banked deck against the triangles of each trestle and keep the train corridor clear of safety rails. The [railway check](../scripts/railroad.mjs) measures clearance across both ramps and confirms the car keeps moving through the turn. The wider browser checks cover the host menu, an active drive with late arrivals, a lost socket and rejoin, the full city map, course tabs with trophies and both routes through the railway district. Compare the [local release fingerprint](../scripts/release.mjs) with [production health](https://jellyracer.away.software/api/health) after deploying.
 
 ## First five minutes
 

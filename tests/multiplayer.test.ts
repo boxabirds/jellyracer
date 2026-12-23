@@ -438,6 +438,72 @@ test('Four-player Tag is decided by bumper contact until the room clock expires,
   )
 })
 
+test('Tag enforces city streets, independent power-ups, and the 30-second refill after hibernation', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 100000 })
+  const group = session({ ...lobby(2), tag: true })
+  group.ready(0)
+  group.ready(1)
+  const { start, chase } = group.room
+  t.mock.timers.tick(3650)
+  const listener = group.sockets[1]
+  const at = (x: number, z: number): Extract<Pose, { length: 14 }> => [
+    x,
+    z,
+    0,
+    0,
+    0,
+    0,
+    900,
+    1,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+  ]
+  const publish = (pose: Pose, action?: Action) =>
+    group.tell(0, { type: action ? 'power' : 'pose', start, pose, action })
+  listener.latest = undefined
+  publish(at(0, -582))
+  publish([...at(0, 0), 450, 0, 18, 0, 1, 0, 0, 0, 0, 0, trackId(candyTrack)])
+  assert.equal(listener.latest, undefined)
+  const items = layout(new Circuit(0), group.room.pace, false, true)
+  const emit = (pose: Pose, action: Action): Update | undefined => {
+    listener.latest = undefined
+    publish(pose, action)
+    return group.sockets[1].latest
+  }
+  for (const use of [0, 1, 2, 3] as const) {
+    const item = items.find((p) => p.kind === use)!
+    const p = at(item.x, item.z)
+    assert.equal(emit(p, { use }), undefined)
+    publish(at(item.x + 14, item.z), { take: item.id })
+    assert.equal(emit(p, { use }), undefined)
+    publish(p, { take: item.id })
+    if (use === 3) group.tell(1, { type: 'pose', start, pose: at(item.x, item.z - 20) })
+    const event = emit(p, { use })
+    assert.ok(event?.type === 'pose' && 'kind' in event)
+    assert.equal(event.kind, use)
+    if (use === 3) assert.deepEqual(event.targets, [1])
+    assert.equal(emit(p, { use }), undefined)
+  }
+  assert.deepEqual(group.room.chase, chase)
+  const first = items.find((p) => p.kind === 0)!
+  const pose = at(first.x, first.z)
+  group.wake()
+  t.mock.timers.tick(28000)
+  publish(pose, { take: first.id })
+  assert.equal(emit(pose, { use: 0 }), undefined)
+  t.mock.timers.tick(2000)
+  publish(pose, { take: first.id })
+  assert.ok(emit(pose, { use: 0 }))
+  group.tell(1, { type: 'power', start, pose, action: { take: first.id } })
+  group.tell(1, { type: 'power', start, pose, action: { use: 0 } })
+  const other = group.sockets[0].latest
+  assert.ok(other?.type === 'pose' && 'kind' in other && other.kind === 0)
+})
+
 test('Two-driver Tag keeps the shared clock live through tab switching and closes if one leaves', (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: 500000 })
   const group = session({ ...lobby(2), tag: true })

@@ -78,7 +78,9 @@ export const foundations: Obstacle[] = [
 const queryRadius = 5
 export class ObstacleField {
   private buckets = new Map<number, Obstacle[]>()
+  readonly objects: Obstacle[]
   constructor(obstacles: Obstacle[]) {
+    this.objects = obstacles
     for (const obstacle of obstacles) {
       const { x, z, hw, hd } = obstacle
       for (let i = Math.floor((x - hw - queryRadius) / 24); i <= Math.floor((x + hw + queryRadius) / 24); i++)

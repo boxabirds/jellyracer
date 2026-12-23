@@ -1,4 +1,4 @@
-import { tagRoster, tagStatus, tagTime } from './tag.ts'
+import { tagLimits, tagRoster, tagStatus, tagTime } from './tag.ts'
 import type { Game } from '../game/game.ts'
 import { atlas, frame } from '../game/atlas.ts'
 import { railroadId } from '../game/railroad.ts'
@@ -34,7 +34,7 @@ export function paintGuide(game: Game) {
   const { ride } = player
   const current = ride ? routes[ride.track.railroad ? railroadId : trackId(ride.track)] : undefined
   const chosen = game.tag ? undefined : game.racing ? routes[game.course] : current
-  const expanded = !!ride || (game.racing && game.circuit.skyline)
+  const expanded = !game.tag && (!!ride || (game.racing && game.circuit.skyline))
   const canvas = document.getElementById('guideMap') as HTMLCanvasElement
   const g = canvas.getContext('2d')!
   const bounds = { left: -432, top: -492, right: 432, bottom: 492 }
@@ -79,10 +79,11 @@ export function paintGuide(game: Game) {
     g.lineWidth = 3 / k
     g.stroke()
   }
-  for (const route of routes) {
-    if (route.district !== 'City') stroke(route.points, 5, '#bacfff69')
-    if (route.belts) stroke(route.belts.outside, 5, '#bacfff69')
-  }
+  if (!game.tag)
+    for (const route of routes) {
+      if (route.district !== 'City') stroke(route.points, 5, '#bacfff69')
+      if (route.belts) stroke(route.belts.outside, 5, '#bacfff69')
+    }
   const line = game.tag ? [] : (chosen?.points ?? (tour.destination || tour.target >= 0 ? tour.path : []))
   stroke(line, 16, '#171033')
   stroke(line, 9, '#f6ff5b')
@@ -100,6 +101,7 @@ export function paintGuide(game: Game) {
     stroke(game.rejoin.path, 10, '#56faff')
   }
   if (game.tag) {
+    tagLimits(g)
     const status = document.getElementById('tagMapStatus')!
     status.textContent = tagStatus(game) + ' · ' + tagTime(game)
     tagRoster(game, document.getElementById('tagMapRoster')!, false)

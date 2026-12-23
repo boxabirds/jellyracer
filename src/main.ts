@@ -322,7 +322,7 @@ async function main() {
     }
     crowd(game.crowd, ready)
     mall.update(stage.camera.position)
-    entrySigns(car.ride?.track)
+    entrySigns(car.ride?.track, !!game.tag)
     railwayEdges(stage.camera.position, game.difficulty)
     world.update(game.time, game.railTime)
     marker.draw(game, photo.active || !!game.tag)

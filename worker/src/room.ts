@@ -13,7 +13,8 @@ import {
   type Loadout,
   type Pickup,
 } from '../../src/game/pickups.ts'
-import { onFork, beltVelocity, roadMetres } from '../../src/game/candy.ts'
+import { inCity } from '../../src/game/map.ts'
+import { onFork, beltVelocity } from '../../src/game/candy.ts'
 import { deckHalfWidth, deckSpeedLimit, trackFor, onTrack } from '../../src/game/skyway.ts'
 import { climates, lightingModes } from '../../src/game/weather.ts'
 import { validRounds } from '../../src/game/rounds.ts'
@@ -388,7 +389,7 @@ export class RaceRoom {
       this.poses = []
       this.protectedUntil = []
       this.kits = Array.from({ length: MAX_DRIVERS }, loadout)
-      this.pickups = room.tag ? [] : layout(this.circuit, room.pace, room.roam)
+      this.pickups = layout(this.circuit, room.pace, room.roam, room.tag)
     }
     this.broadcast()
   }
@@ -482,7 +483,8 @@ export class RaceRoom {
     )
       return
     const pose: Pose = data.pose
-    if (room.tag && (data.type !== 'pose' || pose[12] !== 0 || pose[13] !== 0)) return
+    if (room.tag && (pose.length !== 14 || !inCity(pose[0], pose[1], 14) || pose[12] !== 0 || pose[13] !== 0))
+      return
     if (room.roam && pose[12] !== 0) return
     const passed = room.gates[slot]
     // Power events bypass the pose throttle. They never advance gates or
@@ -526,7 +528,7 @@ export class RaceRoom {
             })
         }
       } else if (Number.isInteger(take) && use === undefined) {
-        const item = (this.pickups ??= layout(this.circuit, room.pace, room.roam))[take]
+        const item = (this.pickups ??= layout(this.circuit, room.pace, room.roam, room.tag))[take]
         if (
           !item ||
           (room.roam ? item.road !== pose[24] : pose.length === 25) ||
@@ -535,7 +537,7 @@ export class RaceRoom {
           return
         // Use the same personal refill as local free roam. Only outstanding
         // timers need to survive Durable Object hibernation.
-        if (room.roam) {
+        if (room.roam || room.tag) {
           for (const [id, at] of Object.entries(kit.refills ?? {})) {
             if (now + 150 < at) continue
             kit.collected[+id >> 5] &= ~(1 << (+id & 31))
@@ -543,7 +545,7 @@ export class RaceRoom {
           }
         }
         if (!collect(kit, item)) return
-        if (room.roam) (kit.refills ??= {})[take] = now + bottleReturnSeconds * 1000
+        if (room.roam || room.tag) (kit.refills ??= {})[take] = now + bottleReturnSeconds * 1000
       } else return
       socket.serializeAttachment({ ...socket.deserializeAttachment(), room, kit })
       return
@@ -562,29 +564,16 @@ export class RaceRoom {
     this.poses[slot] = pose
     this.last[slot] = now
     if (room.chase) {
-      // Only the room can pass IT. Compare actual bumpers on the same
-      // elevation and ignore cars falling off a deck or hit by a train.
-      if (now < room.start || pose[23] === 2 || pose[23] === 6 || pose[23] === 7) this.contacts.forget(slot)
-      else {
+      if (now >= room.start) {
         const at = Number.isFinite(data.sampled)
           ? Math.max(room.start, now - 250, Math.min(data.sampled, now))
           : now
         const half = cars[room.players[slot]!.car].half
-        const outside = pose[23] === 3
-        const deck =
-          pose.length === 25 && (pose[23] === 0 || outside)
-            ? {
-                road: pose[24],
-                outside,
-                along: roadMetres(trackFor(pose[24])!.fork, pose[14], outside),
-                across: pose[15],
-              }
-            : undefined
         if (
           this.contacts.sample(
             room.chase,
             slot,
-            { x: pose[0], z: pose[1], y: pose[18] ?? 0, heading: pose[2], half, at, deck },
+            { x: pose[0], z: pose[1], heading: pose[2], half, at },
             (now - room.start) / 1000,
           )
         )

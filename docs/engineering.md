@@ -185,7 +185,7 @@ Jelly FM uses two local media elements, crossfades, per-song loudness trims and 
 
 ## Tag
 
-[Tag](../src/game/tag.ts) shares its 180-second clock, bumper checks and 2.5-second tag-back protection between solo play and the room. The [Tag pilots](../src/game/tag-pilot.ts) plan intercepts and escape routes using the Free Roam street graph. They switch to the highway controller when they leave the city. Street contact uses the same three circles as the car collision solver. On a shared deck the contact test uses longitudinal and lateral distances, so a bumper tap still counts halfway up a vertical loop.
+[Tag](../src/game/tag.ts) shares its 180-second clock, bumper checks and 2.5-second tag-back protection between solo play and the room. The [Tag pilots](../src/game/tag-pilot.ts) plan intercepts and escape routes using the Free Roam street graph. Street contact uses the same three circles as the car collision solver. [Six barriers](../src/game/tag.ts) close the outbound ramps during Tag. The Worker rejects deck poses and positions beyond the city limits. The [city pickup layout](../src/game/pickups.ts) is independent of the selected race course. Players and rivals each start empty and get their own 30-second refill timers.
 
 The Worker compares overlapping sections of timestamped pose histories to catch fast passes between updates. Clients send their usual steering and position packets. Only the room can change the chaser. A Durable Object alarm ends the game even if both clients are idle. The final chaser loses, so the room has no single race winner. A rematch resets the clock, contact history and tag counts while retaining the last chaser.
 

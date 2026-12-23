@@ -61,6 +61,11 @@ try {
   const chaser = clients[it],
     runner = clients[1 - it]
   await each((p) => p.waitForFunction(() => game.mode === 'race'))
+  await each(async (p) => {
+    assert.ok(await p.isVisible('#powers'))
+    assert.deepEqual(await p.evaluate(() => game.powers.kit.stock), [0, 0, 0, 0])
+    assert.equal(await p.evaluate(() => game.powers.items.some((item) => item.deck)), false)
+  })
   // Line up the cars on the same street, then tag using a real accelerator input.
   await each(async (p, i) => {
     await p.evaluate(() => {
@@ -100,6 +105,27 @@ try {
   assert.equal(await chaser.isVisible('#reset'), false)
   assert.equal(await chaser.evaluate(() => game.paused), false)
   await chaser.click('#close')
+  // Drop into a bottle on the phone, then hit the other driver over
+  // a clear section of street. Both screens must see the room's freeze.
+  await friend.evaluate(() => {
+    const bottle = game.powers.items.find((item) => item.kind === 3 && item.x < -80)
+    game.player.place(bottle.x, bottle.z, bottle.heading)
+  })
+  await friend.waitForSelector('#power3[data-stock="1"]')
+  await host.evaluate(() => game.player.place(120, -33, 0))
+  await friend.evaluate(() => game.player.place(120, 0, 0))
+  await each((p) =>
+    p.waitForFunction(
+      () => Math.abs(game.rival.x - 120) < 0.2 && Math.abs(game.rival.z - game.player.z) > 30,
+    ),
+  )
+  await friend.tap('#power3')
+  await Promise.all([
+    host.waitForFunction(() => game.player.frozen > 0),
+    friend.waitForFunction(() => game.rival.frozen > 0),
+  ])
+  assert.equal(await friend.evaluate(() => game.powers.kit.stock[3]), 0)
+  await shot(friend, 'power')
   if (process.env.FULL) {
     console.log('Waiting for the Tag buzzer')
     await each((p) => p.waitForSelector('#resultsPane', { timeout: 195000 }))

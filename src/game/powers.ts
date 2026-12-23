@@ -93,7 +93,7 @@ export class PowerField {
   readonly blasts: Blast[] = []
   onBlast?: (burst: Blast) => void
   readonly clouds: Cloud[] = []
-  private returns = new Map<number, number>()
+  private returns: { kit: ReturnType<typeof loadout>; id: number; ready: number }[] = []
   private clock = 0
   private serial = 0
   private bots = new WeakMap<Car, { kit: ReturnType<typeof loadout>; blind: number; counterAt: number }>()
@@ -110,8 +110,8 @@ export class PowerField {
     const kit = car ? this.rival(car).kit : this.kit
     kit.collected.length = 0
   }
-  constructor(circuit?: Circuit, pace = 1, roam = false) {
-    this.items = circuit ? layout(circuit, pace, roam) : []
+  constructor(circuit?: Circuit, pace = 1, roam = false, tag = false) {
+    this.items = circuit ? layout(circuit, pace, roam, tag) : []
   }
   available(id: number) {
     return !spent(this.kit, id)
@@ -124,7 +124,7 @@ export class PowerField {
       if (item.road !== road) continue
       if (kit.stock[item.kind] >= maxCharges || !touches(item, car.x, car.z, r?.s, r?.u, r?.outside)) continue
       if (!collect(kit, item)) continue
-      if (roam) this.returns.set(item.id, this.clock + bottleReturnSeconds)
+      if (roam) this.returns.push({ kit, id: item.id, ready: this.clock + bottleReturnSeconds })
       return item
     }
   }
@@ -213,10 +213,11 @@ export class PowerField {
     this.clock += dt
     for (let i = this.blasts.length - 1; i >= 0; i--)
       if ((this.blasts[i].age += dt) >= blastLife) this.blasts.splice(i, 1)
-    for (const [id, ready] of this.returns) {
-      if (this.clock + 1e-9 < ready) continue
-      this.kit.collected[id >> 5] &= ~(1 << (id & 31))
-      this.returns.delete(id)
+    // Every player and AI has a personal set of bottles, all with the
+    // same refill delay, so the timers expire in pickup order.
+    while (this.returns.length && this.clock + 1e-9 >= this.returns[0].ready) {
+      const { id, kit } = this.returns.shift()!
+      kit.collected[id >> 5] &= ~(1 << (id & 31))
     }
     for (let i = this.slicks.length - 1; i >= 0; i--) {
       const slick = this.slicks[i]
@@ -292,9 +293,9 @@ export class PowerField {
   // A defensive response when a faster player is bearing down. Cruise
   // lets beginners practise unopposed. Each rival needs to hit a bottle just
   // like the player, including before the first chance to defend.
-  defend(car: Car, player: Car, pace: number) {
+  defend(car: Car, player: Car, pace: number, refill = false) {
     const bot = this.rival(car)
-    this.pickup(car, false, bot.kit)
+    this.pickup(car, refill, bot.kit)
     if (
       !pace ||
       this.clock < bot.counterAt ||

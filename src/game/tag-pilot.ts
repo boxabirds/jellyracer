@@ -2,7 +2,8 @@ import { junctions } from './map.ts'
 import { angle, clamp, distance, type XZ } from './math.ts'
 import { neutral, type Car, type Controls } from './physics.ts'
 import { entrances } from './skyway.ts'
-import { skyPilot } from './ride.ts'
+import { cone, icePoint, inBlast } from './ice.ts'
+import type { PowerField } from './powers.ts'
 import type { Rival } from './rivals.ts'
 import { tagLocked, type TagState } from './tag.ts'
 import type { Tour } from './tour.ts'
@@ -36,8 +37,7 @@ export class TagPilot {
     for (const node of junctions) {
       const d = distance(car, node)
       if (d < 65 || d > 276) continue
-      // Do not set a street destination beyond a one-way ramp. Follow a
-      // driver onto a highway deliberately, using the approach below.
+      // Don't try to reach the far side of a closed flyover by driving straight up it.
       if (
         entrances.some(({ approach }) => {
           const local = approach.toLocal(node)
@@ -68,12 +68,11 @@ export class TagPilot {
     if (chase) {
       let best = Infinity
       for (const [i, other] of cars.entries()) {
-        if (i === slot || other.ride?.air) continue
+        if (i === slot) continue
         const score =
           distance(car, other) +
           (i === state.previous && tagLocked(state, time) ? 350 : 0) +
           (this.target === other ? -32 : 0) +
-          (other.ride ? 180 : 0) +
           (i === 0 ? -75 : 0) +
           Math.abs(angle(bearing(car, other) - car.heading)) * 13
         if (score < best) {
@@ -82,16 +81,10 @@ export class TagPilot {
         }
       }
     }
-    if (!chase && cars[0].ride) target = cars[0]
     this.target = target
     this.planIn = 0.35 + slot * 0.037
     this.direct = false
-    if (target.ride && (chase || target === cars[0])) {
-      const { entry, sin, cos } = target.ride.track.approach
-      const base = { x: entry.x - sin * 40, z: entry.z + cos * 40 }
-      this.route = distance(car, entry) < 43 ? [] : tour.approach(base)(car).slice(1)
-      this.route.push({ x: entry.x + sin * 3, z: entry.z - cos * 3 })
-    } else if (chase) {
+    if (chase) {
       const d = distance(car, target)
       const future = predicted(target, clamp(d / 39, 0, 1.02))
       if (d < 9 || (d < 210 && tour.clear(car, target, 1.18))) {
@@ -114,25 +107,22 @@ export class TagPilot {
       this.route = [junctions.reduce((a, b) => (distance(car, a) < distance(car, b) ? a : b))]
   }
 
-  drive(state: TagState, cars: Car[], tour: Tour, time: number, pace: number, dt: number): Controls {
+  drive(
+    state: TagState,
+    cars: Car[],
+    tour: Tour,
+    time: number,
+    pace: number,
+    dt: number,
+    field: PowerField,
+  ): Controls {
     const { car, slot, profile, nitro } = this.bot
     const chase = state.it === slot
     nitro.tick(car, dt)
     if (time < profile.launch[pace]) return neutral()
-    if (car.ride) {
-      this.route = []
-      this.planIn = 0
-      const input = skyPilot(car, null, chase ? 1.02 : profile.deck[pace])
-      const other = cars.find(
-        (c) =>
-          c !== car && c.ride?.track === car.ride!.track && !c.ride?.air && c.ride!.metres > car.ride!.metres,
-      )
-      if (chase && other?.ride && other.ride.metres - car.ride.metres < 70) {
-        input.turn = clamp(input.turn + other.ride.u * 0.16, -1, 1)
-        if (car.ride.v > 25 && input.gas > 0.8) nitro.fire(car)
-      }
-      return input
-    }
+    const bag = field.rival(car)
+    if (chase) field.pickup(car, true, bag.kit)
+    else field.defend(car, cars[state.it], pace, true)
     this.planIn -= dt
     if (this.it !== state.it) {
       this.it = state.it
@@ -141,12 +131,27 @@ export class TagPilot {
     }
     if (this.planIn <= 0 || !this.route.length) this.plan(state, cars, tour, time)
     const speed = Math.max(0, car.speed)
+    if (
+      pace &&
+      chase &&
+      this.target &&
+      this.direct &&
+      bag.kit.stock[3] &&
+      !this.target.thaw &&
+      !this.target.frozen &&
+      time >= bag.counterAt &&
+      inBlast(cone(icePoint(car), car.spec.half), icePoint(this.target)) &&
+      field.use(car, 3, bag.kit, cars)
+    )
+      bag.counterAt = time + 10
+    if (speed > 13 && bag.kit.stock[0] && (car.slip > 0.12 || Math.abs(car.steer) > 0.25))
+      field.use(car, 0, bag.kit)
     const look = clamp(speed * 0.58 + 5.5, 7, 23)
     while (this.route.length > 1 && distance(car, this.route[0]) < look * 0.6) this.route.shift()
     const [first, second] = this.route
     const gap = distance(car, first)
     let aim = first
-    let goal = chase ? 42 + pace * 8 : 22 + pace * 5 + slot
+    let goal = (chase ? 42 + pace * 8 : 22 + pace * 5 + slot) * field.visibility(car)
     if (this.direct && this.target) {
       aim = predicted(this.target, clamp(gap / (speed + 6), 0, 0.58))
       if (

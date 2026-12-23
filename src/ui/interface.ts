@@ -738,7 +738,6 @@ export class Interface {
       this.selector()
     } else if (code === 'Space') game.boost()
     else if (/^(Digit|Numpad)[1234]$/.test(code)) {
-      if (game.tag) return
       const id = (Number(code.at(-1)) - 1) as Power
       if (!game.usePower(id) && !game.powers.kit.stock[id]) this.note('Collect ' + powers[id].toLowerCase())
     } else if (code === 'KeyN') this.sound.radio.next()
@@ -1492,7 +1491,6 @@ export class Interface {
       show('raceInfo', game.racing && !game.tag)
       show('tagInfo', !!game.tag)
       show('tagHUD', !!game.tag)
-      show('powers', !game.tag)
       show('guidance', !game.tag)
       show('nextTurn', !game.tag)
       byId('hud').classList.toggle('tagging', !!game.tag)

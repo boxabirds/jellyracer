@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Game } from '../src/game/game.ts'
 import { neutral } from '../src/game/physics.ts'
-import { attach } from '../src/game/ride.ts'
-import { entrances, skyway } from '../src/game/skyway.ts'
+import { layout, powers, spent } from '../src/game/pickups.ts'
+import { inCity, HALF_ROAD } from '../src/game/map.ts'
+import { entrances } from '../src/game/skyway.ts'
 import {
   bumper,
   changeIt,
@@ -35,33 +36,59 @@ test('Bumper contact passes IT once, with no instant tag-back or parked ping-pon
   assert.equal(tag.it, 3)
 })
 
-test('A direct bumper tap on a vertical loop counts, with no tags between overlapping tiers', () => {
-  const g = new Game()
-  const loop = skyway.points.find((p) => p.forward.y > 0.97)!
-  assert.ok(loop)
-  attach(g.player, loop.s, 0, 48, skyway)
-  attach(g.rival, loop.s + 4, 0, 48, skyway)
-  assert.ok(Math.abs(g.player.elevation - g.rival.elevation) > 3)
-  const a = bumper(g.player),
-    b = bumper(g.rival)
-  assert.ok(touching(a, b))
-  assert.ok(!touching(a, { ...b, deck: { ...b.deck!, along: b.deck!.along + 160 } }))
+test('All four pickups are spread over city streets and return independently to each driver', () => {
+  const game = new Game()
+  game.startTag()
+  const field = game.powers
+  const counts = [0, 1, 2].map((pace) => {
+    const items = layout(game.circuit, pace, false, true)
+    assert.ok(items.every((item, i) => item.id === i && !item.deck && inCity(item.x, item.z, HALF_ROAD)))
+    assert.ok(
+      items.some((p) => p.z < -420),
+      'the mall is part of the city',
+    )
+    for (let k = 0; k < 4; k++) assert.ok(items.filter((p) => p.kind === k).length >= 8)
+    return items.length
+  })
+  assert.ok(counts[0] > counts[1] && counts[1] > counts[2])
+  assert.deepEqual(field.kit.stock, [0, 0, 0, 0])
+  game.countdown = 0
+  game.tick(neutral())
+  for (const [kind] of powers.entries()) {
+    const item = field.items.find((p) => p.kind === kind)!
+    assert.equal(game.usePower(item.kind), false)
+    game.player.place(item.x, item.z, item.heading)
+    game.tick(neutral())
+    assert.equal(field.kit.stock[kind], 1)
+    assert.ok(game.usePower(item.kind))
+    assert.equal(field.kit.stock[kind], 0)
+    assert.equal(field.available(item.id), false)
+  }
+  const item = field.items.find((p) => p.kind === 0)!
+  const ai = field.rival(game.rival).kit
+  game.rival.place(item.x, item.z, item.heading)
+  field.tick(game.drivers, 2, game.player)
+  assert.equal(field.pickup(game.rival, true, ai)?.id, item.id)
+  field.tick(game.drivers, 28, game.player)
+  assert.ok(field.available(item.id))
+  assert.ok(spent(ai, item.id))
+  field.tick(game.drivers, 2, game.player)
+  assert.ok(!spent(ai, item.id))
 })
 
-test('Room samples compare swept bumpers at matching times, never through an overpass or a reset', () => {
-  const testPass = (y: number, delay: number, from = -6, to = 6) => {
+test('Room samples compare swept bumpers at matching times and never through a reset', () => {
+  const testPass = (delay: number, from = -6, to = 6) => {
     const tag = newTag(0),
       contacts = new TagContacts()
-    const point = (x: number, at: number, y = 0) => ({ x, y, z: 0, heading: 0, half: 2, at })
+    const point = (x: number, at: number) => ({ x, z: 0, heading: 0, half: 2, at })
     contacts.sample(tag, 0, point(from, 1000), 1)
-    contacts.sample(tag, 1, point(0, 1000 + delay, y), 1)
-    contacts.sample(tag, 1, point(0, 1050 + delay, y), 1.05)
+    contacts.sample(tag, 1, point(0, 1000 + delay), 1)
+    contacts.sample(tag, 1, point(0, 1050 + delay), 1.05)
     return contacts.sample(tag, 0, point(to, 1050), 1.05)
   }
-  assert.ok(testPass(0, 0))
-  assert.ok(!testPass(8, 0))
-  assert.ok(!testPass(0, 50))
-  assert.ok(!testPass(0, 0, -80, 80))
+  assert.ok(testPass(0))
+  assert.ok(!testPass(50))
+  assert.ok(!testPass(0, -80, 80))
 })
 
 test('Solo Tag has four cars, full city access and one loser at the buzzer, even after a late swap', () => {
@@ -114,23 +141,35 @@ test('Solo Tag has four cars, full city access and one loser at the buzzer, even
   assert.equal(g.tagCar, undefined)
 })
 
-test('Solo Tag can enter every district and return to the street without passing a race gate', () => {
-  const game = new Game()
-  game.startTag()
-  game.countdown = 0
-  game.tick(neutral())
+test('All six roads out of the city bounce Tag drivers back at nitro speed and reopen for Free Roam', () => {
+  const g = new Game()
+  g.startTag()
+  g.countdown = 0
+  g.tick(neutral())
+  assert.equal(entrances.length, 6)
   for (const road of entrances) {
     const { entry, sin, cos } = road.approach
-    game.player.place(entry.x, entry.z, entry.heading)
-    game.player.vx = 12 * sin
-    game.player.vz = -12 * cos
-    game.tick(neutral())
-    assert.equal(game.player.ride?.track.variant, road.variant)
+    for (const offset of [0, 7, -7]) {
+      g.player.place(entry.x - 17 * sin + offset * cos, entry.z + 17 * cos + offset * sin, entry.heading)
+      g.player.vx = 143 * sin
+      g.player.vz = -143 * cos
+      for (let i = 0; i < 32; i++) {
+        g.tick(neutral())
+        assert.equal(g.player.ride, undefined)
+        assert.ok((g.player.x - entry.x) * sin - (g.player.z - entry.z) * cos < 0, road.variant)
+      }
+    }
   }
-  attach(game.player, skyway.exit - 0.03, 0, 18, skyway)
-  game.tick(neutral())
-  assert.equal(game.player.ride, undefined)
-  assert.equal(game.lap.passed, 0)
+  g.park()
+  g.start(false)
+  for (const road of entrances) {
+    const { entry, sin, cos } = road.approach
+    g.player.place(entry.x, entry.z, entry.heading)
+    g.player.vx = 12 * sin
+    g.player.vz = -12 * cos
+    g.tick(neutral())
+    assert.equal(g.player.ride?.track.variant, road.variant)
+  }
 })
 
 test('Tag opponents accelerate, pursue and transfer IT by driving into each other', () => {

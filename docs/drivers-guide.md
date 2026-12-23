@@ -220,11 +220,11 @@ The route cuts through the Orbit Hotel, rolls over the skyline and dives into th
 
 ### Tag
 
-Choose **[Tag](https://jellyracer.away.software/?mode=tag)** in the garage, then **Play solo** or **Host Tag**. The whole city and surrounds are open, including the mountain, the mall and the elevated loops. You have three minutes. **Whoever is IT when the clock hits zero loses.** Everyone else escapes.
+Choose **[Tag](https://jellyracer.away.software/?mode=tag)** in the garage, then **Play solo** or **Host Tag**. Stay on city streets, cut through the plazas or duck into Mochi Mall. Red and white barriers close the six outbound ramps for Tag. You have three minutes. **Whoever is IT when the clock hits zero loses.** Everyone else escapes.
 
 The chaser glows gold and has an arrow above the roof. The top of the screen tells you who is IT. If you’re running, the compass shows the direction and distance to the chaser. If you’re IT, it points to the nearest driver you can catch. Tap the minimap or press **G** to see everyone.
 
-Bump another car to pass IT. You get **2.5 seconds** to get clear before that driver can tag you back. They can chase the other runners in the meantime. Nitro works as usual. There are no pickups or checkpoints in Tag.
+Bump another car to pass IT. You get **2.5 seconds** to get clear before that driver can tag you back. They can chase the other runners in the meantime. Nitro works as usual. Your power-up slots start empty. Drive through a bottle to collect it, then use **1** for Glue, **2** for Oil, **3** for Smoke or **4** for Ice Blast. You can also tap the matching button. Each bottle returns for you after 30 seconds. Cruise has 94 bottles, Sport has 67 and Pro has 45.
 
 You start as IT in solo play. A friends room picks the first chaser at random. In a rematch, the last driver caught starts as IT. The tag counts on the results screen are for bragging rights.
 

@@ -1,10 +1,12 @@
 import { advanceStation, onFork } from './candy.ts'
+import { BLOCK, junctions } from './map.ts'
 import { Circuit } from './circuit.ts'
 import {
   onTrack,
   trackFor,
   trackId,
   highways,
+  rampIslands,
   railRace,
   railroadTrack,
   stationEntry,
@@ -63,7 +65,41 @@ export const loadout = () => ({ stock: powers.map(() => 0), collected: [] as num
 export type Loadout = ReturnType<typeof loadout>
 export const spent = (kit: Loadout, id: number) => !!(kit.collected[id >> 5] & (1 << (id & 31)))
 
-export function layout(circuit: Circuit, difficulty: number, roam = false) {
+// Give every neighbourhood a mix of pickups, independent of the circuit
+// selected in the garage. Stable street IDs keep all clients in sync.
+export function tagLayout(difficulty: number) {
+  const items: Pickup[] = []
+  for (const [i, a] of junctions.entries()) {
+    for (const horizontal of [false, true]) {
+      const dx = horizontal ? BLOCK : 0,
+        dz = horizontal ? 0 : BLOCK
+      if (!junctions.some((b) => b.x === a.x + dx && b.z === a.z + dz)) continue
+      const street = i * 2 + Number(horizontal)
+      const centre = a.x === 0 && a.z === -60 && !horizontal
+      if (!centre && (street * 37) % 101 >= [101, 70, 46][difficulty]) continue
+      const u = centre ? 0 : [-1.8, 0, 1.8][street % 3]
+      const x = a.x + dx / 2 + (horizontal ? 0 : u)
+      const z = centre ? -41 : a.z + dz / 2 + (horizontal ? u : 0)
+      if (rampIslands.some((b) => Math.abs(x - b.x) < b.hw + 8 && Math.abs(z - b.z) < b.hd + 8)) continue
+      const kind = ((i * 3 + Number(horizontal) * 2 + Math.floor(i / 8)) % powers.length) as Power
+      items.push({
+        id: items.length,
+        kind,
+        deck: false,
+        x,
+        y: 0,
+        z,
+        s: 0,
+        u,
+        heading: horizontal ? Math.PI / 2 : 0,
+      })
+    }
+  }
+  return items
+}
+
+export function layout(circuit: Circuit, difficulty: number, roam = false, tag = false) {
+  if (tag) return tagLayout(difficulty)
   const result: Pickup[] = []
   const track = circuit.track
   const spacing = [130, 220, 365][difficulty]
