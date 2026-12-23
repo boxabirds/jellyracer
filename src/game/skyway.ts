@@ -550,6 +550,9 @@ export class Skyway {
       const d = sub(b.forward, a.forward)
       p.normalBend = dot3(d, p.up) / (b.s - a.s)
       p.sideBend = dot3(d, p.right) / (b.s - a.s)
+      // A central difference here would leak the shortcut's sharp bend
+      // into the straight road on both sides of the level crossings.
+      if (this.fork?.rail && (p.s === this.fork.start || p.s === this.fork.end)) p.sideBend = 0
     }
     // A banked lead-in takes the sudden sideways force out of joining a
     // helix on a flat road. Tilt the cross section toward the resultant

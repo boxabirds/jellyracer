@@ -176,7 +176,7 @@ try {
       const stop = await drive('stop', 'stop')
       assert.equal(stop.speed, 0)
       assert.equal(stop.choice, 'stopped')
-      assert.match(stop.instruction, /Turn right/i)
+      assert.match(stop.instruction, /Right \+ gas/i)
       await drive(start - 1, 'launch')
       await drive(start + turnLength / 2, 'turn')
       const tracks = await drive(start + turnLength + 8, 'east')

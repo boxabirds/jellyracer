@@ -120,7 +120,7 @@ test('A well-timed drift beats late braking through all ten hairpins in each car
           const turn = active
             ? drift
               ? pin.turn
-              : clamp(0.23 * pin.turn - r.u * 0.14 - r.du * 0.12, -1, 1)
+              : clamp(r.bankSteer + 0.06 * pin.turn - r.u * 0.176 - r.du * 0.112, -1, 1)
             : 0
           r.drive(
             c,

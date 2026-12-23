@@ -56,7 +56,7 @@ The HUD shows how far you slid. The Sakura recorded 21.37 metres in this run. Th
 
 The waterfront road has extra bottles every lap. There are 32 on Cruise, 24 on Sport and 16 on Pro, with glue, oil, smoke and Ice Blast in rotation. Use a charge when both slots for that power are full to make room for the next bottle. You can save charges for a shortcut on the next lap.
 
-For the **2 km rail lap**, watch for **Brake for rails** at the first crossing. Hold the brake (**S** or **↓**) until you reach 0 km/h inside the marked box. Steer right (**D** or **→**) while stopped, then accelerate. On touchscreens, you can tap right and then press Gas. Steering left cancels the turn before you enter the crossing. If you roll through, you stay on the waterfront road.
+For the **2 km rail lap**, watch for **Brake for rails** at the first crossing. Hold the brake (**S** or **↓**) until you reach 0 km/h inside the marked box. Hold right (**D** or **→**) as you accelerate, then straighten up on the tracks. On touchscreens, hold the right arrow and Gas together. Let go of the arrow before the crossing to continue straight. If you roll through, you stay on the waterfront road.
 
 The car makes a tight right turn onto the sleepers. You can switch tracks to dodge a train. At the second crossing the car slows and turns right to rejoin the road. A train can knock you off either route. A hit on the rails sends you back before the first crossing. A hit on the road sends you back along the approach to that crossing. Both routes count towards the same lap. The timetable continues between laps, so check the lights each time.
 

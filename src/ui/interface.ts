@@ -1071,7 +1071,7 @@ export class Interface {
             'turn',
             false,
             train ? 'TRAIN NEAR' : right ? 'RAILS · SAVE 2 KM' : 'RAIL SHORTCUT',
-            right ? (train ? 'Check tracks' : 'Accelerate') : 'Turn right',
+            right ? (train ? 'Check tracks' : 'Hold right + gas') : 'Right + gas',
             train,
             'tracks',
           )

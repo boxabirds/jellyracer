@@ -152,9 +152,9 @@ test('Braking on the cue holds zero, then steering right takes a flat quarter tu
       r.drive(car, { ...neutral(), turn: 1 }, wet, 1, STEP)
       assert.equal(r.railChoice, 'right')
       assert.equal(car.groundSpeed, 0)
-      // A tap at rest is enough, so the same thumb can move to the gas.
+      // The wheel must still be held as the driver sets off.
       for (let i = 0; i < 5 / STEP && r.s < f.start + turnLength; i++) {
-        r.drive(car, { ...neutral(), gas: 1 }, wet, 1, STEP)
+        r.drive(car, { ...neutral(), gas: 1, turn: 1 }, wet, 1, STEP)
         assert.ok(r.v <= crossingSpeed + 0.001)
         if (Math.abs(r.s - f.start - turnLength / 2) < 1) assert.ok(car.wheelAngle > 0.25)
         assert.equal(r.height, yard.y)
@@ -166,7 +166,7 @@ test('Braking on the cue holds zero, then steering right takes a flat quarter tu
     }
 })
 
-test('A driver can release the brake and tap right in the pack without being pushed through the crossing', () => {
+test('A driver can release the brake and steer right in the pack without being pushed through the crossing', () => {
   for (const [car, pace, delay, hold] of [
     [0, 0, 0.31, 0.2],
     [1, 1, 0.19, 0.14],
@@ -197,17 +197,51 @@ test('A driver can release the brake and tap right in the pack without being pus
         ...neutral(),
         gas: +(t < cue + delay || waiting > 0.3),
         brake: +(t >= cue + delay && waiting < 0),
-        turn: +(waiting >= 0.08 && waiting < 0.24),
+        turn: +(waiting >= 0.08),
       })
     }
     assert.ok(Number.isFinite(stopped) && player.ride?.onRails, player.spec.name)
   }
 })
 
+test('A car parked off-centre neither slides nor rotates, even at full lock', () => {
+  for (const level of [0, 1, 2]) {
+    for (const u of [-6, -1.75, 2.5, 5.9]) {
+      const car = new Car(cars[level])
+      const r = attach(car, f.start - stopOffset, u, 0, track)
+      const { x, z, heading } = car
+      for (let i = 0; i < 3 / STEP; i++) {
+        r.drive(car, { ...neutral(), brake: +(i < 90), turn: i < 180 ? 1 : -1 }, 1, level, STEP)
+        assert.deepEqual([car.x, car.z, car.heading, car.groundSpeed], [x, z, heading, 0])
+      }
+      // Releasing the wheel before accelerating must still go straight.
+      for (let i = 0; i < 90; i++) r.drive(car, neutral(), 0, level, STEP)
+      for (let i = 0; i < 5 / STEP && car.z < yard.z + 12; i++)
+        r.drive(car, { ...neutral(), gas: 1 }, 0, level, STEP)
+      assert.ok(r.outside && car.z >= yard.z + 12)
+      assert.ok(Math.abs(car.x - x) < 0.002)
+    }
+  }
+})
+
+test('Hands off the steering leaves the lane alone, including between the two tracks', () => {
+  for (const level of [0, 1, 2])
+    for (const glued of [0, 3])
+      for (const s of [12, f.start + 32]) {
+        const car = new Car(cars[0])
+        const r = attach(car, s, -0.88, 29, track)
+        car.glue = glued
+        for (let i = 0; i < 2 / STEP; i++) r.drive(car, neutral(), 1, level, STEP)
+        assert.ok(Math.abs(r.u + 0.88) < 1e-6)
+        assert.ok(Math.abs(r.du) < 1e-6)
+      }
+})
+
 test('Stopping alone, cancelling, or turning from outside the box takes the road', () => {
   const car = new Car(cars[1])
   for (const [gap, turn] of [
     [stopOffset, 0],
+    [stopOffset, 1],
     [stopOffset, -1],
     [32, 1],
   ]) {
