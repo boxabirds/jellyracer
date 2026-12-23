@@ -34,6 +34,10 @@ export function paceDriver(pace, game = window.game) {
         dist = d
       }
     }
+    if (circuit.track?.fork?.rail) {
+      plan.outside = false
+      plan.railTime = game.railTime
+    }
     plan.straight = Math.max(40, pace * 34.32) * Math.min(1.86, car.driveRatio)
     plan.braking = Math.min(11, 6.4 + 2.18 * pace) * Math.min(2.15, car.driveRatio)
     const target = car.ride ? Math.min(1.04, 0.76 + pace * 0.14) : pace

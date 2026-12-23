@@ -4,7 +4,7 @@ import { paceDriver } from './pace-driver.mjs'
 import { chromium } from 'playwright-core'
 import { strict as assert } from 'node:assert'
 import { mkdirSync } from 'node:fs'
-const folder = 'captures/records'
+const folder = process.env.OUT || 'captures/records'
 mkdirSync(folder, { recursive: true })
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal'] })
 const diagnostics = []
@@ -87,6 +87,44 @@ try {
   assert.equal(await page.locator('.trackTime:visible').count(), gateCounts.length)
   assert.equal(await page.locator('.trackMedal:visible').count(), gateCounts.length)
   await shot('times')
+  // Check both sides of the name and medal breakpoints with a full set
+  // of trophies. A button's scrollWidth misses centred overhangs.
+  for (const [width, height] of [
+    [1512, 982],
+    [1024, 768],
+    [854, 591],
+    [853, 700],
+    [844, 390],
+    [681, 780],
+    [680, 780],
+    [568, 320],
+    [390, 844],
+    [320, 568],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const errors = await page.locator('#courseTabs button').evaluateAll((buttons) => {
+      const errors = []
+      for (const button of buttons) {
+        const box = button.getBoundingClientRect()
+        const rect = (selector) => button.querySelector(selector).getBoundingClientRect()
+        const name = rect('span'),
+          number = rect('b'),
+          cup = rect('svg')
+        if (innerWidth >= 854 && innerHeight > 590 && !name.width) errors.push(button.id + ' missing name')
+        if (name.width && Math.min(name.left - box.left, box.right - name.right) < 3)
+          errors.push(button.id + ' crowded name')
+        if (!cup.width || cup.top < box.top || cup.right > box.right || cup.bottom > box.bottom)
+          errors.push(button.id + ' clipped trophy')
+        if (
+          Math.max(cup.left - number.right, cup.top - number.bottom, number.top - cup.bottom) < 1 ||
+          (name.width && name.top < cup.bottom)
+        )
+          errors.push(button.id + ' overlapping trophy')
+      }
+      return errors
+    })
+    assert.deepEqual(errors, [], 'Course tabs at ' + width + 'x' + height + ' ' + errors.join(', '))
+  }
   await page.setViewportSize({ width: 352, height: 762 })
   await shot('narrow')
   await click('course0')

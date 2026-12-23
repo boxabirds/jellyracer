@@ -186,12 +186,16 @@
   margin: var(--vspace) var(--pad) 0;
   gap: clamp(8px, 1.2vw, 18px);
 }
+#courseTabs {
+  gap: clamp(5px, 2vw - 12px, 10px);
+}
 #courseTabs button {
-  flex: 1;
+  /* Allocate room for each course name first, then share the spare space. */
+  flex: 1 1 auto;
   min-width: 0;
-  padding-inline: 2px;
+  padding-inline: 4px;
   height: 51px;
-  font-size: clamp(12px, 1.4vw, 14px);
+  font-size: clamp(12px, 1.3vw, 14px);
   position: relative;
   flex-direction: column;
   gap: 2px;
@@ -200,34 +204,40 @@
   border-radius: 14px;
   border: 1px solid #ffffff24;
 }
+#courseTabs b {
+  color: #bcb0e5;
+  font: 1000 italic 0.92em var(--fat);
+}
+#courseTabs button span {
+  letter-spacing: -0.012em;
+}
 #courseTabs .trackMedal {
   position: absolute;
   top: 5px;
   right: 9px;
-  left: auto;
 }
 @media (max-width: 853px), (max-height: 590px) {
   #courseTabs {
-    gap: 5px;
+    gap: clamp(3px, 1.1vw, 5px);
   }
   #courseTabs button span {
     display: none;
   }
   #courseTabs button {
-    position: relative;
-    height: 38px !important;
+    flex: 1;
+    height: 38px;
+    padding-inline: 0;
   }
-  #courseTabs button .trackMedal {
-    position: absolute;
-    top: 2px;
-    right: 2px;
-    left: auto;
+  #courseTabs b {
+    font-size: clamp(12px, 3.5vw, 14px);
+    line-height: 1;
+  }
+  #courseTabs .trackMedal {
+    top: 50%;
+    right: 5px;
+    transform: translateY(-50%);
     font-size: 10px;
   }
-}
-#courseTabs b {
-  color: #bcb0e5;
-  font: 1000 italic 0.92em var(--fat);
 }
 #courseTabs button[aria-pressed='true'] {
   background: #f6ff5b16;
@@ -307,9 +317,6 @@
   #panel:has(#tracksPane:not([hidden])) #title {
     font-size: clamp(21px, 4.8vw, 30px);
   }
-  #courseTabs button {
-    gap: 0.42em;
-  }
 }
 @media (max-width: 740px) {
   #panel .courseActions .action {
@@ -318,19 +325,18 @@
 }
 @media (max-width: 680px) {
   #courseTabs button {
-    flex-direction: column;
-    font-size: 12px;
-    height: 58px;
-    gap: 3px;
-    position: relative;
+    border-radius: 10px;
   }
-  #courseTabs b {
-    font-size: 14px;
+  /* Keep all the numbers aligned, even with only one trophy earned. */
+  #courseTabs:has(.trackMedal:not([hidden])) button {
+    display: grid;
+    grid-template-rows: 15px 13px;
+    place-content: center;
+    justify-items: center;
   }
-  .trackMedal {
-    position: absolute;
-    left: calc(50% + 13px);
-    top: 18%;
+  #courseTabs .trackMedal {
+    position: static;
+    transform: none;
   }
   #panel .courseActions .action {
     padding: 0 0.95em;
@@ -394,17 +400,9 @@
     left: 3.6%;
     top: calc(4% + 30px);
   }
-  #courseTabs,
-  .courseActions {
-    gap: 6px;
-  }
-  #courseTabs button {
-    font-size: clamp(9px, 2.55vw, 12px);
-    border-radius: 10px;
-    height: 54px;
-  }
   .courseActions {
     display: grid;
+    column-gap: 6px;
     grid-template-columns: 1fr 0.88fr;
     row-gap: 12px;
   }
@@ -443,15 +441,6 @@
   #panel:has(#tracksPane:not([hidden])) #title {
     font-size: 18px;
   }
-  #courseTabs button {
-    height: 39px;
-  }
-  #courseTabs span {
-    display: none;
-  }
-  .trackMedal {
-    top: 31%;
-  }
   #coursePace {
     width: 75px;
     font-size: 13px;
@@ -483,17 +472,6 @@
   }
   .coursePoster {
     border-radius: 16px;
-  }
-  #courseTabs button {
-    flex-direction: row;
-    height: 36px;
-    font-size: 12px;
-  }
-  #courseTabs b {
-    font-size: 12px;
-  }
-  .trackMedal {
-    position: static;
   }
   .posterCopy h3 {
     font-size: clamp(24px, 7.8dvh, 42px);
