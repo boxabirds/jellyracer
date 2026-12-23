@@ -775,7 +775,9 @@ export class Game {
         const b = this.drivers[j]
         if (this.tag && !online && (i === this.tag.it || j === this.tag.it)) {
           const contact = !a.ride?.air && !b.ride?.air && touching(bumper(a), bumper(b))
-          if (this.tagContacts.meet(this.tag, i, j, contact, this.timer))
+          if (
+            this.tagContacts.meet(this.tag, i, j, contact, this.timer, this.drivers[this.tag.it].frozen > 0)
+          )
             this.onEvent('tag', this.tag.it, this.tagCar)
         }
         const collision = a.ride || b.ride ? skyContact(a, b) : hitCars(a, b, dt)

@@ -190,11 +190,61 @@
     0 0 0.35em #ff4216,
     0 2px 0 #a51045;
 }
+#hud.tagging #navigation {
+  z-index: 1;
+}
 #tagHUD {
   display: flex;
   align-items: center;
   gap: 10px;
   line-height: 1.18;
+}
+#tagBack {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 5px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: max-content;
+  max-width: min(82vw, 340px);
+  padding: 3px 4px 5px 12px;
+  background: #161033f5;
+  border: 1px solid #77ffe0aa;
+  border-radius: 18px;
+  box-shadow: 0 3px 10px #10082755;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--mint);
+  font-size: clamp(12px, 1.1vw, 15px);
+  font-weight: 900;
+}
+#tagBackLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (min-width: 691px), (orientation: landscape) {
+  #hud.tagging:has(#tagBack:not([hidden])) ~ #note {
+    top: max(18%, calc(var(--edge) * 0.68 + 109px));
+  }
+}
+#tagBackCount {
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: var(--mint);
+  color: #140d30;
+  font-weight: 1000;
+  font-variant-numeric: tabular-nums;
+}
+#tagBack::after {
+  content: '';
+  position: absolute;
+  inset: auto 9px 0;
+  height: 2px;
+  background: var(--mint);
+  transform-origin: left;
+  transform: scaleX(var(--remaining));
 }
 #tagHUD > div + div {
   min-width: 0;
@@ -248,6 +298,13 @@
 }
 #tagHUD.tagSafe #tagCompass {
   background: var(--mint);
+}
+#tagHUD.tagFrozen #tagCompass {
+  background: #a6eeff;
+  box-shadow: 0 0 15px #4fc7ffab;
+}
+#tagHUD.tagFrozen #tagHint {
+  color: #b8f4ff;
 }
 .youIt.tagging #navigation {
   background: linear-gradient(120deg, #78233bee, #471437ed);

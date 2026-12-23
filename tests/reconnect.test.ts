@@ -3,6 +3,7 @@ import test, { type TestContext } from 'node:test'
 import { RaceRoom } from '../worker/src/room.ts'
 import { Circuit } from '../src/game/circuit.ts'
 import { layout } from '../src/game/pickups.ts'
+import { iceDuration } from '../src/game/ice.ts'
 import { tagDuration } from '../src/game/tag.ts'
 import { arcade } from '../src/game/mall.ts'
 import { reconnectWindowMs, type Pose, type Update } from '../src/net/protocol.ts'
@@ -203,6 +204,50 @@ test('A cold restart with no close callbacks restores a four-car race, gates, in
   for (const id of [1, 3]) assert.equal(f.join(tickets[id]).state.slot, id)
   assert.equal(a.state.room.start, start)
   assert.equal(a.state.recovery, undefined)
+})
+
+test('Mall Tag preserves the two-second freeze across Worker sleep and allows a new bump during thaw protection', async (t) => {
+  const f = await fixture(t)
+  const players = f.start('&tag=1&area=mall', 3)
+  const { start, chase, pace } = players[0].state.room
+  const it = chase!.it
+  const runner = (it + 1) % 3,
+    shooter = (it + 2) % 3
+  const sample = (slot: number, gap: number) =>
+    f.send(players[slot], { type: 'pose', start, pose: street(arcade.middle, arcade.cross + gap) })
+  const bottle = layout(new Circuit(0), pace, false, true, true).find((p) => p.kind === 3)!
+  t.mock.timers.tick(4000)
+  sample(it, 0)
+  sample(shooter, 23)
+  f.send(players[shooter], {
+    type: 'power',
+    start,
+    pose: street(bottle.x, bottle.z),
+    action: { take: bottle.id },
+  })
+  f.send(players[shooter], {
+    type: 'power',
+    start,
+    pose: street(arcade.middle, arcade.cross + 23),
+    action: { use: 3 },
+  })
+  const ice = players[it].packets.at(-1)!
+  assert.ok('kind' in ice && ice.kind === 3)
+  assert.deepEqual(ice.targets, [it])
+  await f.wake()
+  for (let elapsed = 0; elapsed <= iceDuration * 1000; elapsed += 50) {
+    t.mock.timers.tick(50)
+    sample(it, 0)
+    sample(runner, 3)
+    assert.deepEqual(players[it].state.room.chase, chase)
+  }
+  for (const gap of [11, 3]) {
+    t.mock.timers.tick(50)
+    sample(runner, gap)
+    sample(it, 0)
+  }
+  assert.equal(players[it].state.room.chase!.it, runner)
+  assert.equal(players[it].state.room.chase!.tags[it], 1)
 })
 
 test('All drivers dropping together keeps Mall Tag, IT and the original buzzer, including after hibernation', async (t) => {

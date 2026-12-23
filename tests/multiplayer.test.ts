@@ -438,6 +438,38 @@ test('Four-player Tag is decided by bumper contact until the room clock expires,
   )
 })
 
+test('The room rejects a late tag-back and requires separation before a fresh bump', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 100000 })
+  const g = session({ ...lobby(2), tag: true })
+  g.ready(0)
+  g.ready(1)
+  const { start, chase } = g.room
+  const a = chase!.it,
+    b = 1 - a
+  const pair = (delta: number, gap: number, lag = 0) => {
+    t.mock.timers.tick(delta)
+    for (const i of [a, b])
+      g.tell(i, {
+        type: 'pose',
+        start,
+        sampled: Date.now() - lag,
+        pose: [0, i === a ? 0 : gap, 0, 0, 0, 0, 900, 1, 0, 0, 0, 0, 0, 0],
+      })
+  }
+  pair(3700, 3)
+  assert.equal(g.room.chase!.it, b)
+  // Samples 2.85s and 2.95s after the handoff. The latter arrives at 3.05s.
+  pair(2850, 10)
+  pair(200, 3, 100)
+  assert.equal(g.room.chase!.it, b)
+  pair(50, 3)
+  assert.equal(g.room.chase!.it, b)
+  pair(50, 11)
+  pair(50, 3)
+  assert.equal(g.room.chase!.it, a)
+  assert.deepEqual(g.room.chase!.tags, [1, 1, 0, 0])
+})
+
 test('Tag enforces city streets, independent power-ups, and the 30-second refill after hibernation', (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: 100000 })
   const group = session({ ...lobby(2), tag: true })

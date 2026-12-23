@@ -23,7 +23,7 @@ To boost off the grid, hold **Space**, gamepad **A** or the lightning button thr
 | Car | Powertrain | Power | Base top speed | Handling |
 | --- | --- | ---: | ---: | --- |
 | 1 · Sakura GT | Rear-biased AWD, turbo inline-six | 351 kW | 268 km/h | Strong launch and balanced cornering |
-| 2 · Ramune RS | AWD, turbo inline-four | 344 kW | 234 km/h | Quickest launch, lightest car and most grip. A good choice for Tag and tight corners. |
+| 2 · Ramune RS | AWD, turbo inline-four | 490 kW | 234 km/h | Quickest launch and strongest acceleration out of tight corners. A good choice for Tag. |
 | 3 · Yuzu R | Rear drive, V10 | 536 kW | 318 km/h | Strongest at speed, needs a lighter throttle on wet exits |
 | 4 · Boba Jet | AWD, turbo inline-four | 184 kW | 205 km/h | Short wheelbase, slower launch and the strongest nitro |
 
@@ -32,7 +32,7 @@ Top speeds are the gearing and governor targets. The table below compares standi
 | Engine sample | Dry 0–100 km/h | Wet 0–100 km/h | Dry braking | Wet braking |
 | --- | ---: | ---: | ---: | ---: |
 | [Sakura GT](sakura-gt.wav) | 3.02 s | 3.11 s | 31.4 m | 34.2 m |
-| [Ramune RS](ramune-rs.wav) | 2.67 s | 2.76 s | 30.0 m | 32.2 m |
+| [Ramune RS](ramune-rs.wav) | 1.98 s | 2.02 s | 29.9 m | 32.7 m |
 | [Yuzu R](yuzu-r.wav) | 3.82 s | 4.49 s | 35.0 m | 37.7 m |
 | [Boba Jet](boba-jet.wav) | 4.69 s | 4.80 s | 30.1 m | 32.5 m |
 
@@ -229,7 +229,9 @@ In a friends room, the host can change the location before pressing **Ready**. E
 
 The chaser glows gold and has an arrow above the roof. The top of the screen tells you who is IT. If you’re running, the compass shows the direction and distance to the chaser. If you’re IT, it points to the nearest driver you can catch. Tap the minimap or press **G** to see everyone.
 
-Bump another car to pass IT. You get **2.5 seconds** to get clear before that driver can tag you back. They can chase the other runners in the meantime. Nitro works as usual. Your power-up slots start empty. Drive through a bottle to collect it, then use **1** for Glue, **2** for Oil, **3** for Smoke or **4** for Ice Blast. You can also tap the matching button. Each bottle returns for you after 30 seconds. The city has 94 bottles on Cruise, 67 on Sport and 45 on Pro. The mall has 19, 15 and 10 respectively.
+Bump another car to pass IT. You get **3 seconds** to get clear before that driver can tag you back. Both of you see the countdown. They can chase the other runners in the meantime. If you’re still touching at zero, separate and bump again. Nitro works as usual. Your power-up slots start empty. Drive through a bottle to collect it, then use **1** for Glue, **2** for Oil, **3** for Smoke or **4** for Ice Blast. You can also tap the matching button. Each bottle returns for you after 30 seconds. The city has 94 bottles on Cruise, 67 on Sport and 45 on Pro. The mall has 19, 15 and 10 respectively.
+
+**Freeze the chaser to slip past.** A frozen driver can still be tagged, but can’t pass IT for the two seconds they’re frozen. The compass turns blue and shows the time left. If you’re touching another car when you thaw, separate and bump it again to make the tag count.
 
 You start as IT in solo play. A friends room picks the first chaser at random. In a rematch, the last driver caught starts as IT. The tag counts on the results screen are for bragging rights.
 

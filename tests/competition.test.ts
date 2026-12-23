@@ -21,10 +21,11 @@ test('A handbrake turn scores the slide, catches the exit and banks the longest 
   assert.equal(game.driftBest, 0)
   drive(20, { brake: 1 })
   drive(56, { drift: true, turn: 1 })
-  drive(228, { turn: 1 })
+  // Unwind at frame 310 after the crosswalk bump, as in the recorded run.
+  drive(220, { turn: 1 })
   assert.ok(game.driftTimer > 0 && game.drift > 18)
   const best = game.driftBest
-  drive(332, { gas: 1 })
+  drive(340, { gas: 1 })
   assert.equal(game.driftTimer, 0)
   assert.equal(game.driftBest, best)
   assert.equal(game.combo, 0)

@@ -1686,6 +1686,9 @@ export class Interface {
     }
     // Screen-space separation keeps labels readable when cars line up.
     const labels: { x: number; y: number; width: number }[] = []
+    // Keep floating names clear of the compass and the tag-back timer.
+    const portrait = innerWidth <= 690 && innerHeight >= innerWidth
+    const clearY = (portrait ? 202 : 111) + (game.tag && !byId('tagBack').hidden ? 66 : 0)
     // Anchor IT above its roof first. Only move the smaller runner labels.
     const priority = game.tag
       ? game.tag.it === game.slot
@@ -1767,7 +1770,7 @@ export class Interface {
       if (
         game.tag &&
         !it &&
-        (y < (innerWidth < 560 ? 202 : 111) ||
+        (y < clearY ||
           (game.countdown > -0.76 && Math.abs(x - innerWidth * 0.5) < width / 2 + innerHeight * 0.09))
       ) {
         tag.hidden = true

@@ -70,9 +70,9 @@ export async function prepare({ shot, vertical, slot, take }) {
     } else if (id === 'drift') {
       const f = Math.round(g.timer * 60)
       control = {
-        gas: +(f < 162 || f >= 314),
+        gas: +(f < 162 || f >= 310),
         brake: +(f >= 162 && f < 172),
-        turn: +(f >= 172 && f < 314),
+        turn: +(f >= 172 && f < 310),
         drift: f >= 172 && f < 200,
       }
     } else if (id === 'walkers') control = { ...idle, gas: 0.184 }

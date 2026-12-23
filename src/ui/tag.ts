@@ -1,6 +1,6 @@
 import type { Game } from '../game/game.ts'
 import { arcade } from '../game/mall.ts'
-import { mallBarriers, tagBarriers, tagDuration, tagLocked } from '../game/tag.ts'
+import { mallBarriers, tagBarriers, tagDuration, tagGrace, tagLocked } from '../game/tag.ts'
 import { icon } from './icons.ts'
 
 const element = (id: string) => document.getElementById(id)!
@@ -54,19 +54,32 @@ export function tagHUD(game: Game, rear: boolean) {
   const direction = Math.atan2(dx, -dz) - player.heading + (rear ? Math.PI : 0)
   const gap = distanceLabel(Math.hypot(dx, dz, player.elevation - other.car.elevation))
   const left = tagLocked(tag, game.timer)
+  const frozen = (hunter ? player : other.car).frozen
   const safe = left > 0 && tag.previous === (hunter ? other.slot : game.slot)
+  const countdown = element('tagBack')
+  countdown.hidden =
+    !left || (hunter ? !game.opponents.some((o) => o.slot === tag.previous) : game.slot !== tag.previous)
+  if (!countdown.hidden) {
+    set(
+      'tagBackLabel',
+      !hunter ? 'You’re safe' : safe ? 'No tag-back' : 'Safe · ' + game.driverName(tag.previous),
+    )
+    set('tagBackCount', Math.ceil(left) + 's')
+    countdown.style.setProperty('--remaining', (left / tagGrace).toFixed(3))
+  }
   set('tagClock', tagTime(game))
   set('tagWho', hunter ? 'You’re' : game.driverName(tag.it))
   set('tagRole', hunter ? ' IT' : ' is IT')
   set(
     'tagHint',
-    safe
-      ? (hunter ? 'Tag in ' : 'Safe ') + (Math.ceil(left * 10) / 10).toFixed(1) + 's · ' + gap
-      : (hunter ? 'Tag ' + game.driverName(other.slot) : 'Get away') + ' · ' + gap,
+    frozen
+      ? (hunter ? 'Can’t tag' : 'IT frozen') + ' · ' + (Math.ceil(frozen * 10) / 10).toFixed(1) + 's'
+      : (hunter ? (safe ? 'Chase ' : 'Tag ') + game.driverName(other.slot) : 'Get away') + ' · ' + gap,
   )
   element('tagCompass').style.transform = 'rotate(' + direction.toFixed(3) + 'rad)'
   element('hud').classList.toggle('youIt', hunter)
   element('tagHUD').classList.toggle('tagSafe', safe)
+  element('tagHUD').classList.toggle('tagFrozen', frozen > 0)
   element('tagInfo').classList.toggle('lastSeconds', game.timer >= tagDuration - 10)
 }
 

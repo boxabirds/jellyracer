@@ -171,7 +171,13 @@ export class Car {
     const delta = this.steer,
       cos = Math.cos(delta),
       sin = Math.sin(delta)
-    const norm = clamp(grip * (1 + 0.00011 * driveAbs * driveAbs), 0.68, 1.95) * traction
+    // The launch compound bites under forward torque. Ease it out by
+    // third gear and release it immediately for braking and drifting.
+    const launch =
+      spec.launchGrip && demand > 0 && !input.drift && !this.oil
+        ? (spec.launchGrip / spec.grip - 1) * smooth(this.throttle) * (1 - smooth((driveAbs - 18) / 14))
+        : 0
+    const norm = clamp(grip * (1 + 0.00011 * driveAbs * driveAbs), 0.68, 1.95) * traction * (1 + launch)
     const down = clamp(0.5 - (this.ax * 0.5) / (g * axle * 2), 0.335, 0.685)
     // Spring loads from the last substep carry the transient pitch and
     // left/right load transfer. The quasi-static term anticipates pitch.

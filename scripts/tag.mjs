@@ -23,6 +23,9 @@ try {
       if (s.type() === 'error') console.log(s.text().slice(0, 290))
     })
     p.setDefaultTimeout(50000)
+    await p.addInitScript(() =>
+      localStorage.setItem('jellyracer.v1.preferences', JSON.stringify({ quality: 1, muted: true })),
+    )
     await p.goto(url)
     await p.waitForFunction(() => window.game && document.getElementById('boot').hidden)
     return p
@@ -71,22 +74,103 @@ try {
     assert.deepEqual(await p.evaluate(() => game.powers.kit.stock), [0, 0, 0, 0])
     assert.equal(await p.evaluate(() => game.powers.items.some((item) => item.deck)), false)
   })
-  // Line up the cars on the same street, then tag using a real accelerator input.
+  const collectIce = async (p) => {
+    await p.evaluate(() => {
+      const bottle = game.powers.items.find(
+        (item) => item.kind === 3 && item.x < -80 && game.powers.available(item.id),
+      )
+      game.player.place(bottle.x, bottle.z, bottle.heading)
+    })
+    await p.waitForSelector('#power3[data-stock="1"]')
+  }
+  // A runner can bump the frozen chaser safely. Start before any
+  // handoff, so the ordinary tag-back protection cannot mask a bug.
+  await collectIce(runner)
+  await each((p) =>
+    p.evaluate(() => {
+      const gap = game.slot === game.tag.it ? 0 : 10
+      if (game.mallOnly) game.player.place(-240, gap - 471, 0)
+      else game.player.place(240, gap, 0)
+    }),
+  )
+  await each((p) =>
+    p.waitForFunction(
+      () =>
+        Math.abs(game.rival.x - game.player.x) < 0.2 &&
+        Math.abs(Math.abs(game.rival.z - game.player.z) - 10) < 0.3,
+    ),
+  )
+  for (const p of clients) assert.equal(await p.evaluate(() => game.tag.it), it)
+  // Start coasting in the same frame as the shot. Record physical
+  // contact on the fixed clock so a slow screenshot cannot hide it.
+  await runner.evaluate(() => {
+    window.frozenBump = false
+    const step = game.tick
+    game.tick = function (...args) {
+      step.apply(this, args)
+      if (
+        this.rival.frozen &&
+        Math.hypot(this.rival.x - this.player.x, this.rival.z - this.player.z) < 4.58
+      ) {
+        window.frozenBump = true
+        this.tick = step
+      }
+    }
+    game.player.vz = -10
+    if (!game.usePower(3)) throw Error('Could not fire Ice Blast')
+  })
+  await Promise.all([
+    chaser.waitForFunction(
+      () => game.player.frozen > 0 && document.getElementById('tagHint').textContent.startsWith('Can’t tag'),
+      null,
+      { timeout: 5000 },
+    ),
+    runner.waitForFunction(
+      () => game.rival.frozen > 0 && document.getElementById('tagHint').textContent.startsWith('IT frozen'),
+      null,
+      { timeout: 5000 },
+    ),
+  ])
+  await Promise.all([
+    shot(chaser, 'frozen'),
+    shot(runner, 'safe'),
+    runner.waitForFunction(() => window.frozenBump, null, { timeout: 4000 }),
+  ])
+  await each((p) => p.waitForFunction(() => !game.tagCar.frozen))
+  for (const p of clients) {
+    assert.equal(await p.evaluate(() => game.tag.it), it)
+    assert.deepEqual(await p.evaluate(() => game.tag.tags), [0, 0, 0, 0])
+  }
+  console.log('Frozen bumper contact blocked on both screens')
+  // Move both cars to a different street for the fresh contact. Swapping
+  // their order in place would sweep them through each other before gas.
   await each(async (p, i) => {
     await p.evaluate(() => {
       const gap = game.slot === game.tag.it ? 12 : 0
-      if (game.mallOnly) game.player.place(-240, gap - 471, 0)
-      else game.player.place(0, gap, 0)
+      if (game.mallOnly) game.player.place(-360, gap - 471, 0)
+      else game.player.place(-120, gap, 0)
     })
     await shot(p, 'init' + i)
   })
   await each((p) =>
     p.waitForFunction(
-      () =>
-        Math.abs(game.rival.x - (game.mallOnly ? -240 : 0)) < 0.2 &&
-        Math.abs(game.player.z - game.rival.z) > 11,
+      () => Math.abs(game.rival.x - game.player.x) < 0.2 && Math.abs(game.player.z - game.rival.z) > 11,
     ),
   )
+  await each((p) =>
+    p.evaluate(() => {
+      const badge = document.getElementById('tagBack'),
+        count = document.getElementById('tagBackCount')
+      window.protection = []
+      const watch = new MutationObserver(() => {
+        if (badge.hidden) return
+        const text = count.textContent
+        if (window.protection.at(-1) !== text) window.protection.push(text)
+      })
+      watch.observe(count, { childList: true })
+    }),
+  )
+  for (const p of clients) assert.equal(await p.evaluate(() => game.tag.it), it)
   await chaser.keyboard.down('ArrowUp')
   await each((p) => p.waitForFunction((i) => game.tag.it !== i, it, { timeout: 9500 })).catch(async (e) => {
     console.log(
@@ -106,7 +190,12 @@ try {
   assert.equal(states[0].tags[it], 1)
   await runner.waitForFunction(() => document.getElementById('tagStatus').textContent === 'You’re IT')
   assert.ok(await runner.isVisible('#ownTag.isIt'))
+  assert.equal(await chaser.textContent('#tagBackLabel'), 'You’re safe')
+  assert.equal(await runner.textContent('#tagBackLabel'), 'No tag-back')
   await each((p, i) => shot(p, 'passed' + i))
+  await each((p) => p.waitForSelector('#tagBack', { state: 'hidden', timeout: 5500 }))
+  for (const p of clients) assert.deepEqual(await p.evaluate(() => window.protection), ['3s', '2s', '1s'])
+  console.log('Both drivers saw a three-second countdown')
   await runner.click('#mapWrap')
   await runner.waitForSelector('#tagMapRoster')
   await shot(runner, 'map')
@@ -118,11 +207,7 @@ try {
   await chaser.click('#close')
   // Drop into a bottle on the phone, then hit the other driver over
   // a clear section of street. Both screens must see the room's freeze.
-  await friend.evaluate(() => {
-    const bottle = game.powers.items.find((item) => item.kind === 3 && item.x < -80)
-    game.player.place(bottle.x, bottle.z, bottle.heading)
-  })
-  await friend.waitForSelector('#power3[data-stock="1"]')
+  await collectIce(friend)
   await each((p, i) =>
     p.evaluate(
       (gap) => {
@@ -139,6 +224,7 @@ try {
         Math.abs(game.rival.z - game.player.z) > 30,
     ),
   )
+  await host.waitForFunction(() => !game.player.thaw)
   await friend.tap('#power3')
   await Promise.all([
     host.waitForFunction(() => game.player.frozen > 0),

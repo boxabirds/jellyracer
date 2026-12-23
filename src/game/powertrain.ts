@@ -90,7 +90,15 @@ export class Powertrain {
     const bite = neutral || (gas < 0.02 && v < 2.6) ? 0 : engagement
     const floor = (937 + gas * (turbo ? 2340 : 2580)) * RAD
     const launch = smooth((this.omega - floor + 19) / 41)
-    const capacity = peak * 1.74 * bite * (slip > 0 ? launch : 1)
+    // The rally clutch meters out only the torque the crank can spare
+    // above launch rpm. A hard bite would repeatedly bog the engine.
+    const limit = peak * 1.74 * bite
+    const capacity =
+      slip <= 0
+        ? limit
+        : spec.launchGrip && direction > 0
+          ? Math.min(limit, Math.max(0, ((this.omega - floor) * inertia) / dt))
+          : limit * launch
     const governor = slip > 0 ? 1 - smooth((v / (this.gear < 0 ? 14 : vmax) - 0.938) / 0.065) : 1
     const gearingRate = (direction * ratio) / TYRE
     const mechanical = gearingRate * 0.938 * governor * (this.gear < 0 ? 0.54 : 1)

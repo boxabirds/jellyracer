@@ -277,7 +277,7 @@ try {
         await page.keyboard.down('ShiftLeft')
       }
       if (i === 200) await page.keyboard.up('ShiftLeft')
-      if (i === 314) {
+      if (i === 310) {
         await page.keyboard.up('d')
         await page.keyboard.down('w')
       }

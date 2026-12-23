@@ -40,10 +40,11 @@ export const cars = [
     tail: 0.75,
     track: [0.875, 0.9],
     mass: 1160,
-    // Rear-biased AWD follows the load transfer when launching or
-    // accelerating out of a hairpin. Keep the short rally gearing.
-    power: 344,
-    drive: 0.35,
+    // A launch clutch and soft rally tyres give the short gears more
+    // bite. The compound returns to normal grip as road speed builds.
+    power: 490,
+    drive: 0.27,
+    launchGrip: 2.14,
     grip: 1.46,
     steer: 1.16,
     top: 234,

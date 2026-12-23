@@ -121,13 +121,12 @@ async function main() {
       const passed = game.tag.previous === game.slot
       sound.chime(mine ? 370 : passed ? 1245 : 740)
       if (mine || passed) ui.pad.pulse(mine ? 0.7 : 0.28, 0.78, 205)
-      ui.note(
-        mine
-          ? 'You’re IT!'
-          : passed
-            ? 'Tagged ' + game.driverName(game.tag.it) + '!'
-            : game.driverName(game.tag.it) + ' is IT',
-      )
+      // The chaser already sees “You’re IT” above the countdown. Keep
+      // the view down to the car's marker clear on short screens.
+      if (!mine)
+        ui.note(
+          passed ? 'Tagged ' + game.driverName(game.tag.it) + '!' : game.driverName(game.tag.it) + ' is IT',
+        )
     }
     if (event === 'gate') {
       sound.chime(840)

@@ -1,6 +1,7 @@
 import { icon, type Icon } from './icons.ts'
 import { faces, profiles } from './rivals.ts'
 import { gauge } from './map.ts'
+import { tagGrace } from '../game/tag.ts'
 import { cars, type CarSpec } from '../game/cars.ts'
 import { MAX_ROUNDS } from '../game/rounds.ts'
 import { powerBar } from './power-bar.ts'
@@ -125,6 +126,7 @@ export const view = `
     <div id="tagHUD" hidden>
       <div id="tagCompass"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2L29 29L16 23L3 29Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></div>
       <div><strong id="tagStatus" role="status" aria-atomic="true"><span id="tagWho"></span><span id="tagRole"></span></strong><small id="tagHint"></small></div>
+      <div id="tagBack" role="timer" hidden><span id="tagBackLabel"></span><b id="tagBackCount"></b></div>
     </div>
     <div id="guidance"></div>
     <div id="nextTurn"></div>
@@ -178,7 +180,7 @@ export const view = `
           Mochi Mall only
         </button>
       </div>
-      <p>The glowing car is IT. Collect power-ups and bump a driver to pass IT. You have 2.5 seconds before they can tag you back.</p>
+      <p>The glowing car is IT. Bump a driver to pass IT. No tagging while frozen. No tag-backs for ${tagGrace} seconds.</p>
       <div class="row">
         ${action('tagFriends', 'Host Tag', 'friends')}
         ${action('startTag', 'Play solo', 'play', 'primary')}
@@ -273,7 +275,7 @@ export const view = `
       <p>In the garage, press G to see every course across the city. Choose a route with 1–9, press Z to fit it, C for the city or 0 for the whole region. Drag to pan and pinch or scroll to zoom.</p>
       <p>Press 1–${cars.length} to choose a car. Press Enter to browse circuits, use the arrows to choose one and press Enter to race. Space starts a quick race. F opens free roam. Drag to turn the car, tap to wobble or hold E to rev.</p>
       <p>Press J in the garage to host a race, explore together in Free roam or enter a friend’s six-digit code. Set Wait for to start with three or four drivers. Friends can join a drive already in progress. Recent games reopens the same room.</p>
-      <p><strong>Tag</strong> gives you three minutes on city streets. Collect power-ups to help you chase or escape. Bump another driver to pass IT. The arrow points to the chaser or, if you’re IT, to your nearest target. You can’t tag the last chaser back for 2.5 seconds. Whoever is IT at zero loses.</p>
+      <p><strong>Tag</strong> gives you three minutes on city streets. Collect power-ups to help you chase or escape. Bump another driver to pass IT. The arrow points to the chaser or, if you’re IT, to your nearest target. Wait ${tagGrace} seconds before tagging the last chaser back. You can still tag other runners. A frozen driver can be tagged, but can’t pass IT until they thaw. Whoever is IT at zero loses.</p>
       <p>Pass through every gate in order. If you miss a turn, follow the cyan arrows back to the course. <span data-solo>In solo play, press R or tap Back to track to return to your last safe position. In free roam, open the map to find all eight jelly stars or practise drifting in the plazas.</span></p>
       <p>Tap Jelly FM in the garage to switch music on or off. On the road, tap it or press N to skip to the next song. Click the right stick on a gamepad.</p>
       <p>On a gamepad, use the left stick to steer, RT for gas, LT to brake, A for nitro, X to drift, Y to switch camera and LB to look back. Press View for the map and Menu for settings. <span data-solo>LB + A starts a race from free roam. RB opens photo mode. Press D-pad up to recover.</span></p>

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Game } from '../src/game/game.ts'
 import { neutral } from '../src/game/physics.ts'
+import { iceDuration } from '../src/game/ice.ts'
 import { layout, powers, spent } from '../src/game/pickups.ts'
 import { inCity, HALF_ROAD } from '../src/game/map.ts'
 import { arcade, insideMall } from '../src/game/mall.ts'
@@ -36,6 +37,51 @@ test('Bumper contact passes IT once, with no instant tag-back or parked ping-pon
   assert.equal(changeIt(tag, 0, tagDuration), false)
   assert.equal(changeIt(tag, 0, tagDuration + 1), false)
   assert.equal(tag.it, 3)
+})
+
+test('The last chaser has exactly three seconds of protection. Other drivers stay eligible', () => {
+  const tag = newTag(0)
+  assert.ok(changeIt(tag, 1, 2))
+  assert.deepEqual(
+    [2, 3, 4, 4.999, 5].map((t) => Math.ceil(tagLocked(tag, t))),
+    [3, 2, 1, 1, 0],
+  )
+  assert.equal(changeIt(tag, 0, 4.999), false)
+  assert.ok(changeIt(tag, 0, 5))
+  assert.ok(changeIt(tag, 2, 5.5))
+  assert.equal(changeIt(tag, 0, 8.499), false)
+  assert.deepEqual(tag.tags, [2, 1, 0, 0])
+})
+
+test('Frozen solo chasers keep IT on impact, including AI. A frozen runner can still be caught', () => {
+  for (const hunter of [0, 1]) {
+    const g = new Game()
+    g.startTag()
+    g.countdown = 0
+    g.tick(neutral())
+    g.tag = newTag(hunter)
+    const chaser = g.drivers[hunter],
+      runner = g.drivers[1 - hunter]
+    chaser.place(0, 0, 0)
+    runner.place(0, 3.7, 0)
+    g.powers.blast(runner, [chaser])
+    assert.equal(chaser.frozen, iceDuration)
+    g.tick(neutral())
+    assert.ok(touching(bumper(chaser), bumper(runner)))
+    assert.deepEqual(g.tag, newTag(hunter))
+    g.powers.tick(g.drivers, iceDuration, g.player)
+    assert.equal(chaser.frozen, 0)
+    g.tick(neutral())
+    assert.deepEqual(g.tag, newTag(hunter), 'thawing does not replay a bump')
+    runner.place(0, -12, 0)
+    g.tick(neutral())
+    runner.place(0, -3.7, 0)
+    g.powers.blast(chaser, [runner])
+    assert.equal(runner.frozen, iceDuration)
+    g.tick(neutral())
+    assert.equal(g.tag.it, 1 - hunter)
+    assert.equal(g.tag.tags[hunter], 1)
+  }
 })
 
 test('All four pickups are spread over city streets and return independently to each driver', () => {
@@ -141,6 +187,20 @@ test('Room samples compare swept bumpers at matching times and never through a r
   assert.ok(testPass(0))
   assert.ok(!testPass(50))
   assert.ok(!testPass(0, -80, 80))
+})
+
+test('Swept contacts use the time of the bump even if both packets arrive after thaw', () => {
+  for (const thaw of [1010, 1030, 1100]) {
+    const tag = newTag(0),
+      contacts = new TagContacts()
+    const sample = (slot: number, x: number, at: number) =>
+      contacts.sample(tag, slot, { x, z: 0, heading: 0, half: 2, at }, 1.2, thaw)
+    sample(0, -6, 1000)
+    sample(1, 0, 1000)
+    sample(1, 0, 1050)
+    assert.equal(sample(0, 6, 1050), thaw === 1010)
+    assert.equal(tag.it, thaw === 1010 ? 1 : 0)
+  }
 })
 
 test('Solo Tag has four cars, full city access and one loser at the buzzer, even after a late swap', () => {

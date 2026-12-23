@@ -29,7 +29,7 @@ export const mallBarriers = [
 
 // All times are seconds from the green light, shared by solo play and the room.
 export const tagDuration = 180
-export const tagGrace = 2.5
+export const tagGrace = 3
 export type TagState = {
   it: number
   since: number
@@ -41,7 +41,7 @@ export function newTag(it: number): TagState {
   return { it, since: 0, tags: [0, 0, 0, 0], previous: -1 }
 }
 export function tagLocked(state: TagState, time: number) {
-  return state.previous === -1 ? 0 : Math.max(0, state.since + tagGrace - time)
+  return state.previous === -1 ? 0 : clamp(state.since + tagGrace - time, 0, tagGrace)
 }
 
 export function changeIt(state: TagState, slot: number, time: number, leaving = false) {
@@ -96,7 +96,7 @@ export class Contacts {
   forget(slot: number) {
     for (let i = 0; i < 4; i++) this.blocked.delete(Math.min(i, slot) * 4 + Math.max(i, slot))
   }
-  meet(state: TagState, a: number, b: number, contact: boolean, time: number) {
+  meet(state: TagState, a: number, b: number, contact: boolean, time: number, protectedContact = false) {
     const key = Math.min(a, b) * 4 + Math.max(a, b)
     if (!contact) {
       this.blocked.delete(key)
@@ -104,11 +104,14 @@ export class Contacts {
     }
     if (this.blocked.has(key)) return false
     this.blocked.add(key)
-    if (state.it !== a && state.it !== b) return false
+    // Count the contact even when IT is frozen. Thawing while pressed
+    // against a runner must not turn an old collision into a new tag.
+    if (protectedContact || (state.it !== a && state.it !== b)) return false
     return changeIt(state, state.it === a ? b : a, time)
   }
 }
 
+// Timestamps of swept contacts and thaw deadlines are milliseconds from green.
 type Sample = Bumper & { at: number }
 function interpolate(a: Sample, b: Sample, at: number): Bumper {
   const mix = clamp((at - a.at) / Math.max(1, b.at - a.at))
@@ -129,7 +132,7 @@ export class TagContacts extends Contacts {
     super.forget(slot)
     this.history[slot] = []
   }
-  sample(state: TagState, slot: number, p: Sample, seconds: number) {
+  sample(state: TagState, slot: number, p: Sample, seconds: number, chaserThawsAt = 0) {
     const path = (this.history[slot] ??= [])
     const last = path.at(-1)
     if (last && p.at <= last.at) return false
@@ -148,8 +151,15 @@ export class TagContacts extends Contacts {
       if (!rows?.length || other === slot || (slot !== state.it && other !== state.it)) continue
       const end = rows.at(-1)!
       if (Math.abs(end.at - p.at) > 250) continue
+      // A packet can arrive after the countdown while describing a
+      // collision that happened during it. Only lock the returning pair.
+      const tagBack = state.previous === slot || state.previous === other
+      const allowedAt = tagBack ? Math.max(chaserThawsAt, (state.since + tagGrace) * 1000) : chaserThawsAt
       if (path.length === 1 || rows.length === 1) {
-        if (Math.abs(end.at - p.at) <= 55 && this.meet(state, slot, other, touching(end, p, 0.12), seconds))
+        if (
+          Math.abs(end.at - p.at) <= 55 &&
+          this.meet(state, slot, other, touching(end, p, 0.12), seconds, Math.min(end.at, p.at) < allowedAt)
+        )
           return true
         continue
       }
@@ -170,6 +180,7 @@ export class TagContacts extends Contacts {
               other,
               touching(interpolate(from, p, at), interpolate(a, b, at), 0.12),
               seconds,
+              at < allowedAt,
             )
           )
             return true

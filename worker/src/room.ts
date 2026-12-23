@@ -752,12 +752,16 @@ export class RaceRoom {
           ? Math.max(room.start, now - 250, Math.min(data.sampled, now))
           : now
         const half = cars[room.players[slot]!.car].half
+        // The room owns Ice Blast hits. Compare the time of the actual
+        // contact, even if a late packet arrives after the chaser thaws.
+        const protectedUntil = this.protectedUntil[room.chase.it] ?? 0
         if (
           this.contacts.sample(
             room.chase,
             slot,
-            { x: pose[0], z: pose[1], heading: pose[2], half, at },
+            { x: pose[0], z: pose[1], heading: pose[2], half, at: at - room.start },
             (now - room.start) / 1000,
+            protectedUntil - thawProtection * 1000 - room.start,
           )
         )
           this.broadcast()
