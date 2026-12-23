@@ -90,12 +90,15 @@ export class Game {
   onEvent: (notice: Notice, strength: number, car?: Car, second?: Car) => void = () => {}
   get railTime() {
     if (this.mode === 'countdown') return -this.countdown
-    if (this.mode === 'race') return this.timer
+    if (this.mode === 'race' || (this.mode === 'roam' && this.online)) return this.timer
     if (this.mode === 'results') return this.timer + this.celebration
     return this.time
   }
   get racing() {
     return this.mode === 'race' || this.mode === 'countdown'
+  }
+  get onlineActive() {
+    return !!this.online && (this.racing || this.mode === 'roam')
   }
   get wonGame() {
     if (this.mode !== 'results') return false
@@ -151,11 +154,29 @@ export class Game {
   // A disconnect or Pro retirement removes only that driver's chassis.
   syncGrid() {
     if (this.online) {
-      const slots = racingSlots(this.online.room)
-      this.opponents = this.opponents.filter((o) => slots.includes(o.slot))
-      this.drivers = slots.map((id) =>
-        id === this.online!.slot ? this.player : this.opponents.find((o) => o.slot === id)!.car,
-      )
+      const online = this.online
+      const slots = racingSlots(online.room)
+      const ids = occupied(online.room)
+      for (const o of this.opponents) if (!slots.includes(o.slot)) online.forget(o.slot)
+      // Late arrivals spawn at the city grid even if the local driver
+      // has pinned directions to a course in a different district.
+      const others: Driver[] = []
+      this.drivers = slots.map((id) => {
+        if (id === online.slot) return this.player
+        let driver = this.opponents.find((o) => o.slot === id)
+        if (!driver) {
+          const circuit = this.course === online.room.course ? this.circuit : new Circuit(online.room.course)
+          const lane = gridLanes[online.room.roam ? id : ids.indexOf(id)]
+          driver = {
+            slot: id,
+            car: circuit.place(new Car(cars[online.room.players[id]!.car]), lane),
+            lap: new Progress(circuit, this.lap.rounds),
+          }
+        }
+        others.push(driver)
+        return driver.car
+      })
+      this.opponents = others
       if (this.opponents.length) {
         this.rival = this.opponents[0].car
         this.aiLap = this.opponents[0].lap
@@ -211,7 +232,7 @@ export class Game {
     this.rival.place(3.51, -7, -0.096)
   }
   start(race: boolean, online?: Duel) {
-    this.grid(race, online)
+    this.grid(online ? !online.room.roam : race, online)
   }
   restart() {
     if (this.online || !(this.racing || this.mode === 'roam')) return
@@ -249,22 +270,17 @@ export class Game {
     this.celebration = 0
     this.topSpeed = 0
     this.drift = this.driftTimer = this.driftBest = this.combo = this.roamingDistance = this.playerBumps = 0
-    this.countdown = online ? -online.elapsed : race ? 3.21 : 0
+    this.countdown = race ? (online ? -online.elapsed : 3.21) : 0
     this.racePace = this.difficulty
     this.soloRivals = []
     if (online) {
-      const ids = occupied(online.room)
-      this.circuit.place(this.player, gridLanes[ids.indexOf(online.slot)])
-      this.opponents = ids
-        .filter((id) => id !== online.slot)
-        .map((slot) => ({
-          slot,
-          car: this.circuit.place(
-            new Car(cars[online.room.players[slot]!.car]),
-            gridLanes[ids.indexOf(slot)],
-          ),
-          lap: new Progress(this.circuit, this.lap.rounds),
-        }))
+      if (online.room.roam) {
+        this.time = this.timer = Math.max(0, online.elapsed)
+        this.weather.tick(this.timer)
+      }
+      const lane = online.room.roam ? online.slot : occupied(online.room).indexOf(online.slot)
+      this.circuit.place(this.player, gridLanes[lane])
+      this.opponents = []
     } else if (race) {
       this.circuit.place(this.player, gridLanes[0])
       this.soloRivals = rivals.map((_, i) => new Rival(i, this.circuit, this.lap.rounds, this.selected))
@@ -299,7 +315,7 @@ export class Game {
     return true
   }
   receivePower(event: PowerUpdate) {
-    if (this.online?.room.start !== event.start || !this.racing) return
+    if (this.online?.room.start !== event.start || !this.onlineActive) return
     const car =
       event.slot === this.online.slot ? this.player : this.opponents.find((o) => o.slot === event.slot)?.car
     if (!car) return
@@ -466,7 +482,7 @@ export class Game {
   // update. Online drivers must catch up to the shared clock immediately.
   frame(input: Controls, elapsed: number) {
     if (this.paused) return
-    const room = this.racing ? this.online : undefined
+    const room = this.onlineActive ? this.online : undefined
     const local = !room && (this.mode === 'race' || this.mode === 'roam')
     if (local) this.remainder = Math.min(0.25, this.remainder + Math.max(0, elapsed))
     else this.remainder += clamp(elapsed, 0, room ? 0.25 : 0.066)
@@ -482,7 +498,7 @@ export class Game {
   // Multiple wakeups for the same instant must not advance the car twice.
   continueOnline() {
     const race = this.online
-    if (!race || !this.racing) return
+    if (!race || !this.onlineActive) return
     const previous = this.mode === 'countdown' ? -this.countdown : this.timer
     const gap = race.elapsed - previous
     if (gap < STEP) return
@@ -577,7 +593,7 @@ export class Game {
     this.countdown = Math.max(-5, this.countdown - dt)
     if (this.powers.tick(this.drivers, dt, player)) this.onEvent('slick', 1, player)
     const guide =
-      this.mode === 'roam' && !rival.ride
+      !online && this.mode === 'roam' && !rival.ride
         ? this.companion.drive(rival, player, this.tour, this.circuit, wet, dt)
         : undefined
     if (online) {
@@ -673,7 +689,7 @@ export class Game {
         } else this.onEvent('gate', this.lap.next)
       }
     } else {
-      for (const car of [player, rival])
+      for (const car of online ? [player] : this.drivers)
         if (
           car.ride &&
           !car.ride.track.closed &&
@@ -685,6 +701,10 @@ export class Game {
       const stop = player.ride ? -1 : this.tour.tick(player, this.time)
       if (stop >= 0) this.onEvent('star', stop)
       this.roamingDistance += player.groundSpeed * dt
+      if (online) {
+        online.publish(player, this.lap, input)
+        return
+      }
       if (rival.ride) return
       this.rivalStuck = guide ? 0 : clamp(this.rivalStuck + (Math.abs(rival.speed) < 1.2 ? dt : -dt), 0, 6)
       if (this.rivalStuck >= 6) {

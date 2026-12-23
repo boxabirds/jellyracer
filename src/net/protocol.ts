@@ -4,7 +4,14 @@ export type Driver = { name: string; car: number; ready: boolean }
 export const MAX_DRIVERS = 4
 export const gridLanes = [-2.18, 2.18, -6.54, 6.54]
 export const driverColors = ['#ff5897', '#42e4ff', '#ffc941', '#ac91ff']
-export type Rules = { course: number; weather: number; lighting: number; pace: number; rounds?: number }
+export type Rules = {
+  course: number
+  weather: number
+  lighting: number
+  pace: number
+  rounds?: number
+  roam?: boolean
+}
 export type Room = Rules & {
   players: (Driver | null)[]
   minimum?: number
@@ -51,7 +58,7 @@ type DeckPose = [
   vertical: number,
   mode: number, // 0 deck, 1 stunt jump, 2 fall, 3 outer fork, 4/5 crest jump on inner/outer road
 ]
-// The last field is only sent while visiting another district during a race.
+// Detours and free-roam drives name the road explicitly. Drivers can follow different routes.
 export type SkyPose = DeckPose | [...DeckPose, detourCourse: number]
 export type Pose = StreetPose | SkyPose
 type PoseUpdate = { type: 'pose'; now: number; start: number; pose: Pose; slot?: number; nitro?: number }
@@ -91,7 +98,8 @@ export function newCode() {
   return String(n[0] % 1000000).padStart(6, '0')
 }
 export const occupied = (room: Room) => room.players.flatMap((p, i) => (p ? [i] : []))
-export const racingSlots = (room: Room) => occupied(room).filter((i) => !room.retired?.includes(i))
+export const racingSlots = (room: Room) =>
+  occupied(room).filter((i) => !room.retired?.includes(i) && (!room.roam || room.players[i]!.ready))
 export const cleanName = (name: string) => name.normalize('NFKC').trim().replace(/\s+/g, ' ')
 
 export function nameError(value: string) {

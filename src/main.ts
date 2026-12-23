@@ -205,7 +205,7 @@ async function main() {
     last = 0
     window.clearInterval(hiddenTimer)
     game.continueOnline()
-    if (document.hidden && game.online && game.racing)
+    if (document.hidden && game.onlineActive)
       hiddenTimer = window.setInterval(() => game.continueOnline(), 100)
   })
   function frame(t: number) {
@@ -218,7 +218,7 @@ async function main() {
     const elapsed = last ? Math.max(0, (t - last) * 0.001) : 0
     const dt = Math.min(0.066, elapsed)
     last = t
-    if (game.online && game.racing && document.hidden) {
+    if (game.onlineActive && document.hidden) {
       game.continueOnline()
       return
     }
@@ -233,7 +233,7 @@ async function main() {
     ui.prepareFrame(t)
     frozen = game.paused
     input.rev = game.mode === 'garage' && (showroom.rev || ui.input.held('KeyE') || input.gas > 0.1)
-    if (game.online && game.racing && elapsed > 0.25) game.continueOnline()
+    if (game.onlineActive && elapsed > 0.25) game.continueOnline()
     else game.frame(input, document.hidden ? dt : elapsed)
     sound.radio.sync(game.mode, game.paused)
     const ready = game.mode === 'garage'

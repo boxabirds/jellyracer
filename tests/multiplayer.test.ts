@@ -4,7 +4,16 @@ import { Circuit } from '../src/game/circuit.ts'
 import { Game } from '../src/game/game.ts'
 import { candyId } from '../src/game/candy.ts'
 import { railroadId } from '../src/game/railroad.ts'
-import { skyway, towerId, towerTrack, alpineId, alpineTrack, candyTrack } from '../src/game/skyway.ts'
+import {
+  skyway,
+  towerId,
+  towerTrack,
+  alpineId,
+  alpineTrack,
+  candyTrack,
+  railroadTrack,
+  trackId,
+} from '../src/game/skyway.ts'
 import { attach } from '../src/game/ride.ts'
 import { neutral } from '../src/game/physics.ts'
 import { layout, type Action } from '../src/game/pickups.ts'
@@ -343,7 +352,7 @@ function session(room: Room) {
       server.webSocketClose(sockets[i] as unknown as Peer, code)
     },
     ready(i: number, name = 'Player ' + i) {
-      tell(i, { type: 'ready', name, ready: true, car: 2, continuous: true })
+      tell(i, { type: 'ready', name, ready: true, car: 2, continuous: true, roam: room.roam })
     },
     wake() {
       server = wake()
@@ -356,6 +365,184 @@ function session(room: Room) {
     },
   }
 }
+
+test('Free roam stays live for late arrivals and the last remaining driver without a race order', () => {
+  const group = session({ ...lobby(2), roam: true, rounds: 1 })
+  group.tell(0, { type: 'rounds', count: 5 })
+  group.ready(0)
+  assert.equal(group.room.start, 0)
+  group.ready(1)
+  assert.ok(group.room.start && group.room.start <= Date.now())
+  const start = group.room.start
+  assert.equal(group.room.rounds, 1)
+  assert.equal(group.room.order, undefined)
+  assert.equal(group.room.leader, undefined)
+  // Add a third socket to a hibernated room with two active cars.
+  for (const socket of group.sockets) {
+    socket.saved.room = structuredClone(group.room)
+    socket.saved.room.players[2] = { name: '', car: 0, ready: false }
+  }
+  group.wake()
+  const pose: Pose = [3, -10, 0, 0, -5, 0, 2000, 1, 0, 0, 0, 0, 0, 0]
+  const before = group.sockets[1].latest
+  group.tell(2, { type: 'pose', start, pose })
+  assert.equal(group.sockets[1].latest, before)
+  group.ready(2, 'Player 1')
+  assert.equal(group.sockets[2].latest?.type, 'error')
+  group.ready(2)
+  assert.equal(group.room.start, start)
+  const peer = group.sockets[0]
+  group.tell(2, { type: 'pose', start, pose })
+  assert.equal(peer.latest?.type, 'pose')
+  const update = peer.latest
+  group.tell(1, { type: 'pose', start, pose: pose.with(12, 1) })
+  group.tell(1, { type: 'offTrack', start })
+  assert.equal(peer.latest, update)
+  group.disconnect(0)
+  group.disconnect(2)
+  group.wake()
+  assert.equal(group.room.start, start)
+  assert.equal(group.room.host, 1)
+  assert.equal(group.room.players[1]?.ready, true)
+  assert.deepEqual(group.room.gates, [0, 0, 0, 0])
+  assert.equal(group.room.order, undefined)
+  assert.equal(group.room.winner, -1)
+})
+
+test('Free roam keeps personal routes local, transmits the actual road and restores bottles after 30 seconds', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 100000 })
+  const group = session({ ...lobby(2), roam: true })
+  group.ready(0)
+  group.ready(1)
+  const { start } = group.room
+  const owner = new Game()
+  let updates = 0
+  const duel = new Duel(
+    0,
+    group.room,
+    Date.now,
+    (pose, _, nitro, action) => {
+      updates++
+      group.tell(0, { type: action ? 'power' : 'pose', pose, action, nitro, start })
+    },
+    () => assert.fail('no retirements on an open drive'),
+  )
+  owner.start(false, duel)
+  owner.route(railroadId)
+  const still = neutral()
+  const item = owner.powers.items.find(
+    (p) => p.road === trackId(railroadTrack) && !p.outside && p.kind === 0,
+  )!
+  assert.ok(item)
+  attach(owner.player, item.s, item.u, 0, railroadTrack)
+  duel.publish(owner.player, owner.lap, still, true)
+  const packet = group.sockets[1].latest
+  assert.ok(packet?.type === 'pose')
+  assert.equal(packet.pose[24], trackId(railroadTrack))
+  assert.equal(packet.pose[13], 0)
+  const grab = () => {
+    const before = group.sockets[1].latest
+    duel.publish(owner.player, owner.lap, still, true, { take: item.id })
+    duel.publish(owner.player, owner.lap, still, true, { use: item.kind })
+    return group.sockets[1].latest !== before
+  }
+  assert.ok(grab())
+  group.wake()
+  t.mock.timers.tick(28000)
+  assert.equal(grab(), false)
+  t.mock.timers.tick(2000)
+  assert.ok(grab())
+  assert.ok(updates >= 7)
+  // Even when the pinned route matches, peers still need the road ID.
+  owner.route(candyId)
+  attach(owner.player, candyTrack.fork!.belt + 75, 0, 16, candyTrack, true)
+  duel.publish(owner.player, owner.lap, still, true)
+  const outer = group.sockets[1].latest
+  assert.ok(outer?.type === 'pose')
+  assert.equal(outer.pose[24], candyId)
+  assert.equal(outer.pose[23], 3)
+  const viewer = new Game()
+  const guest = new Duel(
+    1,
+    group.room,
+    Date.now,
+    () => {},
+    () => {},
+  )
+  viewer.start(false, guest)
+  assert.equal(viewer.timer, 30)
+  assert.equal(viewer.railTime, 30)
+  assert.equal(viewer.weather.clock, 30)
+  guest.receive(outer.pose, outer.now, 0, 0)
+  viewer.tick(still)
+  assert.equal(viewer.opponents[0].car.ride?.track, candyTrack)
+  assert.equal(viewer.opponents[0].car.ride?.outside, true)
+  assert.equal(viewer.course, 0)
+})
+
+test('Free roaming friends enter and leave without replacing other cars, pausing or restarting', () => {
+  const room = { ...lobby(2), roam: true, start: 1000 }
+  for (const d of room.players) if (d) d.ready = true
+  const updates: Pose[] = []
+  let now = 13000
+  const duel = new Duel(
+    0,
+    room,
+    () => now,
+    (p) => updates.push(p),
+    () => assert.fail(),
+  )
+  const g = new Game()
+  g.start(true, duel)
+  assert.equal(g.mode, 'roam')
+  assert.equal(g.onlineActive, true)
+  assert.equal(g.canRecover, false)
+  assert.equal(g.drivers.length, 2)
+  assert.equal(g.soloRivals.length, 0)
+  assert.equal(g.opponents.length, 1)
+  const first = g.opponents[0].car
+  const initial = g.player.z
+  g.player.vz = -9
+  g.paused = true
+  g.restart()
+  g.recover()
+  g.route(alpineId)
+  g.continueOnline()
+  assert.equal(g.paused, false)
+  now += 500
+  g.continueOnline()
+  assert.ok(g.player.z < initial)
+  assert.equal(g.railTime, 12.5)
+  assert.equal(updates.length, 1)
+  assert.deepEqual(updates[0].slice(12, 14), [0, 0])
+  room.players[3] = { name: 'Lily', car: 3, ready: false }
+  g.syncGrid()
+  assert.equal(g.drivers.length, 2)
+  room.players[3]!.ready = true
+  g.syncGrid()
+  assert.equal(g.drivers.length, 3)
+  assert.equal(g.drivers[1], first)
+  assert.equal(g.drivers[2].z, initial)
+  assert.equal(g.drivers[2].spec.name, 'Boba Jet')
+  const stale: Pose = [36, -200, 0, 0, -17, 0, 3100, 2, 1, 0, 0, 0, 0, 0]
+  duel.receive(stale, now, 0, 3)
+  room.players[1] = room.players[3] = null
+  g.syncGrid()
+  assert.deepEqual(g.drivers, [g.player])
+  room.players[3] = { name: 'Coco', car: 1, ready: true }
+  g.syncGrid()
+  g.tick(neutral())
+  assert.equal(g.opponents[0].car.z, initial)
+  assert.equal(g.opponents[0].car.spec.name, 'Ramune RS')
+  assert.equal(g.course, alpineId)
+  assert.equal(g.lap.passed, 0)
+  assert.equal(g.online, duel)
+  assert.equal(g.mode, 'roam')
+  const recent = new RecentGames()
+  recent.remember('234567', room, 0, 0, 'Kimi')
+  assert.equal(recent.list()[0].roam, true)
+  assert.deepEqual(recent.list()[0].friends, ['Coco'])
+})
 
 test('The room validates the outer conveyor, including travel on it during a detour', () => {
   const f = candyTrack.fork!

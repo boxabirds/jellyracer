@@ -6,6 +6,7 @@ export const recentKey = 'jellyracer.rooms.v1'
 export type RecentGame = {
   code: string
   course: number
+  roam?: boolean
   car: number
   name: string
   friends: string[]
@@ -52,6 +53,7 @@ export class RecentGames {
               roomCode.test(g.code) &&
               Number.isInteger(g.course) &&
               courses[g.course] &&
+              (g.roam === undefined || g.roam === true) &&
               Number.isInteger(g.car) &&
               cars[g.car] &&
               typeof g.name === 'string' &&
@@ -83,6 +85,7 @@ export class RecentGames {
     const record: RecentGame = {
       code,
       course: room.course,
+      ...(room.roam ? { roam: true } : {}),
       car,
       name: nameError(name) ? (previous?.name ?? '') : cleanName(name),
       friends: friends.length ? friends : (previous?.friends ?? []),

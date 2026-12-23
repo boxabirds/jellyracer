@@ -14,6 +14,7 @@ type Options = {
   view: MapView
   selected: number
   player?: XZ & { heading: number }
+  friends?: (XZ & { name: string; colour: string })[]
   focus: boolean
   gate?: XZ
   compact?: boolean
@@ -315,6 +316,7 @@ export function paintChart(g: Brush, opts: Options) {
       y = py(player.z)
     taken.push({ x, y, w: 26, h: 26 })
   }
+  for (const p of opts.friends ?? []) taken.push({ x: px(p.x), y: py(p.z), w: 14, h: 14 })
   const start = routes[selected].grid
   const fx = px(start.x),
     fy = py(start.z)
@@ -377,6 +379,48 @@ export function paintChart(g: Brush, opts: Options) {
         break
       }
     }
+  }
+
+  // Give named drivers priority over landmarks, while keeping every
+  // course button tappable. Fan out the labels at a shared starting grid.
+  for (const p of opts.friends ?? []) {
+    const x = px(p.x),
+      y = py(p.z)
+    if (x < 0 || y < 0 || x > w || y > h) continue
+    g.font = '900 ' + (small ? 11 : 13) + 'px ' + face
+    const width = Math.min(viewWidth(g, p.name) + 16, small ? 100 : 146)
+    for (const [dx, dy] of [
+      [0, -32],
+      [0, 32],
+      [1, 0],
+      [-1, 0],
+      [1, -35],
+      [-1, -35],
+      [1, 35],
+      [-1, 35],
+      [0, -65],
+      [0, 65],
+    ]) {
+      const cx = clamp(x + dx * (width / 2 + 24), width / 2 + 5, w - width / 2 - 5)
+      const cy = y + dy
+      const box = { x: cx, y: cy, w: width, h: 22 }
+      if (!free(box)) continue
+      taken.push(box)
+      g.beginPath()
+      g.moveTo(x, y)
+      g.lineTo(cx, cy)
+      g.strokeStyle = ink
+      g.lineWidth = 4
+      g.stroke()
+      g.strokeStyle = p.colour
+      g.lineWidth = 2
+      g.stroke()
+      pill(g, cx - width / 2, cy - 11, width, 22, 11, ink, p.colour)
+      g.fillStyle = '#fff'
+      g.fillText(p.name, cx, cy + 0.5, width - 12)
+      break
+    }
+    pill(g, x - 6, y - 6, 12, 12, 6, p.colour, '#fff')
   }
 
   function label(x: number, z: number, text: string, sightName?: string) {

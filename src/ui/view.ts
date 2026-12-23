@@ -160,7 +160,10 @@ export const view = `
         <button class="action primary" id="joinCode" type="submit">Join</button>
       </form>
       <p id="codeError" role="status" hidden></p>
-      <button class="action" id="createRoom" type="button">${icon('friends')}<span>Host a game</span><small id="hostCourse"></small></button>
+      <div id="hostModes">
+        <button class="action" id="createRoom" type="button">${icon('flag')}<span>Host race</span><small id="hostCourse"></small></button>
+        <button class="action" id="createRoam" type="button">${icon('compass')}<span>Free roam</span><small>Explore together</small></button>
+      </div>
       <div id="previousRooms" hidden>
         <h3 class="eyebrow">Recent games</h3>
         <div id="recentList"></div>
@@ -176,7 +179,7 @@ export const view = `
         </div>
       </div>
       <div class="invitation">
-        <input type="text" aria-label="Race invitation URL" id="friendURL" readonly>
+        <input type="text" aria-label="Game invitation URL" id="friendURL" readonly>
         <button type="button" id="copyLink" title="Copy invite link" hidden>
           <small>Room code</small><strong id="roomKey"></strong>
         </button>
@@ -191,7 +194,8 @@ export const view = `
       ${action('ready', 'Ready', 'flag', 'primary')}
     </div>
     <div id="settingsPane" hidden>
-      <p id="liveNotice" hidden>The race is live. Your car will brake while settings are open.</p>
+      <p id="liveNotice" hidden></p>
+      <button id="shareDrive" type="button" class="action" hidden>${icon('share')}<span>Share drive</span><strong id="driveKey"></strong></button>
       <div id="tiltSettings" hidden>
         <div class="setting"><label for="tilt">Tilt steering</label><button type="button" id="recenter" hidden>Recenter</button><input type="checkbox" role="switch" id="tilt" aria-describedby="tiltHelp"></div>
         <div id="tiltHelp" role="status">Turn your phone like a steering wheel.</div>
@@ -232,7 +236,7 @@ export const view = `
       ${keys.map(([label, ...buttons]) => `<div class="keyrow" ${['R', 'Esc', 'H', 'L', 'T'].includes(buttons[0]) ? 'data-solo' : ''}><span>${label}</span><div>${buttons.map((b) => '<kbd>' + b + '</kbd>').join('')}</div></div>`).join('')}
       <p>In the garage, press G to see every course across the city. Choose a route with 1–9, press Z to fit it, C for the city or 0 for the whole region. Drag to pan and pinch or scroll to zoom.</p>
       <p>Press 1–${cars.length} to choose a car. Press Enter to browse circuits, use the arrows to choose one and press Enter to race. Space starts a quick race. F opens free roam. Drag to turn the car, tap to wobble or hold E to rev.</p>
-      <p>Press J in the garage to host a game or enter a friend’s six-digit code. For a group of three or four, set Wait for before everyone is ready. Rematch and Recent games reopen the same room.</p>
+      <p>Press J in the garage to host a race, explore together in Free roam or enter a friend’s six-digit code. Set Wait for to start with three or four drivers. Friends can join a drive already in progress. Recent games reopens the same room.</p>
       <p>Pass through every gate in order. If you miss a turn, follow the cyan arrows back to the course. <span data-solo>In solo play, press R or tap Back to track to return to your last safe position. In free roam, open the map to find all eight jelly stars or practise drifting in the plazas.</span></p>
       <p>Tap Jelly FM in the garage to switch music on or off. On the road, tap it or press N to skip to the next song. Click the right stick on a gamepad.</p>
       <p>On a gamepad, use the left stick to steer, RT for gas, LT to brake, A for nitro, X to drift, Y to switch camera and LB to look back. Press View for the map and Menu for settings. <span data-solo>LB + A starts a race from free roam. RB opens photo mode. Press D-pad up to recover.</span></p>

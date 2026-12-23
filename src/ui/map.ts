@@ -289,12 +289,31 @@ export class Minimap {
       }
     }
     for (const { car: r, slot } of game.opponents) {
-      if (r === p || distance(r, p) >= 182 / scale) continue
+      if (r === p) continue
+      const d = distance(r, p)
+      const distant = d >= 182 / scale
+      if (distant && !game.online?.room.roam) continue
       g.save()
-      g.translate(r.x, r.z)
-      g.rotate(r.heading)
       g.beginPath()
-      g.arc(0, 0, 11, 0, TAU)
+      if (distant) {
+        // Show the bearing to friends even when they leave the neighbourhood.
+        g.translate(p.x, p.z)
+        g.rotate(Math.atan2(r.x - p.x, p.z - r.z))
+        g.scale(1 / scale, 1 / scale)
+        g.moveTo(0, -192)
+        g.lineTo(12, -166)
+        g.lineTo(0, -171)
+        g.lineTo(-12, -166)
+        g.closePath()
+      } else {
+        if (game.online?.room.roam && d * scale < 42) {
+          // Separate bumper-to-bumper cars from the local arrow.
+          g.translate(p.x, p.z)
+          g.rotate(Math.atan2(r.x - p.x, p.z - r.z))
+          g.translate(0, -42 / scale)
+        } else g.translate(r.x, r.z)
+        g.arc(0, 0, 11, 0, TAU)
+      }
       g.fillStyle = game.driverColor(slot)
       g.fill()
       g.lineWidth = 4

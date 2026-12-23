@@ -163,7 +163,7 @@ export function guide(game: Game) {
     }
     <button class="action primary" data-target="-1">${icon('play')}${game.online ? 'Back to race' : 'Resume'}</button>
     ${game.canRecover && (game.rejoin.cause || game.lap.offerRecovery) ? '<button class="action" id="mapRecover" data-target="-3">' + icon('reset') + 'Back to track</button>' : ''}`
-    : `<p>${tour.destination ? 'Following directions to ' + tour.destination.name + '. Open City map to change course.' : tour.complete ? 'All eight stars collected.' : tour.target >= 0 ? 'Select the highlighted stop to clear your route.' : 'Pick a star to plan a route. Mochi will meet you there.'}</p>
+    : `<p>${tour.destination ? 'Following directions to ' + tour.destination.name + '. Open City map to change course.' : tour.complete ? 'All eight stars collected.' : tour.target >= 0 ? 'Select the highlighted stop to clear your route.' : game.online ? 'Pick a star to plan a route. Coloured arrows on the minimap point to your friends.' : 'Pick a star to plan a route. Mochi will meet you there.'}</p>
     <div class="locations">${stops
       .map(({ name, x, z }, i) => {
         const found = tour.found.has(i)

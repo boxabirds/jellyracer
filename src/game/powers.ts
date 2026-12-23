@@ -6,6 +6,7 @@ import { onTrack, trackFor, trackId, type Axis } from './skyway.ts'
 import { clamp } from './math.ts'
 import {
   behind,
+  bottleReturnSeconds,
   collect,
   glueDuration,
   layout,
@@ -123,7 +124,7 @@ export class PowerField {
       if (item.road !== road) continue
       if (kit.stock[item.kind] >= maxCharges || !touches(item, car.x, car.z, r?.s, r?.u, r?.outside)) continue
       if (!collect(kit, item)) continue
-      if (roam) this.returns.set(item.id, this.clock + 30)
+      if (roam) this.returns.set(item.id, this.clock + bottleReturnSeconds)
       return item
     }
   }

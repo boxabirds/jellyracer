@@ -46,6 +46,9 @@ export class Duel {
   setStepLag(seconds: number) {
     this.remainingMs = seconds * 1000
   }
+  forget(slot: number) {
+    this.peers[slot] = { pose: undefined, nitro: 0, stamp: 0, input: neutral() }
+  }
   receive(pose: Pose, stamp: number, nitro = 0, slot = 1 - this.slot) {
     const peer = this.peers[slot]
     if (!peer || slot === this.slot || stamp < peer.stamp) return
@@ -74,8 +77,8 @@ export class Duel {
       compact(control.brake),
       compact(control.turn),
       +control.drift,
-      lap.passed,
-      compact(lap.s),
+      this.room.roam ? 0 : lap.passed,
+      this.room.roam ? 0 : compact(lap.s),
     ]
     const r = car.ride
     const nitro = compact(car.nitro) || undefined
@@ -95,7 +98,7 @@ export class Duel {
       r.air ? 2 : r.crest ? 4 + Number(outer) : outer ? 3 : +r.jump,
     ]
     this.transmit(
-      r.track === lap.circuit.track ? deck : [...deck, trackId(r.track)],
+      !this.room.roam && r.track === lap.circuit.track ? deck : [...deck, trackId(r.track)],
       immediate,
       nitro,
       action,

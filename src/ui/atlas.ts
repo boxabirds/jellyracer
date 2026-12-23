@@ -140,7 +140,11 @@ export class CourseBrowser {
     byId('atlasRoam').hidden = !garage
     byId('atlasPin').hidden = g.mode !== 'roam'
     byId('atlasResume').hidden = garage
-    byId('atlasResume').querySelector('span')!.textContent = g.online ? 'Back to race' : 'Resume'
+    byId('atlasResume').querySelector('span')!.textContent = g.online?.room.roam
+      ? 'Back to drive'
+      : g.online
+        ? 'Back to race'
+        : 'Resume'
     byId<HTMLSelectElement>('atlasPace').selectedIndex = g.difficulty
     byId<HTMLSelectElement>('atlasRounds').value = String(g.rounds)
     this.details()
@@ -302,6 +306,14 @@ export class CourseBrowser {
       zoom: this.zoomBox,
       player: game.mode !== 'garage' ? game.viewCar : undefined,
       gate: game.racing && this.active === game.course ? game.viewLap.goal : undefined,
+      friends: game.online?.room.roam
+        ? game.opponents.map(({ car, slot }) => ({
+            x: car.x,
+            z: car.z,
+            name: game.driverName(slot),
+            colour: game.driverColor(slot),
+          }))
+        : undefined,
     })
     const m =
       [1000, 500, 200, 100, 50, 25, 10, 5].find((d) => d * view.scale < Math.min(90, this.w * 0.22)) ?? 5

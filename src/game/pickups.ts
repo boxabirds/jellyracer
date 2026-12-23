@@ -18,6 +18,7 @@ export const powers = ['Glue', 'Oil slick', 'Smoke', 'Ice Blast'] as const
 export type Power = 0 | 1 | 2 | 3
 export const isPower = (id: unknown): id is Power => id === 0 || id === 1 || id === 2 || id === 3
 export const maxCharges = 2
+export const bottleReturnSeconds = 30
 export const glueDuration = 5
 export const smokeDuration = 5
 export const slickDuration = 12

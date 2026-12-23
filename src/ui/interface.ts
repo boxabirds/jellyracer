@@ -137,11 +137,11 @@ export class Interface {
       game,
       (match) => {
         this.prepareStart()
-        game.start(true, match)
+        game.start(!match.room.roam, match)
         this.selector()
       },
       () => this.lobby(),
-      (code) => this.invite(code),
+      (code, roam) => this.invite(code, roam),
       (code) => this.rooms(false, code),
     )
     click('friends', () => this.rooms())
@@ -197,7 +197,11 @@ export class Interface {
       }
     click('roam', () => this.start(false))
     click('race', () => this.open('tracks'))
-    click('challenge', () => this.start(true))
+    click('challenge', () => {
+      if (game.online?.room.roam) {
+        void this.friends.shareLink().then(() => this.note(byId('driveKey').textContent!))
+      } else this.start(true)
+    })
     click('audio', () => this.mute())
     click('radio', () => this.radioButton())
     click('keys', () => this.open('help'))
@@ -416,7 +420,7 @@ export class Interface {
       if (missing) field.select()
     }
   }
-  private invite(code?: string) {
+  private invite(code?: string, roam = false) {
     if (document.documentElement.hasAttribute('data-portable')) {
       const url = inviteURL('https://jellyracer.away.software', newCode())
       url.searchParams.set('host', '1')
@@ -426,7 +430,7 @@ export class Interface {
       window.open(url.href, '_blank', 'noopener,noreferrer')
       return
     }
-    this.friends.open(code)
+    this.friends.open(code, roam)
     this.open('friends')
   }
   private lobby() {
@@ -572,7 +576,7 @@ export class Interface {
       paintGuide(game)
     }
     pad.read(!!this.pane || (!photo.active && game.mode === 'garage'))
-    if (game.online && this.pane && game.racing) return brakeToStop(game.player)
+    if (game.onlineActive && this.pane) return brakeToStop(game.player)
     if (photo.active && (pad.steer || pad.lift || pad.throttle || pad.brake)) {
       photo.move(dt * pad.steer * 1.82, dt * pad.lift * 1.26, dt * (pad.brake - pad.throttle))
     }
@@ -580,7 +584,7 @@ export class Interface {
   }
   private controller(button: PadButton) {
     if (button === 'Menu' || button === 'B') {
-      if (button === 'Menu' && this.game.online && this.game.racing && !this.pane) {
+      if (button === 'Menu' && this.game.onlineActive && !this.pane) {
         this.open('settings')
         return
       }
@@ -728,7 +732,7 @@ export class Interface {
       game.wipers.toggle()
       this.prompted = true
       this.note(game.wipers.active ? 'Wipers on' : 'Wipers off')
-    } else if (code === 'Enter' && game.mode === 'roam') this.start(true)
+    } else if (code === 'Enter' && game.mode === 'roam' && !game.online) this.start(true)
   }
   private prepareStart() {
     if (this.pane) this.close(false)
@@ -739,6 +743,7 @@ export class Interface {
     this.lastMode = ''
   }
   private start(race: boolean) {
+    if (this.game.onlineActive) return
     this.prepareStart()
     this.game.start(race)
   }
@@ -771,8 +776,8 @@ export class Interface {
       game.mode === 'garage' ? 'Previews' : game.racing ? 'My route' : 'Jelly stars'
     const title = {
       atlas: 'City & surrounds',
-      friends: 'Race friends',
-      recent: 'Race friends',
+      friends: 'Game lobby',
+      recent: 'Play with friends',
       guide: game.racing ? 'My route' : 'Explore',
       settings: game.mode === 'garage' || game.online ? 'Settings' : 'Paused',
       tracks: 'Choose circuit',
@@ -783,6 +788,13 @@ export class Interface {
     const settingsIcon = byId('close')
     show('photo', pane === 'settings' && !game.online)
     show('liveNotice', !!game.online)
+    const drive = !!game.online?.room.roam
+    show('shareDrive', drive)
+    if (game.online)
+      text(
+        'liveNotice',
+        (drive ? 'Free roam' : 'The race') + ' is live. Your car will brake while settings are open.',
+      )
     show('restart', !game.online)
     if (pane === 'help')
       for (const el of byId('helpPane').querySelectorAll<HTMLElement>('[data-solo]'))
@@ -790,7 +802,11 @@ export class Interface {
     for (const id of ['weatherOn', 'lighting', 'level']) byId<HTMLSelectElement>(id).disabled = !!game.online
     byId<HTMLInputElement>('weatherOn').checked = game.weather.enabled
     byId<HTMLSelectElement>('climate').disabled = !!game.online || !game.weather.enabled
-    byId('home').querySelector('span')!.textContent = game.online ? 'Leave race' : 'Garage'
+    byId('home').querySelector('span')!.textContent = drive
+      ? 'Leave drive'
+      : game.online
+        ? 'Leave race'
+        : 'Garage'
     show('pauseBtns', game.mode !== 'garage')
     show('shade', true)
     settingsIcon.focus({ preventScroll: true })
@@ -1430,11 +1446,17 @@ export class Interface {
       show('raceInfo', game.racing)
       show('roundInfo', game.racing && game.lap.rounds > 1)
       show('roamInfo', !game.racing)
+      if (mode === 'roam')
+        byId('challenge').innerHTML = game.online
+          ? icon('share') + '<span id="driveInvite"></span>'
+          : icon('flag') + ' Race rivals'
       show('reset', game.canRecover)
       show('navigation', game.racing)
       byId('settings').innerHTML = icon(driving && !game.online ? 'pause' : 'gear')
       byId('settings').title = game.online
-        ? 'Settings · Race stays live'
+        ? game.online.room.roam
+          ? 'Settings · Drive stays live'
+          : 'Settings · Race stays live'
         : driving
           ? 'Pause (Esc)'
           : 'Settings (Esc)'
@@ -1559,6 +1581,7 @@ export class Interface {
       show('navigation', !!player.ride || game.tour.path.length > 1)
       if (player.ride) this.skylineRoute()
       else this.tourRoute()
+      if (game.online) text('driveInvite', game.drivers.length + '/4 · Invite')
       text('trip', (game.roamingDistance / 1000).toFixed(2) + ' km')
       text('starTotal', game.tour.found.size + ' / ' + stops.length)
     }
@@ -1576,7 +1599,7 @@ export class Interface {
     const aim = byId('landingAim')
     const ride = game.viewCar.ride
     aim.hidden = true
-    if (ride?.jump && ride.track.dive && !this.chase.rear && ride.height > 8) {
+    if (ride?.jump && !ride.crest && ride.track.dive && !this.chase.rear && ride.height > 8) {
       const hit = ride.intercept()
       const point = this.rivalPos.set(hit.x, 0.35, hit.z).project(stage.camera)
       if (point.z > 0 && point.z < 1 && Math.abs(point.y) < 0.95 && Math.abs(point.x) < 0.97) {
@@ -1609,7 +1632,7 @@ export class Interface {
       const range = Math.max(0.01, Math.hypot(dx, dz))
       const view = game.viewCar
       tag.hidden = !(
-        (game.racing || (game.mode === 'roam' && game.tour.target >= 0)) &&
+        (game.racing || (game.mode === 'roam' && (game.online || game.tour.target >= 0))) &&
         carPos.z < 1 &&
         carPos.z > 0 &&
         Math.abs(carPos.x) < 0.93 &&
