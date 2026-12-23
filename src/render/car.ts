@@ -362,7 +362,7 @@ export function syncCar(visual: Vehicle, car: Car, beads: number) {
   for (let i = 0; i < 4; i++) {
     const mesh = visual.wheels[i],
       right = i % 2 === 1
-    mesh.rotation.y = (right ? 0 : Math.PI) - (i < 2 ? car.steer : 0)
+    mesh.rotation.y = (right ? 0 : Math.PI) - (i < 2 ? car.wheelAngle : 0)
     mesh.rotation.x = car.spin[i] * (right ? 1 : -1)
     const x = car.spec.track[i >> 1] * (right ? 1 : -1)
     const z = i < 2 ? -car.spec.axle : car.spec.axle

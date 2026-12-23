@@ -108,8 +108,12 @@ export class Duel {
     const u = p[15] + (air ? 0 : p[17] * lag)
     const track = trackFor(p[24] ?? this.room.course)
     if (!track) return
-    const s = advanceStation(track.fork, p[14], air ? 0 : p[16] * lag, p[23] === 3)
-    const outside = p[23] === 3 && onFork(track.fork, s)
+    // An approach packet can project across the crossing between
+    // updates. Follow the straight road until the driver actually
+    // reports a position on the tracks, even if right is held down.
+    const fork = track.fork
+    const road = p[23] === 3 || (fork?.rail && (p[14] <= fork.start || (p[14] >= fork.end && p[16] < 0)))
+    const s = advanceStation(fork, p[14], air ? 0 : p[16] * lag, !!road)
     let r = car.ride?.track === track ? car.ride : undefined
     if (r) r.drive(car, input, wet, this.room.pace, dt)
     const snap = !r || Math.abs(r.s - s) > 6 || !!r.air !== air || r.jump !== jump
@@ -126,7 +130,7 @@ export class Duel {
     r.yaw += (p[19] - r.yaw) * t
     r.roll += angle(p[20] - r.roll) * t
     r.pitch += angle(p[21] - r.pitch) * t
-    r.outside = outside
+    r.outside = !!road && onFork(fork, r.s)
     r.point = r.track.at(r.s, r.outside)
     r.jump = jump
     if (r.track.dive && !air && (jump || (r.s >= r.track.gap!.end && r.s < r.track.gap!.end + 110))) {

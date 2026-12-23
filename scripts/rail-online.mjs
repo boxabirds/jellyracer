@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { newCode } from '../src/net/protocol.ts'
 import { Circuit } from '../src/game/circuit.ts'
 import { layout } from '../src/game/pickups.ts'
-import { railroadId } from '../src/game/railroad.ts'
+import { crossingSpeed, railroadId, stopOffset, turnLength } from '../src/game/railroad.ts'
 
 const origin = new URL(process.env.URL || 'http://127.0.0.1:8787').origin
 const circuit = new Circuit(railroadId)
@@ -61,7 +61,7 @@ try {
     assert.equal(room.course, railroadId)
     assert.equal(room.start, start)
   }
-  const pose = (s, passed = 1, outside = false) => {
+  const pose = (s, passed = 1, outside = false, speed = 41, turn = 0) => {
     const p = circuit.track.at(s, outside)
     const { x, z, y } = p.pos,
       f = p.forward
@@ -69,20 +69,20 @@ try {
       x,
       z,
       Math.atan2(f.x, -f.z),
-      f.x * 41,
-      f.z * 41,
+      f.x * speed,
+      f.z * speed,
       0,
-      5300,
-      3,
-      1,
-      0,
-      0,
+      speed ? 5300 : 1100,
+      speed > 20 ? 3 : 1,
+      +!!speed,
+      +!speed,
+      turn,
       0,
       passed,
       s,
       s,
       0,
-      41,
+      speed,
       0,
       y,
       0,
@@ -114,8 +114,25 @@ try {
     assert.equal(peer.oil.pose[23], 3)
     assert.equal(peer.oil.pose[14], oil.s)
   }
+  const { start: junction } = circuit.track.fork
+  const waiting = pose(junction - stopOffset, 1, false, 0, 1)
+  const peers = seats.slice(0, 3)
+  seats[3].send({ type: 'pose', start, pose: waiting })
+  await waitFor(() => peers.every((s) => s.poses[3]?.[14] === waiting[14]))
+  for (const s of peers) {
+    assert.equal(s.poses[3][16], 0)
+    assert.equal(s.poses[3][10], 1)
+  }
+  await delay(210)
+  const rail = pose(junction + turnLength + 2, 1, false, crossingSpeed)
+  seats[3].send({ type: 'pose', start, pose: rail })
+  await waitFor(() => peers.every((s) => s.poses[3]?.[14] === rail[14]))
+  for (const s of peers) {
+    assert.equal(s.poses[3][23], 0)
+    assert.ok(Math.sin(s.poses[3][2] - waiting[2]) > 0.999)
+  }
   console.log(
-    'Four WebSockets agree on the five-lap grid, first gate, Ice Blast targets and waterfront oil pickup at',
+    'Four WebSockets agree on the five-lap grid, first gate, Ice Blast, waterfront oil and a stopped right turn at',
     origin,
   )
 } finally {

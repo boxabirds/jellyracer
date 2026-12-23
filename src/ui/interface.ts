@@ -1,7 +1,7 @@
 import * as T from 'three/webgpu'
 import type { Sound } from '../audio/sound.ts'
 import { cars } from '../game/cars.ts'
-import { nextTrain, railRisk, yard } from '../game/railroad.ts'
+import { nextTrain, railBrakeDistance, stopOffset, turnLength, yard } from '../game/railroad.ts'
 import { belts } from '../game/candy.ts'
 import { braking } from '../game/circuit.ts'
 import { arcade } from '../game/mall.ts'
@@ -1048,7 +1048,7 @@ export class Interface {
     if (skyway.fork?.rail) {
       const { start, end } = skyway.fork
       const time = this.game.railTime
-      if (s < 58) {
+      if (s < 32) {
         this.direction('straight', false, 'FIZZY JUNCTION', start - s, false)
         return
       }
@@ -1062,24 +1062,54 @@ export class Interface {
         )
         return
       }
-      if (s >= start - 221 && s < start) {
-        const speed = Math.max(22, player.groundSpeed)
-        const risky = railRisk(time + (start - s + 160) / speed, speed)
-        this.direction('fork', false, risky ? 'TRAIN NEAR' : 'SAVE 2 KM', '', risky, 'rail')
+      if (s <= start && r) {
+        const distance = start - s - stopOffset
+        const train = nextTrain(yard.east, time) < 3.5
+        if (r.railChoice) {
+          const right = r.railChoice === 'right'
+          this.direction(
+            'turn',
+            false,
+            train ? 'TRAIN NEAR' : right ? 'RAILS · SAVE 2 KM' : 'RAIL SHORTCUT',
+            right ? (train ? 'Check tracks' : 'Accelerate') : 'Turn right',
+            train,
+            'tracks',
+          )
+          return
+        }
+        const braking =
+          distance <= railBrakeDistance(player.groundSpeed, player.driveRatio, this.game.weather.water)
+        const label =
+          train && distance < 45
+            ? 'TRAIN NEAR'
+            : braking
+              ? 'BRAKE FOR RAILS'
+              : 'SAVE 2 KM · ' + Math.round(distance) + ' m'
+        this.direction('fork', false, label, '', braking || train, 'rail')
         return
       }
-      if (s >= start && s < end && r) {
+      if (s > start && s < end && r) {
         if (!r.outside) {
-          const section = r.point.section
-          const picking = section.kind === 'turn'
-          const leaving = s > end - 190
+          const leaving = s > end - 140
+          const entering = s < start + turnLength
           const eta = nextTrain(player.x, time)
-          const danger = eta < 2.8 && !leaving && player.z > yard.z - 20
+          const danger = eta < 2.8
+          if (danger && !leaving) {
+            this.direction(
+              entering ? 'turn' : 'straight',
+              false,
+              'TRAIN NEAR',
+              'Watch tracks',
+              true,
+              'tracks',
+            )
+            return
+          }
           this.direction(
-            picking ? 'turn' : 'straight',
+            entering || leaving ? 'turn' : 'straight',
             false,
-            danger ? 'TRAIN NEAR' : leaving ? 'REJOIN' : picking ? 'RAIL SHORTCUT' : 'TWIN TRACKS',
-            Math.max(0, section.end - s),
+            danger ? 'TRAIN NEAR' : leaving ? 'REJOIN ROAD' : entering ? 'RAIL SHORTCUT' : 'TWIN TRACKS',
+            Math.max(0, end - s),
             danger,
           )
         } else {
@@ -1302,7 +1332,7 @@ export class Interface {
     label: string,
     instruction: number | string,
     brake: boolean,
-    belt?: 'fork' | 'mint' | 'pink' | 'rail',
+    belt?: 'fork' | 'mint' | 'pink' | 'rail' | 'tracks',
   ) {
     byId('navigation').classList.toggle('brake', brake)
     byId('navigation').classList.toggle('detour', typeof instruction === 'string' && !belt)
@@ -1318,7 +1348,7 @@ export class Interface {
         const options = document.createElement('span')
         options.className = 'beltOptions'
         options.innerHTML =
-          belt === 'rail' ? '<b>↑ Power-ups</b><b>Rails →</b>' : '<b>← Fast</b><b>Short →</b>'
+          belt === 'rail' ? '<b>↑ Power-ups</b><b>Stop → Rails</b>' : '<b>← Fast</b><b>Short →</b>'
         byId('nextTurn').replaceChildren(caption, options)
       } else byId('nextTurn').replaceChildren(caption, detail)
       this.lastUI = id

@@ -52,11 +52,13 @@ The HUD shows how far you slid. The Sakura recorded 21.37 metres in this run. Th
 
 ## Railroad Peril
 
-[Start a five-lap race](https://jellyracer.away.software/?map=railroad&view=city&rounds=5) at Fizzy Junction. Stay left or centre to follow the mint road across two level crossings. Flashing red lights and a bell warn of an approaching train. The minimap marks the front of each train in yellow.
+[Start a five-lap race](https://jellyracer.away.software/?map=railroad&view=city&rounds=5) at Fizzy Junction. Drive straight across the tracks in any lane to take the 4 km waterfront road. Flashing red lights and a bell warn of an approaching train. The minimap marks the front of each train in yellow.
 
 The waterfront road has extra bottles every lap. There are 32 on Cruise, 24 on Sport and 16 on Pro, with glue, oil, smoke and Ice Blast in rotation. Use a charge when both slots for that power are full to make room for the next bottle. You can save charges for a shortcut on the next lap.
 
-Steer right at the split for the orange shortcut. Both lines count towards the same lap. The road is 4 km and the rails are 2 km. A train can knock you off either line. On the tracks you'll recover before the split. At a crossing you'll recover just up the road. The timetable continues between laps, so check the lights on each approach.
+For the **2 km rail lap**, watch for **Brake for rails** at the first crossing. Hold the brake (**S** or **↓**) until you reach 0 km/h inside the marked box. Steer right (**D** or **→**) while stopped, then accelerate. On touchscreens, you can tap right and then press Gas. Steering left cancels the turn before you enter the crossing. If you roll through, you stay on the waterfront road.
+
+The car makes a tight right turn onto the sleepers. You can switch tracks to dodge a train. At the second crossing the car slows and turns right to rejoin the road. A train can knock you off either route. A hit on the rails sends you back before the first crossing. A hit on the road sends you back along the approach to that crossing. Both routes count towards the same lap. The timetable continues between laps, so check the lights each time.
 
 In free roam, take the southwest ramp from Sakura. Go straight at the north junction to return to the city or steer right there for another loop.
 

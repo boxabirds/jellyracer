@@ -17,7 +17,17 @@ import {
 import { angle, clamp, damp, smooth } from './math.ts'
 import { advanceStation, beltVelocity, factoryLanding, onFork, roadMetres, type Fork } from './candy.ts'
 import { driftSpeed, hairpin, snowAt, snowLine } from './snow.ts'
-import { nextTrain, railEdge, trainContact, yard } from './railroad.ts'
+import {
+  crossingSpeed,
+  inStopZone,
+  nextTrain,
+  railEdge,
+  services,
+  stopOffset,
+  trainContact,
+  turnLength,
+  yard,
+} from './railroad.ts'
 import { bankHeight } from './terrain.ts'
 import { floatTime, gravity, openWater, WaterEntry } from './harbour.ts'
 
@@ -71,6 +81,9 @@ export function speedPlan(
       desired = Math.min(desired, Math.sqrt(64 ** 2 + 2 * braking * 8 * Math.max(0, sec.start - s - 23)))
     }
     if (track.railroad) {
+      // The turns at the ends of the rails exist only for a driver who
+      // stopped. Through traffic has a straight level crossing ahead.
+      if (split?.rail && sec.start >= split.start && sec.end <= split.end) continue
       const target = Math.sqrt(sec.radius * 12.55) * pace
       const left = roadMetres(split, sec.start, outside) - roadMetres(split, s, outside)
       desired = Math.min(desired, Math.sqrt(target ** 2 + braking * 15.2 * Math.max(0, left - 26)))
@@ -144,6 +157,22 @@ export class Ride {
   u: number
   du = 0
   outside = false
+  // Local to this approach. A stopped driver can signal right, then use
+  // the same thumb for the throttle. Steering left cancels the choice.
+  railChoice?: 'stopped' | 'right'
+  private standstill = 0
+  get onRails() {
+    const f = this.track.fork
+    return !!f?.rail && !this.outside && this.s > f.start && this.s < f.end
+  }
+  // The tight crossings rotate the local road frame itself. Add the
+  // steering angle needed for this turning radius to the visible rack.
+  get crossingCurvature() {
+    if (!this.onRails) return 0
+    const f = this.track.fork!
+    const d = Math.min(this.s - f.start, f.end - this.s)
+    return (smooth(d / 1.6) * smooth((turnLength - d) / 1.6)) / Math.max(4, yard.turnRadius - this.u)
+  }
   get metres() {
     return roadMetres(this.track.fork, this.s, this.outside)
   }
@@ -249,6 +278,7 @@ export class Ride {
   transfer(car: Car, track: Skyway, s: number) {
     this.track = track
     this.s = s
+    this.railChoice = undefined
     this.outside = false
     this.point = track.at(s)
     this.pose(car)
@@ -449,6 +479,27 @@ export class Ride {
     }
   }
 
+  // Both driver motion and contact pushes have to use the same crossing
+  // rule. Reversing from the far side always rejoins the waterfront road.
+  advance(metres: number, turn = 0) {
+    const f = this.track.fork
+    const prev = this.s
+    this.s = advanceStation(f, prev, metres, this.outside)
+    if (!f) return
+    if (!onFork(f, this.s)) this.outside = false
+    else if (f.rail) {
+      const forward = prev <= f.start && this.s > f.start
+      const backward = prev >= f.end && this.s < f.end
+      if (forward || backward) {
+        this.outside = !forward || this.railChoice !== 'right'
+        if (this.outside) this.s = advanceStation(f, prev, metres, true)
+      }
+    } else if (!onFork(f, prev)) {
+      this.outside = Math.abs(turn) > 0.28 ? turn < 0 : this.u + this.du * 0.23 < 0
+    }
+    if (this.railChoice && !inStopZone(f, this.s)) this.railChoice = undefined
+  }
+
   // The two road meshes overlap at the Y joints. Sliding across their
   // common seam is safe while the other road is actually under the car.
   private crossSeam(f: Fork, edge: number) {
@@ -456,16 +507,11 @@ export class Ride {
     if (!inward || !onFork(f, this.s)) return
     const joint = this.s < (f.start + f.end) / 2 ? f.start : f.end
     const along = roadMetres(f, this.s, this.outside) - roadMetres(f, joint, this.outside)
-    if (Math.abs(along) > (f.rail ? 66 : 58)) return
+    if (Math.abs(along) > 58) return
     const p = this.point
     const pos = onTrack(p, this.u)
     const wide = !this.outside
-    // When moving from the straight to the circular turnout, project
-    // directly onto the radius through the car before refining the pose.
-    const at =
-      f.rail && !wide
-        ? joint + yard.turnout * Math.atan2(along, yard.turnout - this.u)
-        : advanceStation(f, joint, along, wide)
+    const at = advanceStation(f, joint, along, wide)
     const other = this.track.at(at, wide)
     const project = (origin: Axis, axis: Axis) => (pos.x - origin.x) * axis.x + (pos.z - origin.z) * axis.z
     const s = clamp(advanceStation(f, at, project(other.pos, other.forward), wide), f.start, f.end)
@@ -494,6 +540,46 @@ export class Ride {
     if (this.jump) {
       this.fly(car, input, dt)
       return false
+    }
+    const fork = this.track.fork
+    const rail = fork?.rail && this.onRails
+    const box = fork?.rail && inStopZone(fork, this.s)
+    // A little trail braking helps a driver holding the pedal on the
+    // cue reach the painted box. Never apply the brakes for them or
+    // make a late stop possible by increasing grip.
+    if (fork?.rail && this.s < fork.start - stopOffset && input.brake >= 0.95 && this.v > 2) {
+      const gap = fork.start - stopOffset - this.s
+      const pressure = (this.v * this.v) / (26 * car.driveRatio * gap)
+      if (pressure > 0.28 && pressure < 1) input = { ...input, brake: Math.max(0.36, pressure) }
+    }
+    // The normal brake pedal doubles as reverse. In the approach hold
+    // zero while braking, including when the car is still sliding sideways.
+    const stopping = box && input.brake > 0 && Math.abs(this.v) <= 0.45
+    const parked = box && (this.v === 0 || stopping) && Math.abs(this.du) < 0.6
+    if (parked) {
+      this.v = this.du = 0
+      if (!car.frozen) {
+        if (input.turn > 0.32) this.railChoice = 'right'
+        else if (input.turn < -0.3 || !this.railChoice) this.railChoice = 'stopped'
+      }
+    }
+    // Keep the stop visible for a few frames, even for a rival or
+    // someone holding all three controls. Sliding does not count.
+    this.standstill = parked ? this.standstill + dt : 0
+    const holding =
+      stopping ||
+      (parked && (!input.gas || !!car.frozen || (this.railChoice === 'right' && this.standstill < 0.18)))
+    if (!holding && (this.railChoice === 'stopped' || input.turn < -0.3)) this.railChoice = undefined
+    const entering = this.railChoice === 'right' || (rail && this.s < fork.start + turnLength)
+    const toExit = rail ? fork.end - this.s - turnLength : Infinity
+    const turning = entering || toExit <= 0
+    const limit = entering ? crossingSpeed : Math.sqrt(crossingSpeed ** 2 + 2 * 11 * Math.max(0, toExit))
+    if (holding) input = { gas: 0, turn: 0, brake: 0, drift: false }
+    else if (turning || (box && input.brake > 0)) input = { ...input, turn: 0, drift: false }
+    // Bleed off speed before the second crossing. Its right-angle exit
+    // feeds the one-way return road, with no bank or flyover.
+    if (!entering && this.v > limit - 0.15 && this.v > crossingSpeed) {
+      input = { ...input, gas: 0, brake: 1, drift: false }
     }
     const p = this.point
     const kind = p.section.kind
@@ -572,7 +658,22 @@ export class Ride {
           -traction,
           traction,
         )
-    const lateral = force - curveDemand
+    let lateral = force - curveDemand
+    if (box && (input.brake > 0 || entering)) {
+      // Hold the approach lane all the way to the turn. Drivers can
+      // stop and pull away side by side without crossing each other.
+      lateral = clamp(-5 * this.du, -grip, grip)
+    } else if (turning || (rail && !input.turn && !input.drift)) {
+      // A low-speed roll through the crossing, then settle into one of
+      // the two track beds. Steering on the straight can still switch rails.
+      const lane = entering ? 1.9 : toExit <= 0 ? 0 : Math.sign(this.u || 1) * services[0].side
+      const rate = turning ? 16 : 4
+      lateral = clamp(
+        (lane - this.u) * rate * smooth(Math.abs(speed) / 4) - 2 * Math.sqrt(rate) * this.du,
+        -grip,
+        grip,
+      )
+    }
     this.du += lateral * dt
     const grade = gravity * p.forward.y
     // Grass ploughing resistance increases with the square of speed.
@@ -587,6 +688,15 @@ export class Ride {
     this.v =
       belt +
       clamp(-car.vz - (grade + roadDrag * Math.sign(speed - belt)) * dt, -11, deckSpeedLimit * car.driveRatio)
+    if (holding) {
+      this.v = 0
+      this.du = parked ? 0 : damp(this.du, 0, 10, dt)
+      car.brake = 1
+    }
+    if (this.v > limit) {
+      this.v = limit
+      car.brake = 1
+    }
     this.yaw = damp(
       this.yaw,
       clamp(
@@ -604,37 +714,18 @@ export class Ride {
       ? 0
       : Math.max(car.slip, clamp((Math.abs(this.du) - 3) * 0.063 + (input.drift ? 0.45 : 0)))
     this.u += this.du * dt
-    const fork = this.track.fork
-    const wasSplit = onFork(fork, this.s)
-    this.s = advanceStation(
-      fork,
-      this.s,
-      (this.v * dt) / clamp(1 - this.u * p.sideBend, 0.87, 1.13),
-      this.outside,
+    this.advance(
+      (this.v * dt) / clamp(1 - this.u * p.sideBend, turning ? 0.65 : 0.87, turning ? 1.5 : 1.13),
+      input.turn,
     )
-    if (fork) {
-      if (!onFork(fork, this.s)) this.outside = false
-      else if (!wasSplit) {
-        // Keep going on the road unless the driver steers onto the
-        // turnout or lines up in the marked right lane.
-        this.outside =
-          Math.abs(input.turn) > 0.28 ? input.turn < 0 : this.u + this.du * 0.23 < (fork.rail ? 1.35 : 0)
-        // Use only the remaining metres of this tick on the new road.
-        // The harbour branch compresses 2.74 km into 737 m of station.
-        if (this.outside && fork.rail) {
-          const joint = this.v >= 0 ? fork.start : fork.end
-          this.s = advanceStation(fork, joint, this.s - joint, true)
-        }
-      }
-      this.v += this.belt - belt
-    }
+    this.v += this.belt - belt
     this.point = this.track.at(this.s, this.outside)
     if (this.shiftZ) {
       const left = this.track.gap!.end + 110 - this.s
       this.shiftZ *= left <= 0 ? 0 : smooth(left / 110) / smooth((left + Math.max(0, this.v) * dt) / 110)
     }
-    const edge = deckHalfWidth - 0.49
-    if (fork && (level || fork.rail) && Math.abs(this.u) > inner) this.crossSeam(fork, edge)
+    const edge = this.onRails && this.s > fork!.start + turnLength ? 3.7 : deckHalfWidth - 0.49
+    if (fork && !fork.rail && level && Math.abs(this.u) > inner) this.crossSeam(fork, edge)
     const side = Math.sign(this.u)
     const lip = this.lip
     if (Math.abs(this.u) > edge) {
@@ -660,7 +751,7 @@ export class Ride {
         this.v *= this.track.alpine ? 1 - clamp(0.086 + this.impact * 0.019, 0.1, 0.48) : 1 - 0.09 * lip
         this.du = -side * Math.max(1.22 * lip, this.impact * 0.45)
       }
-      this.u = side * (deckHalfWidth - 0.53)
+      this.u = side * (edge - 0.04)
     } else if (Math.abs(this.u) > inner) {
       // A rounded lip redirects an oblique strike. A fast car can climb it.
       this.du -= side * lip * gravity * 0.47 * smooth((Math.abs(this.u) - inner) / 1.36) * dt
@@ -717,20 +808,45 @@ export function skyPilot(car: Car, other: Car | null, pace: number, plan?: Racin
     }
   }
   const fork = r.track.fork
-  if (fork && r.s < fork.start && r.s > fork.start - 98) aim = (plan?.outside ?? r.v < 51) ? -3.35 : 3.35
   if (fork?.rail) {
-    if (r.s < fork.start && r.s > fork.start - 105) aim = (plan?.outside ?? true) ? -3.45 : 3.7
-    if (r.outside && plan?.railTime !== undefined) {
+    // A rail-bound rival has to brake to a standstill and steer just
+    // like a human. Missing the line commits it to the waterfront.
+    const gap = fork.start - r.s - stopOffset
+    if (r.s <= fork.start && gap < 255 && (plan?.outside === false || r.railChoice === 'right')) {
+      // Leave space for a driver braking ahead to stop and turn. A
+      // second car can wait in the same box, one car length back.
+      const lead = other?.ride
+      const queue =
+        lead &&
+        lead.track === r.track &&
+        !lead.air &&
+        !lead.outside &&
+        lead.s > r.s &&
+        lead.s < fork.start + turnLength &&
+        lead.s - r.s < 44 &&
+        (lead.railChoice || other.brake > 0.2 || lead.v < 12)
+      aim = plan?.line ?? 0
+      const remaining = queue ? gap - 6.2 : gap
+      if (r.railChoice && (!queue || r.railChoice === 'right'))
+        return { turn: 1, gas: 1, brake: 0, drift: false }
+      if (remaining < 2.5 || r.railChoice) return { turn: 0, gas: 0, brake: queue ? 0.9 : 1, drift: false }
+      target = Math.min(target, Math.sqrt(2 * 9.3 * remaining) - 3.6)
+    } else if (r.onRails) {
+      aim = 2.38
+    } else if (r.s <= fork.start || r.outside) {
       const east = car.x > (yard.east + yard.west) * 0.5
-      const gap = east ? yard.z - car.z : car.z - yard.z
-      if (gap > 8 && gap < 130) {
+      const distance = east ? yard.z - car.z : car.z - yard.z
+      if (east && distance > 0 && distance < 245) aim = plan?.railTime !== undefined ? plan.line : -3.45
+      if (distance > 8 && distance < 195 && plan?.railTime !== undefined) {
         const eta = nextTrain(east ? yard.east : yard.west, plan.railTime)
-        const approach = gap / Math.max(10, r.v)
+        const approach = distance / Math.max(10, r.v)
         if (eta < approach + 0.58 && eta > approach - 3.8) {
-          target = Math.min(target, Math.sqrt(Math.max(0, gap - 11) * 16))
+          target = Math.min(target, Math.sqrt(Math.max(0, distance - yard.stopDistance) * 16))
         }
       }
     }
+  } else if (fork && r.s < fork.start && r.s > fork.start - 98) {
+    aim = (plan?.outside ?? r.v < 51) ? -3.35 : 3.35
   }
   const turn = clamp((aim - r.u) * 0.176 - r.du * 0.112 + bend * 6 + r.bankSteer, -1, 1)
   const diff = target - r.v
@@ -803,8 +919,8 @@ export function skyContact(a: Car, b: Car) {
   if (along) {
     first.v += impulse
     second.v -= impulse
-    first.s = advanceStation(first.track.fork, first.s, push, first.outside)
-    second.s = advanceStation(second.track.fork, second.s, -push, second.outside)
+    first.advance(push)
+    second.advance(-push)
   } else {
     first.du += impulse
     second.du -= impulse

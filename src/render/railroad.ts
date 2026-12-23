@@ -212,6 +212,13 @@ function steelwork(group: T.Group, mat: T.Material) {
     mid = (start + end) * 0.5
   d.at(mid, z)
   d.box(0, y - 0.22, 0, len, 0.48, 9.33, navy)
+  // Reflective studs mark the sleepers all the way to the next
+  // crossing without putting a road surface under them.
+  for (let x = west + 12; x < east - 10; x += 6) {
+    for (const side of [-1, 1]) {
+      d.box(x - mid, y + 0.043, side * 4.52, 0.64, 0.048, 0.18, honey, 1.88)
+    }
+  }
   const pair = new District()
   for (const { side } of services) {
     pair.box(0, 0, side, 0.32, 0.06, 3.68, 0x645078)
@@ -244,6 +251,25 @@ function steelwork(group: T.Group, mat: T.Material) {
     d.box(0, y + 9.46, 0, 0.47, 0.37, 20.4, ink)
     d.box(0, y + 9.24, 0, 0.29, 0.18, 12.1, pearl, 2)
   }
+  // The line continues into the tunnel. Show where to rejoin the
+  // northbound road, above the roof of a passing train.
+  d.at(west - 13.5, z, pi / 2)
+  for (const k of [-1, 1]) {
+    d.post(k * 6.23, y + 3, 0, 0.21, 10.66, ink)
+    d.box(k * 6.23, y + 7.5, 0, 0.58, 1.42, 0.58, honey, 1.7)
+  }
+  d.slab(0, y + 8.1, 0, 12.42, 2.63, 0.74, 0.33, 0.29, navy)
+  for (let j = -2; j <= 2; j++) {
+    for (const sign of [-1, 1]) {
+      d.rod(
+        [j * 2.2 - 0.45, y + 8.1 + sign * 0.85, 0.39],
+        [j * 2.2 + 0.45, y + 8.1, 0.39],
+        0.208,
+        honey,
+        2.35,
+      )
+    }
+  }
   mesh(group, d, mat, 'Twin tracks')
 }
 
@@ -272,7 +298,7 @@ function crossing(group: T.Group, mat: T.Material, x: number) {
     green = new District()
   for (const k of [-1, 1]) {
     // Face the two approaches. The crossbucks stay visible in the mirror.
-    const cz = z + k * 10.3,
+    const cz = z + k * (yard.stopLine - 0.5),
       heading = k < 0 ? pi : 0
     for (const body of [d, ...red, green]) body.at(x, cz, heading)
     d.box(0, y + 7.3, 0, 21, 0.84, 0.77, ink)
@@ -305,10 +331,66 @@ function crossing(group: T.Group, mat: T.Material, x: number) {
   }
 }
 
+// Mark the actual braking area on the approach. Leave the crossing
+// panels themselves open so the route across the tracks reads as a road.
+function roadPaint(group: T.Group) {
+  const ctx = canvas2d(768, 896)
+  ctx.lineJoin = ctx.lineCap = 'round'
+  ctx.textAlign = 'center'
+  ctx.font = '1000 77px system-ui'
+  for (const right of [false, true]) {
+    const x = right ? 576 : 192
+    ctx.strokeStyle = ctx.fillStyle = right ? '#ffbb42' : '#58ffe3'
+    ctx.lineWidth = 32
+    ctx.beginPath()
+    if (right) {
+      ctx.moveTo(x - 66, 381)
+      ctx.lineTo(x - 66, 222)
+      ctx.lineTo(x + 88, 222)
+      ctx.moveTo(x + 17, 142)
+      ctx.lineTo(x + 93, 222)
+      ctx.lineTo(x + 17, 302)
+    } else {
+      ctx.moveTo(x, 381)
+      ctx.lineTo(x, 133)
+      ctx.moveTo(x - 77, 213)
+      ctx.lineTo(x, 130)
+      ctx.lineTo(x + 77, 213)
+    }
+    ctx.stroke()
+    ctx.fillText(right ? 'RAILS' : 'ROAD', x, 535, 315)
+    if (right) {
+      ctx.fillStyle = '#e3204c'
+      ctx.beginPath()
+      ctx.roundRect(x - 160, 609, 320, 164, 26)
+      ctx.fill()
+      ctx.strokeStyle = ctx.fillStyle = '#fff7e4'
+      ctx.lineWidth = 7
+      ctx.stroke()
+      ctx.font = '1000 102px system-ui'
+      ctx.fillText('STOP', x, 728, 285)
+    }
+  }
+  ctx.lineWidth = 11
+  ctx.strokeStyle = '#ffb838'
+  ctx.setLineDash([48, 32])
+  ctx.strokeRect(9, 15, 750, 865)
+  const depth = yard.stopZone - yard.stopLine
+  const m = new T.Mesh(
+    new T.PlaneGeometry(13.3, depth),
+    new T.MeshBasicMaterial({ map: artTexture(ctx), transparent: true, depthWrite: false }),
+  )
+  m.name = 'Stop and turn markings'
+  m.position.set(east, y + 0.072, z - yard.stopLine - depth / 2)
+  m.rotation.set(-pi / 2, pi, 0, 'YXZ')
+  m.layers.set(ACTORS)
+  group.add(m)
+}
+
 function sign(group: T.Group, mat: T.Material) {
   const ctx = canvas2d(1280, 224)
   const d = new District()
-  const cz = z - yard.turnout - 41
+  const cz = z - 143
   d.at(east, cz, pi)
   d.slab(0, y + 7.63, 0, 20.7, 4.02, 0.88, 0.43, 0.422, navy)
   for (const k of [-1, 1]) {
@@ -325,7 +407,7 @@ function sign(group: T.Group, mat: T.Material) {
     ctx.font = '1000 98px system-ui'
     ctx.fillText(k < 0 ? 'ROAD' : 'RAILS', x + 180, 116)
     ctx.font = 'bold 42px system-ui'
-    ctx.fillText(k < 0 ? 'EXTRA POWER-UPS' : 'SAVE 2 KM', x + 184, 175, 406)
+    ctx.fillText(k < 0 ? 'EXTRA POWER-UPS' : 'STOP THEN RIGHT', x + 184, 175, 406)
     ctx.strokeStyle = '#221540'
     ctx.lineWidth = 23
     ctx.lineJoin = ctx.lineCap = 'round'
@@ -373,6 +455,7 @@ export function buildRailroad(
   depot(district, mat, tiles)
   stacks(district, mat, tiles)
   sign(details, mat)
+  roadPaint(details)
   steelwork(details, mat)
   const signals = [east, west].map((x) => crossing(details, mat, x))
   const trains = services.map(({ cars, speed }, i) => {

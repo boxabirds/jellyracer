@@ -68,6 +68,10 @@ export class Car {
   }
   lateral = 0
   steer = 0
+  get wheelAngle() {
+    const curvature = this.ride?.crossingCurvature
+    return curvature ? Math.atan(2 * this.spec.axle * curvature) : this.steer
+  }
   hand = 0
   private sliding = 0
   travelled = 0

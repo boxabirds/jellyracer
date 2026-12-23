@@ -254,7 +254,7 @@ export async function makeCabin(stage: Stage) {
     dash.scale.z *= 1 - 0.51 * narrow
     ring.scale.multiplyScalar(1 - 0.174 * narrow)
     ring.position.y += narrow * 0.021 * k * 0.279
-    ring.rotation.set(-0.048, 0, -car.steer * 3.52)
+    ring.rotation.set(-0.048, 0, -car.wheelAngle * 3.52)
     anchor(frame, 0, 0, 0.456, k)
     frame.scale.x *= aspect
     frame.scale.x *= 1 + 0.137 * narrow

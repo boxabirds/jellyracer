@@ -1,11 +1,13 @@
 import { courses } from './circuit.ts'
 import { candyId } from './candy.ts'
+import { railroadId } from './railroad.ts'
 import { mallId } from './mall.ts'
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
 type Result = { time: number; splits: number[]; medal: number }
 const key = 'jellyracer.v1.record.'
-const edition = (id: number) => (id === mallId ? '.quay' : id === candyId ? '.candyworks' : '')
+const edition = (id: number) =>
+  id === mallId ? '.quay' : id === candyId ? '.candyworks' : id === railroadId ? '.crossing' : ''
 const recordKey = (id: number) => key + id + edition(id)
 function validSplits(id: number, splits: unknown): splits is number[] {
   return (

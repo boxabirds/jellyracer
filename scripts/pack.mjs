@@ -86,7 +86,8 @@ Drive south for Nova City, west for Meadow Run or east for Alpine Escape.
 At Sugar Pier in the southeast, the eastbound ramp leads to Candyworks.
 
 Take the southwest ramp to Fizzy Junction. In Railroad Peril, stay on the
-waterfront road for extra power-ups or turn right onto the rails to save 2 km.
+waterfront road for extra power-ups. To save 2 km, brake to a full stop at
+the first crossing, steer right while stopped, then accelerate onto the tracks.
 
 For a first run try the Ramune RS on Neon Loop. Pin Central Line in free roam
 and drive straight ahead. Mochi will meet you beside the star.

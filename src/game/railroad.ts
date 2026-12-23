@@ -13,23 +13,41 @@ export const yard = {
   west: -1510,
   z: 1370,
   y: 96,
-  grid: 1047,
-  turnout: 120,
+  grid: 1086,
+  // The steering path fits inside a single level crossing. There is no
+  // separate road to the tracks. Distances are from the track centre.
+  turnRadius: 8,
+  stopLine: 10.8,
+  stopDistance: 13,
+  stopZone: 26,
   north: 140,
-  approach: 217,
+  beyond: 97,
   flare: 160,
   bend: 190,
   mouthW: -1818,
   mouthE: -653,
 }
 const span = yard.east - yard.west
-const short = span + yard.turnout * (Math.PI - 2)
+const short = span + yard.turnRadius * (Math.PI - 2)
 // The return viaduct closes a 2 km lap. The two north-facing spurs
 // at its tangents connect this ring to Sakura away from the start line.
-export const junctionZ = yard.z - yard.turnout - (2000 - short - span - yard.north * (Math.PI - 2)) / 2
+export const junctionZ = yard.z - yard.turnRadius - (2000 - short - span - yard.north * (Math.PI - 2)) / 2
 export const saving = 2000
+export const turnLength = (Math.PI / 2) * yard.turnRadius
+export const crossingSpeed = 8.6
+export const stopOffset = yard.stopDistance - yard.turnRadius
+export function inStopZone(f: Fork, s: number) {
+  return s >= f.start - (yard.stopZone - yard.turnRadius) && s <= f.start
+}
 
-// A straight and a circular turnout are equally far from a point on
+// Leave time to react to the brake cue. The tyres can usually pull
+// 12–16 m/s² here, with less grip in rain and a taller ratio on boost.
+export function railBrakeDistance(speed: number, ratio: number, wet: number) {
+  const decel = (11.4 + (0.062 * speed) / ratio) * (1 - 0.11 * wet) * ratio
+  return speed * 0.87 + (speed * speed) / (2 * decel) + 2
+}
+
+// The northern city spurs and their bends are equally far from a point on
 // their common seam when its offset is d² / 4r (d along the straight).
 // In the curve's own frame the same offset is r tan²(theta / 2).
 const fullEdge = { width: Infinity, rise: 1 }
@@ -48,22 +66,17 @@ export function railEdge(track: Skyway, s: number, outside: boolean, side: numbe
     return side > 0 && d < 85 ? sharedEdge(yard.north, d, true) : fullEdge
   }
   const f = track.fork!
-  if (s < f.start || s > f.end) {
+  const d = Math.min(s - f.start, f.end - s)
+  if (d < 0) {
     const home = track.exit - (yard.grid - junctionZ)
-    const d = Math.min(s - track.cityExit, home - s)
-    return side < 0 && d >= 0 && d < 85 ? sharedEdge(yard.north, d, false) : fullEdge
+    const north = Math.min(s - track.cityExit, home - s)
+    if (side < 0 && north >= 0 && north < 85) return sharedEdge(yard.north, north, false)
   }
-  const d = Math.min(s - f.start, f.end - s) / (outside ? f.rail!.ratio : 1)
-  if (d < 80 && (outside ? side > 0 : side < 0)) return sharedEdge(yard.turnout, d, outside)
-  if (outside) {
-    // Both kerbs taper off well before the first running rail.
-    return { width: Infinity, rise: smooth((Math.abs(d - yard.turnout) - 6.2) / 5) }
-  }
-  if (side >= 0) return fullEdge
-  // Only the left lip sweeps through the train corridor. Bring it back
-  // once the road is parallel to the tracks and clear of both trains.
-  const tangent = (yard.turnout * Math.PI) / 2 - d
-  return { width: Infinity, rise: smooth(1 - tangent / 14) + smooth((tangent - 60) / 10) }
+  if (d > 0 && !outside) return { width: Infinity, rise: 0 }
+  // The same road carries straight on across the rails. Ease out both
+  // kerbs on the approach and keep the train corridor entirely flat.
+  const gap = Math.abs(d / (outside ? f.rail!.ratio : 1) - yard.turnRadius)
+  return gap >= 11.2 ? fullEdge : { width: Infinity, rise: smooth((gap - 6.2) / 5) }
 }
 
 // Each half of the loop is a crossing, an outward kick, a straight
@@ -79,8 +92,8 @@ export function railLoop(points: TrackPoint[], first: number, last: number): For
   const angle = Math.PI / 6,
     sin = Math.sin(angle),
     cos = Math.cos(angle)
-  const { approach, flare, bend } = yard
-  const a = approach,
+  const { flare, bend } = yard
+  const a = yard.turnRadius + yard.beyond,
     b = a + angle * flare
   const outward = flare * (1 - cos)
   const diagonal = (loop / 2 - b - bend * (Math.PI / 2 + angle) - span / 2 - outward + bend * cos) / (1 + sin)
@@ -172,8 +185,8 @@ export function nextTrain(x: number, time: number) {
 // Look ahead down the rails. Compare train and driver positions at
 // entry and exit rather than just reporting the current signal state.
 export function railRisk(time: number, speed: number) {
-  const duration = (yard.east - yard.west - 2 * yard.turnout + 55) / clamp(speed, 22, 122)
-  const start = yard.east - yard.turnout + 27.5
+  const duration = span / clamp(speed, 22, 122)
+  const start = yard.east
   for (let i = 0; i < services.length; i++) {
     const t = trainAt(i, time)
     const relative = (t.speed + clamp(speed, 22, 122)) * duration

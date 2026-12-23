@@ -199,13 +199,13 @@ export class Skyway {
     const side = Math.sign(change)
     const centre = advance(p, axis(a + Math.PI / 2), radius * side)
     const len = radius * Math.abs(change)
-    const flat = this.closed ? levelRun(radius) : 0
-    const ramp = this.closed ? Math.min(55, len / 2 - flat) : 55
+    const flat = this.closed && bank ? levelRun(radius) : 0
+    const ramp = flat ? Math.min(55, len / 2 - flat) : 55
     this.heading += change
     return this.draw(
       kind,
       name,
-      Math.ceil(len * 1.13),
+      Math.ceil(len * (this.closed && !bank ? 5 : 1.13)),
       (t) => {
         const h = a + change * t
         const lateral = axis(h + Math.PI / 2)
@@ -487,15 +487,17 @@ export class Skyway {
       this.heading = -q
       this.run('road', 'Station straight', 89)
       gate()
-      this.run('road', 'Choose your line', yard.z - yard.turnout - yard.grid - 89)
+      this.run('road', 'East level crossing', yard.z - yard.turnRadius - yard.grid - 89)
       const first = this.points.length - 1
-      this.arc('Turn onto rails', yard.turnout, q, 0.24)
-      this.run('road', 'Twin tracks', yard.east - yard.west - 2 * yard.turnout)
-      this.arc('Leave the rails', yard.turnout, q, 0.24)
+      // These three sections describe a car's path across the panels
+      // and directly along the sleepers. They have no asphalt mesh.
+      this.arc('Right onto rails', yard.turnRadius, q, 0)
+      this.run('road', 'Twin tracks', yard.east - yard.west - 2 * yard.turnRadius)
+      this.arc('Right off rails', yard.turnRadius, q, 0)
       this.fork = railLoop(this.points, first, this.points.length - 1)
-      this.run('road', 'Junction merge', 96)
+      this.run('road', 'West level crossing', 96)
       gate()
-      this.run('road', 'Signal bend', yard.z - yard.turnout - junctionZ - 96)
+      this.run('road', 'Signal bend', yard.z - yard.turnRadius - junctionZ - 96)
       this.cityExit = this.length
       this.arc('Signal bend', yard.north, q, 0.39)
       gate()

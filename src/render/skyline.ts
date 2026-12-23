@@ -233,14 +233,16 @@ function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Materi
   const jump = skyway.gap
   const rim = new District()
   const batch = (a: number, b: number, pipe: boolean, fork?: Fork, outside = false) => {
-    // Common approach slabs end at full width. Cut only the two
-    // departing branches, including the north spurs into the city.
-    const railway = skyway.railroad && (skyway.spur || fork || a === skyway.cityExit) ? skyway : undefined
     const segments = Math.ceil((b - a) / 151)
     for (let j = 0; j < segments; j++) {
       const begin = a + ((b - a) * j) / segments,
         end = a + ((b - a) * (j + 1)) / segments
       const geo = new Batch()
+      const crossing =
+        skyway.closed &&
+        ((b === skyway.fork!.start && j === segments - 1) || (a === skyway.fork!.end && j === 0))
+      const railway =
+        skyway.railroad && (skyway.spur || fork || a === skyway.cityExit || crossing) ? skyway : undefined
       const junction = railway && (j === 0 || j === segments - 1)
       const density = junction ? (outside ? 0.38 : 0.8) : pipe ? 2.35 : fork?.rail && outside ? 0.9 : 1.62
       const count = Math.ceil((end - begin) / density)
@@ -281,7 +283,10 @@ function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Materi
   if (skyway.fork) {
     const fork = skyway.fork
     batch(skyway.entry, fork.start, false)
-    for (const outside of [false, true]) batch(fork.start, fork.end, false, fork, outside)
+    // Only the waterfront road has a deck. The other line runs on the
+    // existing railway itself, including both turns inside the crossings.
+    if (!fork.rail) batch(fork.start, fork.end, false, fork)
+    batch(fork.start, fork.end, false, fork, true)
     if (fork.rail) {
       const home = skyway.exit - (yard.grid - junctionZ)
       batch(fork.end, skyway.cityExit, false)

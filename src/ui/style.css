@@ -2072,6 +2072,10 @@ body:has(.photographing) #world:active {
   --belt-pink: #ffad43;
   --belt: #fff7ed;
 }
+#navigation[data-belt='tracks'] {
+  --belt: #ffad43;
+}
+#navigation[data-belt='tracks'].brake,
 #navigation[data-belt='rail'].brake {
   --belt: #ff7697;
 }

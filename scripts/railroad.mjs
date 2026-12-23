@@ -3,9 +3,10 @@
 import { launchBrowser } from './browser.mjs'
 import { mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { railroadId, yard } from '../src/game/railroad.ts'
+import { railroadId, turnLength, yard } from '../src/game/railroad.ts'
 const out = process.env.OUT || '.work/peril/shots'
 const touch = !!process.env.TOUCH
+const times = []
 mkdirSync(out, { recursive: true })
 const browser = await launchBrowser()
 try {
@@ -42,10 +43,11 @@ try {
     // Check the actual rendered triangles, including the distant mesh.
     // An upright lip can clip a coach even if the centreline is flat.
     if (outside) {
-      const clearance = await page.evaluate(({ z, y }) => {
+      const clearance = await page.evaluate(({ east, west, z, y }) => {
         const district = stage.scene.getObjectByName('railroad')
         district.updateMatrixWorld(true)
         let inside = 0,
+          asphalt = 0,
           highest = -Infinity
         district.traverse((mesh) => {
           if (mesh.name !== 'Ribbon roadway' && !mesh.userData.far) return
@@ -76,17 +78,20 @@ try {
               w = south(c)
             if (Math.min(u, v, w) > half || Math.max(u, v, w) < -half) continue
             inside++
+            const x = p.getX(a) * m[0] + p.getY(a) * m[4] + p.getZ(a) * m[8] + m[12]
+            if (x > west + 11 && x < east - 11) asphalt++
             edge(a, b, u, v)
             edge(b, c, v, w)
             edge(c, a, w, u)
           }
         })
-        return { inside, highest }
+        return { inside, highest, asphalt }
       }, yard)
       console.log('Train clearance', clearance)
       assert.ok(clearance.inside > 0 && clearance.highest <= 0.039)
+      assert.equal(clearance.asphalt, 0)
     }
-    await page.evaluate(async (outside) => {
+    const { start, end } = await page.evaluate(async (outside) => {
       const renderer = stage.renderer,
         frame = renderer.getAnimationLoop()
       await renderer.setAnimationLoop(null)
@@ -105,14 +110,13 @@ try {
         events(event, strength, source, other)
       }
       const fork = game.circuit.track.fork
-      window.advance = async (s, extra = 0) => {
+      window.advance = async (s) => {
         let n = 0
         while (
           game.mode !== 'results' &&
-          ((s > 0 && game.mode === 'countdown') || game.lap.s < s || extra > 0)
+          (s === 'stop' ? !car.ride?.railChoice : (s > 0 && game.mode === 'countdown') || game.lap.s < s)
         ) {
           if (++n > 25000) break
-          if (extra > 0) extra--
           const input =
             game.mode === 'race'
               ? pilot.drive(car, game.rival, game.weather.water, 0.93, 1 / 120, plan)
@@ -136,6 +140,7 @@ try {
           x: Math.round(car.x),
           z: Math.round(car.z),
           took,
+          choice: car.ride?.railChoice,
           rewards: [...rewards].sort(),
           hits,
           respawns,
@@ -149,6 +154,7 @@ try {
           won: game.lap.finish > 0,
         }
       }
+      return { start: fork.start, end: fork.end }
     }, outside)
     const drive = async (s, label) => {
       const sample = await page.evaluate((s) => window.advance(s), s)
@@ -161,15 +167,28 @@ try {
     await drive(115, 'hill')
     const fork = await drive(147, 'choice')
     assert.match(fork.instruction, /Power-ups.*Rails/i)
-    if (outside) await drive(215, 'first-bottle')
-    await drive(outside ? 228 : 262, 'turn')
-    await drive(outside ? 234 : 303, 'east')
-    await drive(outside ? 259 : 345, 'junction')
-    const chosen = await drive(401, 'entry')
+    if (outside) {
+      const crossing = await drive(start + 1.65, 'east')
+      assert.ok(crossing.speed > 30 && Math.abs(crossing.z - yard.z) < 2)
+      await drive(start + 8, 'first-bottle')
+    } else {
+      await drive(start - 29, 'approach')
+      const stop = await drive('stop', 'stop')
+      assert.equal(stop.speed, 0)
+      assert.equal(stop.choice, 'stopped')
+      assert.match(stop.instruction, /Turn right/i)
+      await drive(start - 1, 'launch')
+      await drive(start + turnLength / 2, 'turn')
+      const tracks = await drive(start + turnLength + 8, 'east')
+      assert.ok(Math.abs(Math.cos(tracks.heading - stop.heading)) < 0.15)
+      assert.ok(Math.abs(tracks.z - yard.z) < 4)
+    }
+    const chosen = await drive(start + 125, 'entry')
     assert.equal(chosen.took, outside)
     await drive(453, 'train')
     await drive(628, 'middle')
-    await drive(outside ? 896 : 804, 'west')
+    await drive(end - (outside ? 2 : 45), 'west')
+    if (!outside) await drive(end - turnLength / 2, 'exit')
     await drive(1036, 'merge')
     await drive(1401, 'summit')
     await drive(1735, 'return')
@@ -179,8 +198,10 @@ try {
     assert.equal(results.mode, 'results')
     assert.ok(results.won)
     assert.equal(results.passed, 5)
+    times.push(results.time)
     await page.close()
   }
+  if (times.length === 2) assert.ok(times[1] < times[0])
 } finally {
   await browser.close()
 }

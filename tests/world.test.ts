@@ -75,7 +75,7 @@ test('The countdown frames all occupied lanes from every seat before settling be
 test('The six outer circuits have separate entrances, returns and aligned grids', () => {
   const joints = new Set<string>()
   const expected = new Map([
-    [railroadTrack, [-910, 1047, -370, 420, -370, 300]],
+    [railroadTrack, [-910, 1086, -370, 420, -370, 300]],
     [towerTrack, [0, 12, 0, -348, 240, -348]],
     [candyTrack, [300, 420, 370, 420, 370, 300]],
     [skyway, [0, -12, 0, 348, -240, 348]],

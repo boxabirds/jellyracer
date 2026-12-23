@@ -4,7 +4,7 @@
 
 ## Where things stand
 
-Version 1.18.2 levels the railway junctions and adds extra power-ups to the long waterfront road. See [Railroad Peril](engineering.md#railroad-peril) for the track survey, multiplayer checks and train clearance test. The checks below record the previous v1.17.4 handoff. Use the production health endpoint and the repository history to identify the running build.
+Version 1.18.3 replaces the rail ramp with a stop and a 90° right turn at the first level crossing. Driving across in any lane keeps you on the waterfront route with extra power-ups. Both routes rejoin at the second crossing. See [Railroad Peril](engineering.md#railroad-peril) for the track survey, multiplayer checks and train clearance test. The checks below record the previous v1.17.4 handoff. Use the production health endpoint and the repository history to identify the running build.
 
 | Checked at handoff | Result |
 | --- | --- |

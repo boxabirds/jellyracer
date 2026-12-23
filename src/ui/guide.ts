@@ -134,7 +134,7 @@ export function guide(game: Game) {
                   ' Rejoin the yellow route and cross each gate in order.'
                 : 'Drive back to the yellow route and cross the pink gate.'
               : game.circuit.track?.closed
-                ? 'Cross the railway twice on the road, or steer right at the split and take the rails to save 2 km. A red light and a bell warn of approaching trains. You can change routes every lap.'
+                ? 'Go straight for extra power-ups. To save 2 km, stop in the marked box at the first crossing, steer right and accelerate along the tracks. Red lights and a bell warn of trains. Choose again each lap.'
                 : game.circuit.track?.candy
                   ? 'Boost on the 600 m straight. Turn left into Candyworks. Choose mint on the left (+9 m/s) or pink on the right (−6 m/s, 80 m shorter). ' +
                     [

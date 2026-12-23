@@ -55,7 +55,11 @@ The browser checks in [grid-camera.mjs](../scripts/grid-camera.mjs), [atlas.mjs]
 
 The station ring is the first race run entirely on a raised road. Two city spurs connect free roam to the loop. The rail route measures 2 km. The waterfront route measures 4 km. Both advance through the same five gates. Keep physical travel in metres separate from the shared lap station when working on oil, steering or network prediction. The train survey in [railroad.ts](../src/game/railroad.ts) also drives impacts, signals, horns and map markers. The room clock keeps the timetable running across all laps.
 
-The kerb height and the seam between each straight and turn come from `railEdge` in [railroad.ts](../src/game/railroad.ts). Keep those transitions level in the track frames as well as the mesh. Both branches use world coordinates for the light beams and wet pavement. The bonus bottles belong to the waterfront branch. Place them by distance travelled and check the branch in both the client and the Worker.
+The first crossing has a single approach. The stop line, turn radius and brake cue are defined in [railroad.ts](../src/game/railroad.ts). `Ride.drive` holds zero while braking in the box, then accepts right steering at rest. `Ride.advance` applies the same rule to motion and contact pushes. Rivals brake and steer through the same code. A delayed peer follows the road until a packet places them on the tracks.
+
+The two 8 m radius turns describe vehicle motion within the crossing panels. Only the through road has an asphalt mesh between the two junctions. The shortcut uses the railway sleepers and rails. Keep the sustained stop, both 90° turns and the absence of a road between the tracks covered by the driving and mesh tests.
+
+The kerb height and the seam between each straight and turn come from `railEdge` in [railroad.ts](../src/game/railroad.ts). Keep those transitions level in the track frames as well as the mesh. The bonus bottles belong to the waterfront branch. Place them by distance travelled and check the branch in both the client and the Worker.
 
 Run `node scripts/railroad.mjs` against the preview to test both routes, clearance around moving trains and the four waterfront pickups. To check Ice Blast and a waterfront oil pickup with four seats, point `URL` at a local Worker and run `node scripts/rail-online.mjs`.
 
