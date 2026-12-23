@@ -194,8 +194,9 @@ export function collect(kit: Loadout, item: Pickup) {
   return true
 }
 
-export const slickLength = 4.6,
-  slickWidth = 3.45
+// The renderer, tyre contact test and AI use the ellipse's half-extents.
+export const slickLength = 9.2 / 2,
+  slickWidth = 3.45 / 2
 const setback = 6.2
 export function oilHasRoad(s?: number, track?: Skyway) {
   const gap = track?.gap

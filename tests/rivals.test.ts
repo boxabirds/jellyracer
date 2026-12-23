@@ -195,7 +195,11 @@ test('Pro drivers spot an oil slick earlier and give it room even with traffic a
   drive(1)
   assert.equal(mochi.evading, false)
   drive(2)
-  assert.ok(mochi.evading && Math.abs(mochi.line) > 4.4)
+  assert.ok(mochi.evading)
+  // Check the chosen line against the same tyre footprint as a player.
+  mochi.car.place(mochi.line, powers.slicks[0].z, 0)
+  powers.tick([mochi.car], STEP, mochi.car)
+  assert.equal(mochi.car.oil, 0)
   powers.tick(g.drivers, 12, player)
   drive(2)
   assert.equal(mochi.evading, false)

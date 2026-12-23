@@ -4,6 +4,8 @@
 
 ## Where things stand
 
+[Version 1.20.1](https://github.com/boxabirds/jellyracer/tree/v1.20.1) halves the width of oil slicks to 3.45 m and keeps their length at 9.2 m. Cars retain 45% grip and get a sideways kick of up to 4 m/s. The slick lasts 12 seconds and the tyres take 2.25 seconds to clear after leaving it. All four cars can dodge a centred slick on either side of the railway.
+
 [Version 1.20.0](https://github.com/boxabirds/jellyracer/tree/v1.20.0) gives the driver full control of speed on the railway. Brake for the second crossing. On Switch Hill or Freight Summit, take the high side of the bank to avoid the windmill blades. Bridge supports follow the road banking. Cruise has full rails, Sport has partial protection and Pro relies on camber. Red no-entry signs mark closed routes. Glue holds the tyres down over a crest or through a slow loop. Both result screens show seconds and metres behind the winner at the flag.
 
 [Version 1.19.3](https://github.com/boxabirds/jellyracer/tree/v1.19.3) smooths the camera on both bridges, including landings on Sakura Return. Start [Railroad Peril](https://jellyracer.away.software/?map=railroad&view=city&rounds=1) and drive straight. At the 40 m marker, the lit ramp should be visible across the water. At the first crossing, slow to about 45 km/h and turn right over the first rail. The view should turn continuously with the car.
@@ -14,7 +16,7 @@
 
 Cars stay where they stop. There is no automatic lane centring. [Crest jumps](engineering.md#crest-jumps) use the car’s momentum and the grade of the road. Use nitro on Signal Bridge for a quick check. Landing should compress the suspension, and peers should see the same flight.
 
-Version 1.20.0 passed TypeScript and 302 Node tests. The [geometry tests](../tests/rail-clearance.test.mjs) check the banked deck against the triangles of each trestle and keep the train corridor clear of safety rails. The [railway check](../scripts/railroad.mjs) measures clearance across both ramps and confirms the car keeps moving through the turn. The wider browser checks cover the host menu, an active drive with late arrivals, a lost socket and rejoin, the full city map, course tabs with trophies and both routes through the railway district. Compare the [local release fingerprint](../scripts/release.mjs) with [production health](https://jellyracer.away.software/api/health) after deploying.
+Version 1.20.1 passed TypeScript and 303 Node tests. The [geometry tests](../tests/rail-clearance.test.mjs) check the banked deck against the triangles of each trestle and keep the train corridor clear of safety rails. The [railway check](../scripts/railroad.mjs) measures clearance across both ramps and confirms the car keeps moving through the turn. The wider browser checks cover the host menu, an active drive with late arrivals, a lost socket and rejoin, the full city map, course tabs with trophies and both routes through the railway district. Compare the [local release fingerprint](../scripts/release.mjs) with [production health](https://jellyracer.away.software/api/health) after deploying.
 
 ## First five minutes
 

@@ -75,7 +75,7 @@ function skid(car: Car, slick: Slick) {
   // Uneven wheel loading gives even a straight-running car a small kick
   // on entry. Staying on the film refreshes the coating, never the kick.
   const kick =
-    Math.min(6.4, Math.abs(car.speed) * 0.22) *
+    Math.min(4, Math.abs(car.speed) * 0.22) *
     (Math.sign(car.lateral || car.steer) || (car.x < slick.x ? -1 : 1))
   if (car.ride) car.ride.du += kick
   else {

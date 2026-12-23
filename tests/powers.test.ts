@@ -7,7 +7,7 @@ import { Car, STEP, neutral } from '../src/game/physics.ts'
 import { PowerField } from '../src/game/powers.ts'
 import { behind, collect, layout, loadout, spent, touches } from '../src/game/pickups.ts'
 import { attach } from '../src/game/ride.ts'
-import { alpineId, alpineTrack, towerTrack } from '../src/game/skyway.ts'
+import { alpineId, alpineTrack, railRace, towerTrack } from '../src/game/skyway.ts'
 import { hairpin } from '../src/game/snow.ts'
 
 const street = (x = 0, z = 0) => new Car(cars[0]).place(x, z, 0)
@@ -207,18 +207,48 @@ test('Oil is dropped behind the car, coats rivals for 2.25 s, overrides glue and
   assert.equal(field.tick([a, b], STEP, b), true)
   assert.ok(!b.glued && b.oil && b.glue > 0)
   assert.equal(a.oil, 0)
-  assert.ok(Math.abs(b.vx) > 5)
+  assert.equal(b.gripScale, 0.45)
+  assert.equal(Math.abs(b.vx), 4)
   const kick = b.vx
   assert.equal(field.tick([a, b], STEP, b), false)
   assert.equal(b.vx, kick)
   for (let i = 0; i < 80; i++) b.step(drive, 0.9)
   assert.ok(b.slip > 0.22 && Math.abs(b.lateral) > 3)
   b.z = 0
-  for (let i = 0; i < 270; i++) field.tick([a, b], STEP, b)
+  for (let i = 0; i < 269; i++) field.tick([a, b], STEP, b)
+  assert.equal(b.gripScale, 0.45)
+  field.tick([a, b], STEP, b)
   assert.ok(b.glued && !b.oil)
+  assert.equal(b.gripScale, 1)
   for (let i = 272; i < 1440; i++) field.tick([a, b], STEP, b)
   assert.equal(field.slicks.length, 0)
   assert.equal(b.glue, 0)
+})
+
+test('Every car can dodge a centred railway slick on either side and the full length still coats the tyres', () => {
+  const field = new PowerField()
+  const owner = street()
+  const fork = railRace.fork!
+  const s = (fork.start + fork.end) / 2
+  attach(owner, s + 6.2, 0, 50, railRace)
+  field.apply(owner, 1)
+  for (const spec of cars) {
+    const contact = (u: number, along: number) => {
+      const car = new Car(spec)
+      const ride = attach(car, s + along, u, 200 / 3.6, railRace)
+      field.tick([car], STEP, car)
+      assert.equal(Math.abs(ride.du), car.oil ? 4 : 0)
+      return car.oil > 0
+    }
+    for (const side of [-1, 1]) {
+      // A 3.45 m wide patch plus 0.95 m to the outer tyre on each side.
+      assert.ok(contact(side * 2.67, 0))
+      assert.ok(!contact(side * 2.68, 0))
+      assert.ok(!contact(side * 3.2, 0))
+      assert.ok(contact(0, side * (4.59 + spec.axle)))
+      assert.ok(!contact(0, side * (4.61 + spec.axle)))
+    }
+  }
 })
 
 test('Oil on the spiral follows the correct deck, even with another car at the same world position', () => {
@@ -233,7 +263,8 @@ test('Oil on the spiral follows the correct deck, even with another car at the s
   under.place(b.x, b.z, b.heading)
   field.apply(a, 1)
   field.tick([a, b, under], STEP, b)
-  assert.ok(b.oil && r.du > 4)
+  assert.equal(b.gripScale, 0.45)
+  assert.equal(r.du, 4)
   assert.ok(!under.oil)
   b.oil = 0
   r.s += 55

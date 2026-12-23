@@ -59,7 +59,7 @@ export class Car {
   thaw = 0
   iceCooldown = 0
   get gripScale() {
-    return this.frozen ? 0.075 : this.oil ? 0.16 : 1
+    return this.frozen ? 0.075 : this.oil ? 0.45 : 1
   }
   get glued() {
     return this.glue > 0 && !this.oil && !this.frozen

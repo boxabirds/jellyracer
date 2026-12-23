@@ -75,7 +75,7 @@ Everyone starts empty, including all three AI drivers. Drive through a glowing b
 | Key | Power | How to use it |
 | --- | --- | --- |
 | **1** | Green glue | Take a wet corner or snowy hairpin at speed. For five seconds, the tyres stick to the road over rises and around loops. Glue overrides drift. Gaps in the road still require a jump. |
-| **2** | Amber oil | Leave a slick for the drivers chasing you. Your own slick is safe to cross. It lasts 12 seconds. Oil overrides glue and stays on a rival’s tyres for 2.25 seconds after they leave the slick. |
+| **2** | Amber oil | Drop a 3.45 m wide slick for 12 seconds. Your own slick is safe to cross. Rivals skid sideways and keep 45% of their grip. Oil overrides glue for 2.25 seconds after they leave the slick. |
 | **3** | Purple smoke | Pour smoke from the exhaust for five seconds. The trail lingers briefly behind you and hides your name from drivers who lose sight of your car. |
 | **4** | Ice Blast | Freeze the cars up to 100 m ahead for two seconds. They slide without steering or boost. Frozen oil turns pale blue and becomes safe to cross. |
 
