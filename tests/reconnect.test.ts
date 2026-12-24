@@ -336,7 +336,7 @@ test('Candyworks keeps a toppled stack, owner and original start after all four 
   const count = players[1].packets.length
   drive(0, 0)
   drive(stack.x, stack.z, [10, 0, 1])
-  drive(stack.x, stack.z, [0, 3, 0])
+  drive(stack.x, stack.z, [0, coatTime + 0.01, 0])
   drive(stack.x, stack.z, [0, 1, 6])
   assert.equal(players[1].packets.length, count)
   drive(stack.x, stack.z, [3.1, 0.4, 2])

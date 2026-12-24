@@ -10,6 +10,11 @@ export class Wipers {
   stopped = 20
   speed = 1
   film = 0
+  // Syrup is a single impact. Rain that was wiped before the impact
+  // must have no bearing on which parts of this spill are still wet.
+  syrupAge = 0
+  syrupTurns = 0
+  cleared = 0
   get phase() {
     return this.cycle % 1
   }
@@ -25,8 +30,11 @@ export class Wipers {
     this.cycle = 0
     this.stopped = 20
     this.film = 0
+    this.syrupAge = this.syrupTurns = this.cleared = 0
   }
-  tick(dt: number, rain: number, advanced: boolean, speed: number) {
+  tick(dt: number, rain: number, advanced: boolean, speed: number, coated = false) {
+    const cycle = this.cycle
+    const angle = coated ? this.angle : 0
     const wet = rain > (this.wet ? 0.061 : 0.154)
     if (!wet && this.wet && !advanced) this.manual = undefined
     this.wet = wet
@@ -43,6 +51,10 @@ export class Wipers {
       this.cycle = this.active ? next : Math.min(Math.ceil(this.cycle), next)
       this.stopped = 0
     } else this.stopped += dt
+    this.syrupAge = coated ? this.syrupAge + dt : 0
+    this.syrupTurns = coated ? this.syrupTurns + (this.cycle - cycle) : 0
+    // Seconds of extra drainage per radian, including a return to park.
+    this.cleared = coated ? 0.6 * Math.abs(this.angle - angle) : 0
   }
   get travel() {
     return Math.min(this.cycle, 1 + this.phase)

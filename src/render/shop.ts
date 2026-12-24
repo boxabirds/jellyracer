@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import { cameraPosition, positionWorld } from 'three/tsl'
 import { factory, feed, liftX } from '../game/candy.ts'
 import {
   arm,
@@ -27,7 +28,7 @@ import { District } from './district.ts'
 import { cast, wardrobe, type Visitor } from './crowd.ts'
 import { barrier, fixtures, rotatingSpan, warehouseSigns } from './plant.ts'
 import { Batch, DynamicMesh, sculta } from './mesh.ts'
-import { ACTORS } from './gpu.ts'
+import { ACTORS, material, shader } from './gpu.ts'
 import type { Stage } from './stage.ts'
 const ink = 0x271e43,
   yellow = 0xffac22,
@@ -59,15 +60,6 @@ function carriage() {
   for (const h of [0.19, 0.96, 1.63]) d.box(0, h, 1.76, 1.78, 0.17, 0.17, ink, -2)
   return d
 }
-function hardhat() {
-  const d = new District()
-  d.ball(0, 1.314, 0, 0.54, 0.31, 0.51, yellow, -2)
-  d.ball(0, 1.32, 0.159, 0.602, 0.055, 0.55, yellow, -2)
-  d.box(0, 1.443, 0.448, 0.267, 0.135, 0.041, cream, 0.9)
-  for (const s of sides) d.ball(0.604 * s, 0.777, 0.035, 0.105, 0.185, 0.177, ink, -2)
-  d.slab(0, 0.304, 0, 1.347, 0.173, 1.31, 0.635, 0.069, yellow, 0.47)
-  return d
-}
 function lamp(c: number) {
   const d = new District()
   d.ball(0, 0, 0, 1, 1, 1, c, 3.71)
@@ -80,14 +72,49 @@ function warning() {
   return d
 }
 
-export async function buildFloor(stage: Stage, city: T.Material, jelly: T.Material, visitors: Visitor[]) {
+// Let the camera look past an obstruction without deleting an entire
+// truck, driver or pallet as soon as its centre crosses behind the boot.
+// In the cockpit only solids about to pass through the lens dissolve.
+function movingEquipment(stage: Stage, base: T.MeshBasicNodeMaterial) {
+  const sight = material(
+    'Candyworks ' + base.name,
+    shader(
+      `fn sightline(color:vec4f,p:vec3f,eye:vec3f,car:vec4f,heights:vec2f)->vec4f{
+      let bonnet=vec3f(car.x,heights.x+1.,car.y);
+      let boom=bonnet-eye;
+      let span=max(.01,length(boom));
+      let axis=boom/span;
+      let along=dot(p-eye,axis);
+      let gap=length(p-eye-clamp(along,0.,span)*axis);
+      let cover=(1.-smoothstep(.85,2.1,gap))*smoothstep(.3,2.36,span-along)*smoothstep(1.65,3.,span);
+      let alpha=smoothstep(.76,1.65,distance(p,eye))*(1.-.87*cover);
+      if(alpha<.01){discard;}
+      return vec4f(color.xyz,alpha);
+    }`,
+      base.fragmentNode!,
+      positionWorld,
+      cameraPosition,
+      stage.light.player,
+      stage.light.heights,
+    ),
+  )
+  sight.transparent = true
+  return sight
+}
+
+export async function buildFloor(
+  stage: Stage,
+  city: T.MeshBasicNodeMaterial,
+  jelly: T.MeshBasicNodeMaterial,
+  visitors: Visitor[],
+) {
   const root = new T.Group()
   root.name = 'Candyworks • production floor'
   root.visible = false
   fixtures(root, city, warehouseSigns())
   const draws: DynamicMesh[] = []
   const pose = new T.Object3D()
-  const instances = (source: Batch, n: number, name: string, material = city) => {
+  const instances = (source: Batch, n: number, name: string, material: T.Material = city) => {
     const mesh = new DynamicMesh(source.geometry(), material, n)
     mesh.layers.set(ACTORS)
     mesh.name = name
@@ -104,6 +131,8 @@ export async function buildFloor(stage: Stage, city: T.Material, jelly: T.Materi
     pose.updateMatrix()
     mesh.setMatrixAt(mesh.active++, pose.matrix)
   }
+  const cargo = movingEquipment(stage, city)
+  const jam = movingEquipment(stage, jelly)
   const trucks = instances(
     new Batch().model(await sculta('forklift'), {
       lemon: [yellow, -2],
@@ -119,17 +148,17 @@ export async function buildFloor(stage: Stage, city: T.Material, jelly: T.Materi
     }),
     shuttles.length,
     'Gumdrop fork trucks',
+    cargo,
   )
-  const forks = instances(carriage(), shuttles.length, 'Pallet lifts')
-  const hats = instances(hardhat(), workers.length + shuttles.length, 'Crew helmets')
+  const forks = instances(carriage(), shuttles.length, 'Pallet lifts', cargo)
   const gates = instances(barrier(), 2, 'Closed exits')
   const arms = instances(rotatingSpan(), vats.length, 'Syrup transfer arms')
   const care = instances(warning(), chutes.length, 'Falling cargo warning')
   const red = instances(lamp(0xff4222), vats.length * 4, 'Kicker armed')
   const green = instances(lamp(0x2dffc3), vats.length * 4, 'Bridge aligned')
-  const load = flavours.map((c) => instances(tote(c), 80, 'Jam crates'))
+  const load = flavours.map((c) => instances(tote(c), 80, 'Jam crates', cargo))
   const gel = flavours.map((c) =>
-    instances(new Batch().part(new T.SphereGeometry(1, 12, 8), c, 4), 160, 'Boiling syrup', jelly),
+    instances(new Batch().part(new T.SphereGeometry(1, 12, 8), c, 4), 160, 'Boiling syrup', jam),
   )
   const shade = new T.MeshBasicMaterial({
     color: 0x130626,
@@ -173,10 +202,8 @@ export async function buildFloor(stage: Stage, city: T.Material, jelly: T.Materi
     yaw: number,
     size: number,
     stride: number,
-    age = Infinity,
-    air = 0,
+    motion?: ReturnType<Game['plant']['worker']>,
   ) {
-    const turn = age < 1.65 ? Math.sin(age * 5.6) * 0.54 : 0
     visitors.push({
       x,
       y,
@@ -186,35 +213,22 @@ export async function buildFloor(stage: Stage, city: T.Material, jelly: T.Materi
       kind: i % cast.length,
       tone: i % wardrobe.length,
       tilt: 0,
-      ground: y - air,
+      ground: y - (motion?.y ?? 0),
       phase: i * 0.49,
       stride,
-      compression: 0,
-      lean: turn,
-      cooldown: Math.max(0, 0.91 - age),
+      compression: motion?.compression ?? 0,
+      lean: motion?.lean ?? 0,
+      crew: motion ? 'worker' : 'driver',
+      cooldown: motion ? Math.max(0, 0.91 - motion.age) : 0,
       cheer: false,
     })
-    if (!turn) put(hats, x, y, z, yaw, size)
   }
   return (game: Game) => {
     const eye = stage.camera.position
     root.visible = seeProduction(eye)
     if (!root.visible) return
     const t = game.railTime
-    // Keep the chase boom clear when a loader crosses just behind us.
-    // Nothing in front of the bonnet is hidden, including in the cabin.
     const car = game.viewCar
-    const bx = car.x - eye.x,
-      bz = car.z - eye.z
-    const len2 = bx * bx + bz * bz
-    const blocking = (x: number, z: number, r: number, h: number) => {
-      if (!car.onFloor || len2 < 2) return false
-      const f = ((x - eye.x) * bx + (z - eye.z) * bz) / len2
-      if (f > 1 || f < -r / Math.sqrt(len2)) return false
-      const u = Math.max(0, f)
-      if (eye.y + (car.elevation + 1 - eye.y) * u > floorY + h + 0.43) return false
-      return (x - eye.x - bx * u) ** 2 + (z - eye.z - bz * u) ** 2 < r * r
-    }
     for (const d of draws) d.active = 0
     if (game.tag || (car.onFloor && eye.x > factory.west + 5))
       put(gates, factory.west + 3.92, floorY, feed, Math.PI / 2)
@@ -254,7 +268,6 @@ export async function buildFloor(stage: Stage, city: T.Material, jelly: T.Materi
       const age = tippedAt(game.plant.topples, p.id, t)
       for (let i = 0; i < 4; i++) {
         const q = domino(p, i, age)
-        if (blocking(q.x, q.z, 1.33, q.y + 0.89)) continue
         const y = floorY + rollHeight(q.x, q.z)
         pose.position.set(q.x, y + q.y, q.z)
         pose.quaternion.setFromAxisAngle(axis.set(p.dz, 0, -p.dx), q.angle)
@@ -283,7 +296,6 @@ export async function buildFloor(stage: Stage, city: T.Material, jelly: T.Materi
       const y = floorY + rollHeight(x, z)
       const dx = Math.sin(yaw),
         dz = Math.cos(yaw)
-      if (blocking(x, z, 2.2, 4.76) || blocking(x + dx * 2.38, z + dz * 2.38, 1.44, 3.5)) continue
       put(shadows, x, y + 0.031, z, yaw, 1.52, 0.01, 2.58)
       put(trucks, x, y, z, yaw)
       const h = y + 0.21 + q.lift * 1.23
@@ -293,11 +305,11 @@ export async function buildFloor(stage: Stage, city: T.Material, jelly: T.Materi
     }
     for (const [i, w] of workers.entries()) {
       const q = game.plant.worker(i, t)
-      if (distance(q, eye) > 109 || blocking(q.x, q.z, 1.38, q.y + 3.13)) continue
+      if (distance(q, eye) > 109) continue
       const { x, z, yaw } = q
       const y = floorY + rollHeight(x, z) + q.y
       const size = 1.43 + 0.11 * (i % 4)
-      visitor(i, x, y, z, yaw, size, t * 6 + i, q.age, q.y)
+      visitor(i, x, y, z, yaw, size, t * 6 + i, q)
       if (w.job > 1) continue
       const line = shuttles[w.line]
       const facing = Math.atan2(line.x1 - line.x, line.z1 - line.z)
@@ -315,8 +327,7 @@ export async function buildFloor(stage: Stage, city: T.Material, jelly: T.Materi
       const { age, height, warning } = dropAt(p, t)
       const y = floorY + rollHeight(p.x, p.z)
       if (warning || age < 1.25) put(care, p.x, y + 0.14, p.z, 0, 0.91 + 0.08 * Math.cos(20 * t))
-      if (age < 1.05 && !blocking(p.x, p.z, 1.32, height + 1.62))
-        pallet(p.dye, p.x, y + height + 0.8, p.z, t * 2)
+      if (age < 1.05) pallet(p.dye, p.x, y + height + 0.8, p.z, t * 2)
       if (age >= 1 && age < 2.12) {
         const dt = age - 1
         const r = (1 + 3.64 * smooth(dt * 5)) * smooth((1.12 - dt) * 1.73)
@@ -330,22 +341,6 @@ export async function buildFloor(stage: Stage, city: T.Material, jelly: T.Materi
             0,
             r * 0.095,
           )
-      }
-    }
-    for (const car of game.drivers) {
-      if (!car.syrup || car === game.viewCar || distance(eye, car) > 100) continue
-      for (let i = 0; i < 7; i++) {
-        const r = Math.min(0.83, car.syrup * 1.48)
-        put(
-          gel[car.dye],
-          car.x + 0.7 * Math.sin(i * 4),
-          car.elevation + 1.08,
-          car.z + 0.7 * Math.cos(i * 4),
-          car.heading,
-          r,
-          r * 0.84,
-          r,
-        )
       }
     }
     for (const d of draws) {

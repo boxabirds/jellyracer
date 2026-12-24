@@ -1,5 +1,5 @@
 import type { Car } from './physics.ts'
-import { clamp, distance, smooth } from './math.ts'
+import { distance, mix, smooth, TAU } from './math.ts'
 import { ObstacleField, hitCity, type Obstacle } from './collision.ts'
 import { footprint } from './candy.ts'
 import {
@@ -51,13 +51,42 @@ function nearPath(car: Car, p: { x: number; z: number; x1: number; z1: number },
     car.z <= Math.max(p.z, p.z1) + radius
   )
 }
-type Strike = { at: number; x: number; z: number; vx: number; vz: number }
+const recovery = 1.65
+type Strike = { at: number; x: number; z: number; dx: number; dz: number; side: number; flight: number }
+
+// Deflect a soft hit around the bonnet. For a centred hit prefer the
+// clearer aisle, and stop short of machinery on either side.
+function rebound(car: Car, x: number, z: number, i: number, at: number): Strike {
+  const speed = Math.hypot(car.vx, car.vz)
+  const ux = speed ? car.vx / speed : Math.sin(car.heading)
+  const uz = speed ? car.vz / speed : -Math.cos(car.heading)
+  const offset = (z - car.z) * ux - (x - car.x) * uz
+  const ahead = Math.min(5.8, 0.55 + 0.143 * speed)
+  const across = Math.min(6.6, 2.4 + 0.11 * speed)
+  const steps = Math.ceil(Math.hypot(ahead, across) / 0.35)
+  function path(side: number) {
+    const dx = ahead * ux - side * across * uz
+    const dz = ahead * uz + side * across * ux
+    let f = 0
+    for (let k = 1; k <= steps; k++) {
+      const s = k / steps
+      if (!chaseField.clear(x + dx * s, z + dz * s, 1.06)) break
+      f = s
+    }
+    return { dx: dx * f, dz: dz * f, side, f }
+  }
+  let turn = path(Math.sign(offset) || (i % 2 ? 1 : -1))
+  if (turn.f < 0.7 && Math.abs(offset) < 0.7) {
+    const other = path(-turn.side)
+    if (other.f > turn.f) turn = other
+  }
+  return { at, x, z, dx: turn.dx, dz: turn.dz, side: turn.side, flight: Math.min(0.84, 0.49 + speed * 0.01) }
+}
 export class ProductionFloor {
   topples: Topple[] = []
   bumped = new Map<number, Strike>()
   private jammed = new WeakMap<Car, number>()
   private dipped = new WeakMap<Car, number>()
-  private touched = new WeakMap<Car, number>()
   private fallen = stacks.map(() =>
     Array.from({ length: 4 }, (): Obstacle => ({ x: 0, z: 0, hw: 0.91, hd: 0.91, r: 0.32 })),
   )
@@ -71,8 +100,9 @@ export class ProductionFloor {
     ]
   }
   private splash(car: Car, dye: number, time: number) {
-    if ((this.touched.get(car) ?? -10) + 3.25 > time) return
-    this.touched.set(car, time)
+    // Give the driver time to see again before a second splash can land.
+    if (car.syrup || time - car.syrupAt < coatTime + 1.25) return
+    car.syrupAt = time
     car.syrup = coatTime
     car.dye = dye
     car.gel.press(0, 0)
@@ -222,16 +252,10 @@ export class ProductionFloor {
       for (const [i, w] of workers.entries()) {
         if (!nearPath(car, w, 2.37)) continue
         const last = this.bumped.get(i)
-        if (last && time - last.at < 1.65) continue
+        if (last && time - last.at < recovery) continue
         const q = shift(w, i, time)
         if (distance(car, q) > 2.37) continue
-        this.bumped.set(i, {
-          at: time,
-          x: q.x,
-          z: q.z,
-          vx: clamp(car.vx * 0.24, -9, 9),
-          vz: clamp(car.vz * 0.24, -9, 9),
-        })
+        this.bumped.set(i, rebound(car, q.x, q.z, i, time))
         this.slow(car, time, 0.95)
         if (q.carrying) this.splash(car, shuttles[w.line].dye, time)
       }
@@ -245,15 +269,23 @@ export class ProductionFloor {
     const q = shift(workers[i], i, time),
       hit = this.bumped.get(i)
     const age = hit ? time - hit.at : Infinity
-    let y = 0
-    if (hit && age >= 0 && age < 1.65) {
-      const t = smooth((age - 1) / 0.65)
-      q.x = t * q.x + (1 - t) * (hit.x + hit.vx * Math.min(age, 0.86))
-      q.z = t * q.z + (1 - t) * (hit.z + hit.vz * Math.min(age, 0.86))
-      y = Math.abs(Math.sin(age * 4.3)) * 4 * Math.exp(-age * 1.9) * (1 - t)
-      q.yaw += age * 6 * (1 - t)
+    let y = 0,
+      lean = 0,
+      compression = 0
+    if (hit && age >= 0 && age < recovery) {
+      const settle = smooth((age - 0.82) / (recovery - 0.82))
+      const travel = 1 - Math.exp(-3.8 * age)
+      q.x = mix(hit.x + hit.dx * travel, q.x, settle)
+      q.z = mix(hit.z + hit.dz * travel, q.z, settle)
+      // Two ballistic arcs and a damped squash at each contact.
+      const dt = age - hit.flight
+      y = 13 * (dt < 0 ? -dt * age : dt * Math.max(0, 0.45 * hit.flight - dt))
+      const squash = (t: number) => -0.25 * Math.sin(24 * t) * Math.exp(-8 * t)
+      compression = (squash(age) + (dt > 0 ? squash(dt) * 0.7 : 0)) * (1 - settle)
+      lean = hit.side * 0.55 * Math.sin(age * 6.5) * (1 - settle)
+      q.yaw += hit.side * TAU * smooth(age / hit.flight)
       q.carrying = false
     }
-    return { ...q, y, age }
+    return { ...q, y, age, lean, compression }
   }
 }

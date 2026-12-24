@@ -151,7 +151,9 @@ Gate messages show your gap to the leading rival until you set a personal best. 
 
 **At the pink vat**, aim down the middle. Green lamps mean the rotating arm lines up with the road. If the arm is moving, hit the striped launch pad at **70 km/h or more** to jump. You can also wait for green. Drop into syrup and you’ll bounce back out with a coated windscreen.
 
-**Goop forces the cockpit view for 1.65 seconds.** You can still steer as the syrup drains. The camera then returns to your previous view. Watch for open crates, the loaded end of a forklift and falling cargo.
+**Press E to clear syrup.** You can also click the left stick or tap the windscreen button on a phone. Open crates, loaded forklifts and falling cargo can splash your car and switch you into the cockpit. Keep steering as the drops run down the glass. Your previous view returns after five seconds, or in about two seconds if you start wiping straight away.
+
+[![Wipers clearing a path through strawberry syrup in Candyworks](candyworks-syrup.jpg)](https://jellyracer.away.software/?mode=tag&area=factory&car=ramune)
 
 Brake to about **85 km/h** for the right hairpin up the Sugar Lift. On the short straight at the top, steer left for mint or right for pink. You can choose again every lap. In Free Roam, explore the factory and its outdoor scrap yard. Tap the minimap or press **G** for a route back to the lift.
 

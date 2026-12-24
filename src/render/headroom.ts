@@ -1,5 +1,7 @@
 import { discharge, factory, feed, inFactory, scrap } from '../game/candy.ts'
 import { candyTrack, onTrack, type Axis } from '../game/skyway.ts'
+import { floorField } from '../game/factory.ts'
+import { clamp, damp } from '../game/math.ts'
 import type { Obstacle } from '../game/collision.ts'
 
 // The yard is open to the sky. The rest of production is visible only
@@ -54,20 +56,65 @@ export function clearanceAbove({ x, z, hw, hd, r }: Obstacle) {
   return h - factory.floor - 0.08
 }
 
-// Ease down before the camera would touch a low edge. Check the boom
-// too, otherwise a banking deck can hide the driver from above.
+// Test distance to the rounded faces along the boom. At a wall the
+// sample distance plus the remaining gap is continuous as the car moves.
+// Extra reach to either side lets the boom ease around a rack's corner.
+export function floorClearance(
+  x: number,
+  z: number,
+  dx: number,
+  dz: number,
+  limit: number,
+  dt: number,
+  arm?: number,
+) {
+  let reach = limit,
+    safe = limit
+  for (let s = 1.5; s < limit + 0.4 && s < safe + 0.4; s += 0.35) {
+    const px = x + s * dx,
+      pz = z + s * dz
+    for (const b of floorField.near(px, pz)) {
+      const a = Math.abs(px - b.x) - b.hw + b.r,
+        c = Math.abs(pz - b.z) - b.hd + b.r
+      const gap = Math.hypot(Math.max(0, a), Math.max(0, c)) + Math.min(0, Math.max(a, c)) - b.r - 0.48
+      if (gap < 0) safe = Math.min(safe, s + gap)
+      // Ease in about half a metre before contact. Narrow the margin
+      // near the boot so a tank beside the bonnet cannot raise the view.
+      const taper = 1.28 + 4 * Math.max(0, 3.3 - s) ** 2
+      reach = Math.min(reach, s + gap - 0.54 + taper * Math.max(0, gap) ** 2)
+    }
+  }
+  const target = Math.max(1.4, reach)
+  const position = arm === undefined ? target : damp(arm, target, target < arm ? 15 : 7, dt)
+  return Math.max(1.18, Math.min(safe, position))
+}
+
+// Only the undersides within reach of a raised chase camera matter.
+const low: Axis[] = []
+for (let i = 0; i < deck.length; i++) {
+  if (deck[i] < factory.floor + 12)
+    low.push({ x: factory.west + (i % width), y: deck[i], z: factory.north + Math.floor(i / width) })
+}
+
+// Distance to the entire boom, with no snapping to a grid or stepping
+// along it. A shallow parabola starts lowering the view before a low
+// overhang and has zero slope as the camera passes under the edge.
 export function boomHeight(x: number, z: number, dx: number, dz: number) {
+  const inv = 1 / Math.max(1e-6, dx * dx + dz * dz)
   let h = factory.roof
-  for (let i = 0; i <= 6; i++) {
-    const px = x + (dx * i) / 6,
-      pz = z + (dz * i) / 6
-    if (px < factory.west || pz < factory.north || px > factory.east || pz > factory.south) continue
-    const n = cell(px, pz)
-    for (let j = -2; j <= 2; j++)
-      for (let k = -2; k <= 2; k++) {
-        const ceiling = deck[n + j * width + k] ?? factory.roof
-        if (ceiling < factory.roof) h = Math.min(h, ceiling + 0.39 * (Math.abs(j) + Math.abs(k)) - 0.25)
-      }
+  for (const q of low) {
+    const ax = q.x - x,
+      az = q.z - z
+    const t = clamp((dx * ax + dz * az) * inv)
+    const dist2 = (ax - dx * t) ** 2 + (az - dz * t) ** 2
+    h = Math.min(h, q.y - 0.32 + dist2 * 0.009)
   }
   return h
+}
+
+// Round the kink where a vertical limit takes over. The result stays
+// below both inputs, so the camera never clips into the steelwork.
+export function underBeam(desired: number, limit: number) {
+  const gap = Math.max(0, 1.1 - Math.abs(desired - limit))
+  return Math.min(desired, limit) - (gap * gap) / 4.4
 }

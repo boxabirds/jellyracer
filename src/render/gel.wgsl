@@ -1,7 +1,7 @@
 fn confection(p:vec3f,eye:vec3f,local:vec3f,normal:vec3f,vn:vec3f,dye:vec4f,
   sun:vec3f,wx:vec4f,night:f32,drive:vec4f,ice:f32,tagGlow:f32,env:texture_cube<f32>,es:sampler,
   sticker:texture_2d<f32>,ss:sampler,uv:vec2f,behind:texture_2d<f32>,bs:sampler,exitMap:texture_2d<f32>,xs:sampler,
-  viewMatrix:mat4x4f,modelMatrix:mat4x4f,sunMatrix:mat4x4f,sunMap:texture_2d<f32>,water:vec3f) -> vec4f {
+  viewMatrix:mat4x4f,modelMatrix:mat4x4f,sunMatrix:mat4x4f,sunMap:texture_2d<f32>,water:vec4f,syrup:vec4f) -> vec4f {
   // Transport the smooth Sculta normal with the deformed triangle. This
   // moves highlights with compression instead of sliding over a rigid shape.
   let rest=normalize((modelMatrix*vec4f(cross(dpdx(local),dpdy(local)),0.)).xyz);
@@ -23,6 +23,21 @@ fn confection(p:vec3f,eye:vec3f,local:vec3f,normal:vec3f,vn:vec3f,dye:vec4f,
     let gradient=(modelMatrix*vec4f(surface,0.)).xyz;
     n=normalize(n+height*.437*(gradient-dot(gradient,n)*n));
     sparkle=height*drop.z;
+  }
+  // Map the same clinging caps and trails to the curved Sculta shell.
+  // The top drains towards the sills and stays attached when the body
+  // squashes. Remote drivers already send their remaining coating.
+  var jam=0.;
+  if(syrup.w>0.){
+    let down=length(local.xz*vec2f(.207,.118))+.239-.351*local.y;
+    let q=vec2f(.3*local.x+.122*local.z,down);
+    let h=syrupThickness(q,water.w,syrup.w,dot(syrup.rgb,vec3f(3.92,16.3,34.1)));
+    let u=dpdx(p);
+    let w=dpdy(p);
+    let gradient=u*dpdx(h)/max(.000001,dot(u,u))+w*dpdy(h)/max(.000001,dot(w,w));
+    let visible=smoothstep(0.,.13,syrup.w)*smoothstep(-.38,.16,smoothNormal.y);
+    n=normalize(n-1.36*visible*(gradient-n*dot(n,gradient)));
+    jam=visible*smoothstep(.0003,.017,h);
   }
   let v=normalize(eye-p);
   let cosI=clamp(dot(n,v),0.,1.);
@@ -110,6 +125,8 @@ fn confection(p:vec3f,eye:vec3f,local:vec3f,normal:vec3f,vn:vec3f,dye:vec4f,
     let door=smoothstep(.864,.984,abs(l.x))*(1.-smoothstep(.815,.936,l.y));
     result=mix(result,vinyl.rgb*(.63+.37*n.y),vinyl.a*door*.82);
   }
+  let glaze=syrup.rgb*(.46+.61*light+.19*n.y)+sqrt(syrup.rgb)*(.11+.67*rim);
+  result=mix(result,glaze,.92*jam);
   let coat=reflection*(.053+f*.848)+mix(vec3f(1.19,1.061,1.184),vec3f(.668,1.196,1.927),night)*card;
   result+=coat+vec3f(1.,.77,.72)*stray*.123+rim*vec3f(.158,.096,.149);
   result+=vec3f(.839,1.07,1.56)*sparkle;

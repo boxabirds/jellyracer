@@ -4,7 +4,7 @@ import type { Obstacle } from './collision.ts'
 
 // Everything on the production floor shares metres in world space, including
 // the floor map, the lane survey, moving machinery and room collision tests.
-export const coatTime = 1.65
+export const coatTime = 5
 // The last metres of this aisle are flat and merge directly onto the lift.
 export const liftMouth = { x: liftX + 14, z: 1326, heading: -Math.PI / 2 }
 export const floorY = factory.floor + 0.08

@@ -1,11 +1,6 @@
 // The Blockcities weather editor's clinging beads, wandering columns and
 // swept trails, in windscreen space. XY is optical slope and Z is coverage.
 // A growing cap forms at each site. New impacts replace drying drops.
-fn rainRandom(cell:vec2f)->vec3f{
-  var h=fract(cell.xyx*vec3f(.1031,.103,.0973));
-  h+=dot(h,h.yxz+33.33);
-  return fract((h.xxy+h.yzz)*h.zyx);
-}
 fn clingDrop(q:vec2f,amount:f32,age:f32,t:f32)->vec3f{
   let cell=floor(q);
   let rnd=rainRandom(cell);
@@ -13,7 +8,7 @@ fn clingDrop(q:vec2f,amount:f32,age:f32,t:f32)->vec3f{
   let wet=min(age*.84,birth*5.)*amount;
   let size=(.107+.151*rnd.x*rnd.y)*smoothstep(.0,.147,wet-rnd.z*.914);
   if(size<.001){return vec3f(0.);}
-  let off=fract(q)-.5-(rnd.xy-.5)*.491;
+  let off=clingSite(q,rnd);
   let lean=off*vec2f(1.09,.95)/size;
   let r2=dot(lean,lean);
   let inside=(1.-smoothstep(.71,1.2,r2))*(1.-smoothstep(.931,1.,birth));
@@ -47,14 +42,17 @@ fn glassWater(q:vec2f,t:f32,film:f32,age:f32,speed:f32)->vec3f{
 // Invert the crank equation for the two times that a given point passed
 // under a blade. Restrict removal to the rubber edge, including on the first
 // sweep. Parking freezes the crank, then rain starts filling in the glass.
-fn sweptAge(p:vec2f,sc:f32,arm:vec4f)->f32 {
+fn bladePasses(p:vec2f,sc:f32,phase:f32)->vec2f {
   let r=length(p)/sc;
-  if(r<.127 || r>.761 || p.y<0.){return 20.;}
+  if(r<.127 || r>.761 || p.y<0.){return vec2f(20.);}
   let a=atan2(p.y,p.x)-.0032/max(.12,r);
-  if(a<.035 || a>1.922){return 20.;}
+  if(a<.035 || a>1.922){return vec2f(20.);}
   let out=acos(clamp(1.-(a-.042)/.936,-1.,1.))*.15915494;
-  let back=1.-out;
-  let dt=min(fract(arm.y-out),fract(arm.y-back));
+  return fract(vec2f(phase-out,phase+out));
+}
+fn sweptAge(p:vec2f,sc:f32,arm:vec4f)->f32 {
+  let crossed=bladePasses(p,sc,arm.y);
+  let dt=min(crossed.x,crossed.y);
   if(dt>arm.y+.0001){return 20.;}
   return arm.z+dt/arm.w;
 }
@@ -91,24 +89,22 @@ fn windscreen(base:vec3f,pic:texture_2d<f32>,s:sampler,uv:vec2f,arm:vec4f,config
   return light;
 }
 
-// Syrup first splats out from the point of impact. It then drains in
-// uneven ropes. Refraction and highlights follow the moving meniscus.
-fn sugarFilm(uv:vec2f,aspect:f32,t:f32)->f32{
-  let q=vec2f((uv.x-.48)*aspect,uv.y-.39);
-  let rise=smoothstep(0.,.091,t);
-  let x=q.x+.006*sin(22.*uv.y+q.x*13.);
-  let edge=.071*sin(x*15.+1.)+.051*cos(x*33.)+.026*sin(x*68.);
-  let pinch=(.5+.5*sin(x*53.+3.))*(.051+.049*sin(x*7.));
-  let fall=smoothstep(.24,1.,t);
-  let head=-.51+fall*1.65+edge-pinch*(1.+fall*2.5);
-  let width=(.22+aspect*.376)*rise;
-  let burst=width-length(q*vec2f(.91,1.42))+.1*sin(q.x*18.)*cos(q.y*23.)+.08*cos(q.x*13.+q.y*17.);
-  let centre=min(burst,q.y-head);
-  let cell=vec2f(q.x*8.,(q.y-.43*fall)*6.);
-  let rand=rainRandom(floor(cell));
-  let p=(fract(cell)-.5-(rand.xy-.5)*.42)*vec2f(1.2,.86);
-  let bead=(.12+.21*rand.z-length(p))*.14;
-  return max(centre,min(bead,burst+.15-.33*smoothstep(.7,1.,t)));
+// Count actual edge crossings since this batch hit the glass, including
+// impacts mid-sweep and blades which finished parking several seconds ago.
+fn wipedFilm(p:vec2f,sc:f32,phase:f32,turns:f32)->f32{
+  let dt=bladePasses(p,sc,phase);
+  let n=max(vec2f(0.),ceil(vec2f(turns)-dt));
+  return n.x+n.y;
+}
+
+// Syrup piles up against the sweeping rubber and leaves fine curved
+// streaks. Only the moving blade pushes a ridge ahead of itself.
+fn bladeRidge(p:vec2f,sc:f32,axis:vec2f,direction:f32)->f32{
+  let along=dot(p,axis)/sc;
+  let d=direction*(p.y*axis.x-p.x*axis.y-.0032);
+  let width=.009+.004*sin(along*89.)+.002*sin(along*179.);
+  let rib=1.-smoothstep(0.,width,abs(d-.011));
+  return rib*smoothstep(.12,.14,along)*(1.-smoothstep(.745,.763,along));
 }
 
 // Air trapped in viscous jelly. The smaller bubbles drift up through
@@ -125,23 +121,44 @@ fn sugarBubbles(p:vec2f)->vec2f{
   return vec2f(glint*.83+shell*max(0.,delta.y/r)*.28,edge*.36+shell*.29);
 }
 
-fn caramel(base:vec3f,pic:texture_2d<f32>,s:sampler,uv:vec2f,aspect:f32,dye:vec4f)->vec3f{
-  let age=1.-dye.w;
-  let h=sugarFilm(uv,aspect,age);
-  if(h<-.006){return base;}
-  let dx=sugarFilm(uv+vec2f(.002/aspect,0.),aspect,age)-h;
-  let dy=sugarFilm(uv+vec2f(0.,.002),aspect,age)-h;
-  let edge=1.-smoothstep(0.,.058,h);
-  let slope=normalize(vec3f(dx,dy,.0012))*vec3f(edge,edge,1.);
-  let scene=textureSampleLevel(pic,s,uv-slope.xy*.089,0.).rgb;
-  let p=vec2f((uv.x-.5)*aspect,uv.y-.29*age*age);
-  let q=p+vec2f(.013*sin(p.y*8.+p.x*9.),.082*cos(p.x*13.+age*.39));
-  let bubbles=sugarBubbles(q*5.+vec2f(2.,age*.35))+sugarBubbles(q*14.)*.66;
-  let ridges=sin(22.*q.x+sin(q.y*9.)+sin(16.*q.y+q.x*23.));
-  let wave=.12*ridges+.19*cos(13.*q.y+q.x*8.)+.081*sin(33.*q.y-21.*q.x);
-  let light=pow(max(0.,ridges),19.)*(.08+.09*sin(p.y*9.+3.));
-  let body=dye.rgb*(.27+.53*smoothstep(.0,.33,h)+wave)+sqrt(dye.rgb)*(.049+edge*.59);
-  let shine=pow(max(0.,dot(normalize(slope),normalize(vec3f(.17,.59,.62)))),19.);
-  let gel=body*(1.-bubbles.y)+vec3f(1.26,1.15,.99)*(shine+light+bubbles.x)+min(scene,vec3f(1.5))*(.047+.24*edge+bubbles.y*.34);
-  return mix(base,gel,.984*smoothstep(-.003,.007,h)*smoothstep(0.,.16,dye.w));
+// Sum the bead heights before differentiating: wherever two drops
+// meet there is one continuous refracting surface and a single glint.
+fn caramel(base:vec3f,pic:texture_2d<f32>,s:sampler,uv:vec2f,
+           arm:vec4f,config:vec4f,dye:vec4f,spill:vec3f)->vec4f{
+  let pane=(uv-.5)*vec2f(config.z,-1.);
+  let p=vec2f(pane.x,.083-pane.y);
+  let h=syrupThickness(p,spill.x,dye.w,spill.z);
+  let left=pane-vec2f(config.x,-.291);
+  let right=pane-vec2f(config.y,-.318);
+  let a=wipedFilm(left,1.,arm.y,spill.y);
+  let b=wipedFilm(right,.91,arm.y,spill.y);
+  let passes=a+b;
+  let crank=6.283185*arm.y;
+  let angle=.042+.936*(1.-cos(crank));
+  let axis=vec2f(cos(angle),sin(angle));
+  let direction=sign(sin(crank));
+  let driven=abs(sin(crank))*smoothstep(0.,.08,spill.y);
+  let ridge=driven*(bladeRidge(left,1.,axis,direction)+bladeRidge(right,.91,axis,direction));
+  let streaks=.5+.5*sin(select(length(left),length(right),b>a)*330.);
+  let residue=select(1.,(.055+.032*streaks)*pow(.26,max(0.,passes-1.)),passes>0.);
+  let thick=(h+ridge*min(.013,h*1.8))*residue*smoothstep(0.,.154,dye.w);
+  let size=vec2f(textureDimensions(pic));
+  let slope=vec2f(dpdx(thick),dpdy(thick))*size/vec2f(config.z,1.);
+  if(thick<.00001){return vec4f(base,0.);}
+  let n=normalize(vec3f(-slope,.98));
+  let edge=1.-n.z;
+  let bend=n.xy*vec2f(1./config.z,1.);
+  let scene=textureSampleLevel(pic,s,uv-bend*(.036+.074*edge),0.).rgb;
+  let sky=textureSampleLevel(pic,s,uv+bend*.31,0.).rgb;
+  let depth=1.-exp(-64.*thick);
+  let q=p+vec2f(spill.z+.01*sin(p.y*17.),-spill.x*.126);
+  let bubbles=(sugarBubbles(q*8.)+.56*sugarBubbles(q*21.))*depth;
+  let strip=pow(max(0.,dot(normalize(vec3f(n.xy*vec2f(.53,1.),n.z)),normalize(vec3f(-.17,-.63,.8)))),51.);
+  let pearl=pow(max(0.,dot(n,normalize(vec3f(.37,.75,.31)))),23.);
+  let pigment=dye.rgb*(.18+.44*depth+.22*n.y)+sqrt(dye.rgb)*(.039+.45*edge);
+  let body=mix(scene*(.74+.36*dye.rgb),pigment,depth);
+  let spec=vec3f(1.19,1.17,1.28)*(strip*.97+pearl*.44+bubbles.x*.76);
+  let gel=mix(body,scene,bubbles.y*.57)+spec+min(vec3f(2.),sky)*(.024+.18*edge);
+  let opacity=smoothstep(0.,.003,thick)*mix(.985,.42,step(1.,passes));
+  return vec4f(mix(base,gel,opacity),opacity*depth);
 }

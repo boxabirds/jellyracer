@@ -1649,22 +1649,22 @@ export class Interface {
       wipe.setAttribute('aria-pressed', String(game.wipers.active))
     if (
       !this.prompted &&
-      game.difficulty === 2 &&
-      this.chase.inside &&
-      !coated &&
-      game.weather.rain > 0.23 &&
+      (coated || (game.difficulty === 2 && this.chase.inside && game.weather.rain > 0.23)) &&
       mode !== 'countdown' &&
       !game.wipers.active
     ) {
       this.prompted = true
+      const prompt = coated ? 'Clear syrup' : 'Wipers'
       this.note(
         matchMedia('(any-pointer: coarse)').matches
-          ? 'Tap the wiper button'
+          ? coated
+            ? 'Tap wipers to clear syrup'
+            : 'Tap the wiper button'
           : document.documentElement.classList.contains('usingPad')
-            ? 'Wipers · click left stick'
-            : 'Wipers · press E',
+            ? prompt + ' · click left stick'
+            : prompt + ' · press E',
       )
-      this.noteUntil = game.time + 3.5
+      this.noteUntil = game.time + (coated ? 2.5 : 3.5)
     }
     const watching = game.watching
     byId('hud').classList.toggle('spectating', !!watching)

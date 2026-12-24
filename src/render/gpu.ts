@@ -29,6 +29,7 @@ export class Lighting {
   readonly motion = uniform(new T.Vector4())
   readonly heights = uniform(new T.Vector2())
   readonly syrup = uniform(new T.Vector4(0, 0, 0, 0))
+  readonly spill = uniform(new T.Vector3())
   readonly wipe = uniform(new T.Vector4(-1, 0, 0, 0))
   readonly blades = uniform(new T.Vector4())
   readonly tone = uniform(new T.Vector3(1, 1, 1))

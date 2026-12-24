@@ -30,6 +30,7 @@ import { Wake, tiles } from '../game/puddles.ts'
 import skyCode from './sky.wgsl?raw'
 import gradeCode from './grade.wgsl?raw'
 import common from './common.wgsl?raw'
+import drops from './drops.wgsl?raw'
 import glassCode from './glass.wgsl?raw'
 
 export async function initGPU(canvas: HTMLCanvasElement, fail: (message: string) => void) {
@@ -151,7 +152,7 @@ export class Stage {
     const glow = bloom(highlights as T.Node<'vec4'>, 0.265, 0.39, 0.85)
     glow.setResolutionScale(0.5)
     const grade = shader(
-      gradeCode + glassCode + common,
+      gradeCode + glassCode + drops + common,
       color,
       sampler(color),
       view.getTextureNode('depth').x,
@@ -170,6 +171,7 @@ export class Stage {
       this.light.wipe,
       this.light.blades,
       this.light.syrup,
+      this.light.spill,
       this.solarDisc,
       this.light.heights,
     )

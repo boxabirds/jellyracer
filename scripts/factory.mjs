@@ -34,6 +34,18 @@ async function open(phone) {
 async function shot(p, name) {
   if (out) await p.screenshot({ path: out + '/' + name + '.jpg', quality: 89 })
 }
+async function clearSyrup(p, phone) {
+  const start = await p.evaluate(() => [game.wipers.syrupAge, game.player.syrup, game.wipers.active])
+  assert.ok(!start[2] && start[1] > 0)
+  if (phone) await p.tap('#wipe')
+  else await p.keyboard.press('e')
+  await p.waitForFunction(
+    () => game.wipers.active && stage.light.spill.value.y > 0.14 && game.player.syrup > 0,
+  )
+  const shed = await p.evaluate(() => game.wipers.syrupAge + game.player.syrup)
+  assert.ok(shed < start[0] + start[1] - 0.13)
+  await shot(p, phone ? 'touch-wipe' : 'key-wipe')
+}
 let players = []
 try {
   players = await Promise.all([open(false), open(true)])
@@ -92,7 +104,8 @@ try {
   await a.waitForSelector('#hud.cockpit #changeView:disabled', { state: 'attached' })
   await a.keyboard.press('Tab')
   await both((p, i) => shot(p, i ? 'blockade' : 'coating'))
-  console.log('Shared fallen stack and visible syrup')
+  await clearSyrup(a, false)
+  console.log('Shared fallen stack and keyboard wipers cleared syrup')
   await b.context().setOffline(true)
   await b.waitForSelector('#connection:visible')
   await b.context().setOffline(false)
@@ -129,7 +142,10 @@ try {
   const old = await a.evaluate(() => game.tag.it)
   await both((p, i) => p.evaluate((i) => game.player.place(867, 1470 + i * 1.7, Math.PI / 2), i))
   await both((p) => p.waitForFunction((id) => game.tag.it !== id, old, { timeout: 3500 }))
-  await both((p, i) => p.evaluate((i) => game.player.place(750 + 32 * i, 1470, Math.PI / 2), i))
+  // Move apart before collecting. Swapping positions within one
+  // network tick collides with the last pose of the other driver.
+  await both((p, i) => p.evaluate((i) => game.player.place(i ? 751 : 790, 1470, Math.PI / 2), i))
+  await b.waitForFunction(() => Math.abs(game.rival.x - 790) < 1)
   await b.evaluate(() => {
     const item = game.powers.items.find((x) => x.kind === 3 && game.powers.available(x.id))
     game.player.place(item.x, item.z, item.heading)
@@ -139,8 +155,18 @@ try {
   await a.waitForFunction(() => Math.abs(game.rival.x - 751) < 1)
   await b.tap('#power3')
   await a.waitForFunction(() => game.player.frozen > 0)
-  assert.deepEqual(errors, [])
   console.log('Tag transfer and collected Ice Blast passed')
+  // Clear a second spill from the phone, in another aisle.
+  await b.evaluate(() => {
+    game.player.place(1002, 1395, Math.PI)
+    game.player.vz = 28
+  })
+  await b.waitForSelector('#hud.cockpit #wipe:visible')
+  await shot(b, 'touch-syrup')
+  await clearSyrup(b, true)
+  await b.waitForSelector('#hud:not(.cockpit) #changeView:enabled')
+  assert.deepEqual(errors, [])
+  console.log('Touch wipers cleared syrup and restored the chase camera')
 } catch (e) {
   console.log('Failure', e.message)
   for (const [i, p] of players.entries()) {

@@ -15,6 +15,7 @@ import {
   texture,
   uniform,
 } from 'three/tsl'
+import { coatTime, flavours } from '../game/works.ts'
 import { hullRadius } from '../game/harbour.ts'
 import { cars, type CarSpec } from '../game/cars.ts'
 import { random, smooth, TAU } from '../game/math.ts'
@@ -25,10 +26,12 @@ import frost from './frost.wgsl?raw'
 import common from './common.wgsl?raw'
 import { mallLight } from './mall-light.ts'
 import elastic from './elastic.wgsl?raw'
+import drops from './drops.wgsl?raw'
 import gelCode from './gel.wgsl?raw'
 import carCode from './car.wgsl?raw'
 import jetCode from './nitro.wgsl?raw'
 
+export const syrupColours = flavours.map((c) => new T.Color(c))
 const exhaustVolume = new T.BoxGeometry(0.64, 0.64, 2.24).translate(0, 0, 1.12)
 
 function livery(spec: CarSpec) {
@@ -173,7 +176,8 @@ export class Vehicle {
   body = new T.Group()
   wheels: T.Mesh[] = []
   state = uniform(new T.Vector4())
-  film = uniform(new T.Vector3())
+  film = uniform(new T.Vector4())
+  syrup = uniform(new T.Vector4(0, 0, 0, 0))
   flow = uniform(0)
   ice = uniform(0)
   tagGlow = uniform(0)
@@ -215,7 +219,7 @@ export class Vehicle {
     const gel = material(
       spec.name + ' jelly',
       shader(
-        gelCode + frost + common + mallLight,
+        gelCode + drops + frost + common + mallLight,
         positionWorld,
         cameraPosition,
         positionGeometry,
@@ -232,6 +236,7 @@ export class Vehicle {
         modelWorldMatrix,
         ...stage.sunlight.nodes,
         this.film,
+        this.syrup,
       ),
     )
     gel.transparent = true
@@ -347,7 +352,9 @@ export function syncCar(visual: Vehicle, car: Car, beads: number, tagGlow = 0) {
   ;(visual.cage.image.data as Float32Array).set(car.gel.points)
   visual.cage.needsUpdate = true
   visual.state.value.set(car.brake, car.spec.tail - 0.198, car.shift > 0.08 ? 1 : 0, car.heading)
-  visual.film.value.set(beads, car.speed, car.travelled)
+  visual.film.value.set(beads, car.speed, car.travelled, coatTime - car.syrup)
+  const tint = syrupColours[car.dye]
+  visual.syrup.value.set(tint.r, tint.g, tint.b, car.syrup / coatTime)
   visual.tagGlow.value = tagGlow
   visual.ice.value = smooth(car.frozen / 0.35)
   visual.flow.value = car.ride?.air || car.frozen ? 0 : car.nitro * Math.min(1, Math.max(0, car.speed) / 42)

@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { PerspectiveCamera } from 'three/webgpu'
+import { Chase } from '../src/render/camera.ts'
 import { crosses } from '../worker/src/room.ts'
 import type { Pose } from '../src/net/protocol.ts'
 import { Circuit } from '../src/game/circuit.ts'
@@ -161,6 +163,100 @@ test('All forklift and worker paths have clearance. A loaded pallet changes hand
   for (const p of stacks) assert.ok(chaseField.clear(p.x, p.z, 1.27))
 })
 
+test('Direct and glancing hits bounce the worker past the wing and back onto the shift', () => {
+  const i = 54,
+    time = 9
+  const start = shift(workers[i], i, time)
+  for (const offset of [-0.81, 0, 0.81]) {
+    const plant = new ProductionFloor()
+    const car = player(start.x - 2, start.z + offset)
+    car.vx = 28
+    plant.drive(car, 0, time, STEP)
+    const hit = plant.worker(i, time)
+    close(distance(start, hit), 0)
+    close(hit.y, 0)
+    assert.ok(plant.worker(i, time + 0.045).compression < -0.1)
+    const bounce = plant.worker(i, time + 0.25)
+    assert.ok(bounce.y > 1 && Math.abs(bounce.z - car.z) > 2.65)
+    if (offset) assert.equal(Math.sign(bounce.z - start.z), -Math.sign(offset))
+    let previous = hit
+    for (let f = 1; f <= 204; f++) {
+      const crew = plant.worker(i, time + f * STEP)
+      assert.ok(chaseField.clear(crew.x, crew.z, 0.85))
+      assert.ok(distance(crew, previous) < 0.32 && Math.abs(crew.y - previous.y) < 0.1)
+      previous = crew
+    }
+    close(distance(previous, shift(workers[i], i, time + 204 * STEP)), 0)
+    close(previous.compression, 0)
+    close(previous.lean, 0)
+    close(previous.y, 0)
+  }
+})
+
+test('The chase camera follows the rolling aisles and low conveyors without height steps', () => {
+  for (const [x, z, endX, endZ, minRise] of [
+    [796, 1340, 796, 1439, 1.5],
+    [891, 1192, 1021, 1192, 1.3],
+    [1170, 1322, 1079, 1322, 0.48],
+    [846, 1499, 906, 1499, 0.5],
+  ]) {
+    const car = player(x, z)
+    car.heading = Math.atan2(endX - x, z - endZ)
+    car.vx = Math.sin(car.heading) * 28
+    car.vz = -Math.cos(car.heading) * 28
+    car.speed = 28
+    const cam = new PerspectiveCamera(58, 1.66, 0.085, 1300)
+    const chase = new Chase(cam)
+    let prev = 0,
+      dy = 0,
+      peak = 0,
+      low = Infinity
+    for (let f = 0; f <= (Math.hypot(endX - x, endZ - z) * 60) / 28; f++) {
+      car.x = x + (car.vx * f) / 60
+      car.z = z + (car.vz * f) / 60
+      chase.step(car, 1 / 60, f === 0)
+      const next = cam.position.y - prev
+      if (f > 0) assert.ok(Math.abs(next) < 0.13, 'camera jump at ' + car.x)
+      if (f > 1) assert.ok(Math.abs(next - dy) < 0.025, 'camera jolt at ' + car.x)
+      dy = next
+      prev = cam.position.y
+      peak = Math.max(peak, car.elevation - floorY)
+      low = Math.min(low, prev - car.elevation)
+    }
+    assert.ok(peak > minRise)
+    if (x === 1170) assert.ok(low < 2.5 && low >= 1.69)
+  }
+})
+
+test('Reversing over a rise into a narrow aisle retracts the camera continuously', () => {
+  for (const [x, z, heading, speed, seconds] of [
+    [900, 1499, 0, -5, 5.3],
+    [885, 1491, 0, -3, 9.4],
+    [944, 1190, Math.PI / 2, -12, 4.31],
+    [1145, 1348, -Math.PI / 2, -4, 6.3],
+    [1151, 1326, -Math.PI / 2, -3, 6.75],
+    [946, 1491, 0.51, -3, 2.5],
+  ]) {
+    const car = player(x, z)
+    car.heading = heading
+    car.vx = Math.sin(heading) * speed
+    car.vz = -Math.cos(heading) * speed
+    car.speed = speed
+    const cam = new PerspectiveCamera(58, 1.66, 0.085, 1300)
+    const chase = new Chase(cam)
+    let last = 0
+    for (let f = 0; f < seconds * 60; f++) {
+      car.x = x + (car.vx * f) / 60
+      car.z = z + (car.vz * f) / 60
+      if (!floorField.clear(car.x, car.z, 1.47)) break
+      chase.step(car, 1 / 60, f === 0)
+      assert.ok(floorField.clear(cam.position.x, cam.position.z, 0.26))
+      if (f > 0) assert.ok(Math.abs(cam.position.y - last) < Math.abs(speed) * 0.007)
+      last = cam.position.y
+    }
+  }
+})
+
 test('Each span can be ridden across or rotate a stopped car about its pivot', () => {
   for (const v of vats) {
     const phase = (t: number) => (mod(t - v.dye * 0.34, 1) * Math.PI) / Math.abs(v.rate)
@@ -273,7 +369,49 @@ test('Cargo warns before releasing. A syrup hit expires, and only cars at the sa
   g.player.z = 1498
   g.player.vx = g.player.vz = 0
   for (let i = 0; i < 2 / STEP; i++) g.tick(neutral())
+  close(g.player.syrup, coatTime - 2)
+  for (let i = 0; i <= (coatTime - 2) / STEP; i++) g.tick(neutral())
   assert.equal(g.player.syrup, 0)
+})
+
+test('Wipers clear only the local car and a second open crate cannot immediately lock the camera again', () => {
+  const g = new Game()
+  g.startTag(false, true)
+  g.countdown = 0
+  g.tick(neutral())
+  const p = stacks[0]
+  g.player.place(p.x, p.z, Math.PI / 2).vx = 23
+  g.tick(neutral())
+  close(g.player.syrup, coatTime)
+  const first = g.player.syrupAt
+  g.player.x = 731
+  g.player.z = 1498
+  g.player.vx = g.player.vz = 0
+  g.rival.syrup = coatTime
+  g.wipers.toggle()
+  let ticks = 0
+  while (g.player.syrup && ticks < coatTime / STEP) {
+    g.tick(neutral())
+    ticks++
+  }
+  const elapsed = ticks * STEP
+  assert.ok(elapsed > 1.5 && elapsed < 2.2)
+  close(g.rival.syrup, coatTime - elapsed)
+  assert.ok(g.wipers.syrupTurns > 1)
+  g.tick(neutral())
+  close(g.wipers.syrupTurns, 0)
+  const strike = (id: number, at: number) => {
+    g.player.x = stacks[id].x
+    g.player.z = stacks[id].z
+    g.player.vx = 23
+    g.plant.drive(g.player, 0, at, STEP)
+    assert.ok(g.plant.topples.some((t) => t.id === id))
+  }
+  strike(3, g.railTime)
+  assert.equal(g.player.syrup, 0)
+  assert.equal(g.player.syrupAt, first)
+  strike(6, g.railTime + coatTime)
+  assert.equal(g.player.syrup, coatTime)
 })
 
 test('The race detaches at the goods door and rejoins the lift only after crossing the production gates', () => {

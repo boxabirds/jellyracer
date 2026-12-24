@@ -39,6 +39,7 @@ export class Car {
   lift = 0
   liftSpeed = 0
   syrup = 0
+  syrupAt = -Infinity
   dye = 0
   get onFloor() {
     return !this.ride && footprint(this)

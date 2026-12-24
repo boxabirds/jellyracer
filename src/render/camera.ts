@@ -3,8 +3,7 @@ import { followSky } from './aerial.ts'
 import type { Car } from '../game/physics.ts'
 import { angle, clamp, damp, smooth } from '../game/math.ts'
 import { wallDistance } from '../game/collision.ts'
-import { boomHeight } from './headroom.ts'
-import { floorField } from '../game/factory.ts'
+import { boomHeight, floorClearance, underBeam } from './headroom.ts'
 import { lines } from '../game/rail.ts'
 
 // Clip the camera boom to the first facade it would enter. The camera moves
@@ -127,14 +126,9 @@ export class Chase {
     const narrow = Math.max(0, 1.125 - camera.aspect)
     const track = smooth(speed * 2.03)
     const distance = (this.far ? 9.7 : 6.55) + speed * 0.84 + narrow * 2.7 + track * 0.59
-    let clear = clearance(car.x, car.z, s, c, distance)
-    if (car.onFloor)
-      for (let i = 1.5; i < clear; i += 0.28)
-        if (!floorField.clear(car.x - s * i, car.z + c * i, 0.65)) {
-          clear = i
-          break
-        }
-    this.arm = clear < this.arm || snap ? clear : damp(this.arm, clear, 7, dt)
+    const clear = clearance(car.x, car.z, s, c, distance)
+    if (car.onFloor) this.arm = floorClearance(car.x, car.z, -s, c, clear, dt, snap ? undefined : this.arm)
+    else this.arm = clear < this.arm || snap ? clear : damp(this.arm, clear, 7, dt)
     const lift = 1 - this.arm / distance
     this.phase += dt
     this.shake = damp(this.shake, 0, 6.91, dt)
@@ -198,7 +192,7 @@ export class Chase {
         car.x - camera.position.x,
         car.z - camera.position.z,
       )
-      camera.position.y = Math.min(camera.position.y, Math.max(1.7, ceiling - car.elevation))
+      camera.position.y = Math.max(1.7, underBeam(camera.position.y, ceiling - car.elevation))
     }
     const look = 6 - lift * 6.66 + speed * 1.32
     const advance = clamp(car.yaw * 0.887, -0.73, 0.73) * smooth(speed * 4) * (1 - car.slip)

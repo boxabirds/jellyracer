@@ -1,7 +1,7 @@
 fn film(image:texture_2d<f32>,s:sampler,depth:f32,bloomColor:vec4f,uv:vec2f,tone:vec3f,
   inverse:mat4x4f,previous:mat4x4f,lens:vec4f,car:vec4f,rival:vec4f,
   sun:vec3f,wx:vec4f,night:f32,sunMatrix:mat4x4f,sunMap:texture_2d<f32>,
-  wipe:vec4f,blades:vec4f,syrup:vec4f,disc:vec3f,heights:vec2f) -> vec4f {
+  wipe:vec4f,blades:vec4f,syrup:vec4f,spill:vec3f,disc:vec3f,heights:vec2f) -> vec4f {
   let d=length((uv-.5)*vec2f(1.05,.95));
   let clip=vec4f(uv*vec2f(2.,-2.)+vec2f(-1.,1.),depth,1.);
   let p=inverse*clip;
@@ -126,9 +126,16 @@ fn film(image:texture_2d<f32>,s:sampler,depth:f32,bloomColor:vec4f,uv:vec2f,tone
   if(!inCabin && wipe.x>.004){
     exposed=windscreen(exposed,image,s,uv,wipe,blades,wx.x,night);
   }
-  if(!inCabin && syrup.w>0.){exposed=caramel(exposed,image,s,uv,blades.z,syrup);}
+  var glowThrough=1.;
+  if(syrup.w>0.){
+    let coating=caramel(exposed,image,s,uv,wipe,blades,syrup,spill);
+    if(!inCabin){
+      exposed=coating.rgb;
+      glowThrough=1.-.91*coating.a;
+    }
+  }
   let vignette=1.-smoothstep(.19,.74,d)*.27;
-  let hdr=max(vec3f(0.),(exposed+bloomColor.rgb)*vignette*tone);
+  let hdr=max(vec3f(0.),(exposed+bloomColor.rgb*glowThrough)*vignette*tone);
   let x=hdr*.81;
   let y=(x*(2.51*x+.03))/(x*(2.43*x+.59)+.14);
   let l=dot(y,vec3f(.21,.72,.07));

@@ -769,7 +769,13 @@ export class Game {
       return
     }
     this.weather.tick(dt)
-    this.wipers.tick(dt, this.weather.rain * (1 - this.roof(player)), this.difficulty === 2, player.speed)
+    this.wipers.tick(
+      dt,
+      this.weather.rain * (1 - this.roof(player)),
+      this.difficulty === 2,
+      player.speed,
+      player.syrup > 0,
+    )
     const wet = this.weather.water,
       online = this.online
     if (this.mode === 'countdown') {
@@ -856,7 +862,7 @@ export class Game {
     }
     for (const car of this.drivers) {
       if (online && car !== player) continue
-      car.syrup = Math.max(0, car.syrup - dt)
+      car.syrup = Math.max(0, car.syrup - dt - (car === player ? this.wipers.cleared : 0))
       if (car.onFloor || car.ride?.track.candy || car.lift) {
         const slot = car === player ? this.slot : this.opponents.find((o) => o.car === car)!.slot
         this.plant.drive(car, slot, this.railTime, dt)

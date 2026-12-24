@@ -317,6 +317,47 @@ try {
     assert.ok(rivals.includes(9) && rivals.includes(-6))
     assert.ok(result.finish > 45)
     console.log(name, 'finished in', result.finish.toFixed(2), 's')
+    if (!outside && !cockpit && !software) {
+      // The simulated worker kept moving even when the render batches
+      // dropped the character. Check the actual instances across a hit.
+      await page.evaluate(async () => {
+        game.startTag(false, true)
+        game.mode = 'race'
+        game.timer = 9
+        const i = 54,
+          worker = game.plant.worker(i, game.timer)
+        const driver = game.player
+        driver.place(worker.x - 2, worker.z, Math.PI / 2)
+        driver.vx = driver.speed = 28
+        game.plant.drive(driver, 0, game.timer, 1 / 120)
+        game.onEvent('reset', 1)
+        const batches = []
+        stage.scene.traverse((m) => {
+          if (m.geometry?.attributes.expression) batches.push(m)
+        })
+        for (let frame = 0; frame <= 30; frame++) {
+          game.time += 1 / 60
+          game.timer = 9 + frame / 60
+          driver.x = worker.x - 2 + (frame * 28) / 60
+          window.sample()
+          const q = game.plant.worker(i, game.timer)
+          const visible = new Set()
+          for (const mesh of batches) {
+            if (!mesh.visible) continue
+            const m = mesh.instanceMatrix.array
+            for (let k = 0; k < mesh.active; k++) {
+              if (Math.hypot(m[k * 16 + 12] - q.x, m[k * 16 + 14] - q.z) > 0.002) continue
+              if (mesh.geometry.attributes.syrup.getW(k) > 0.98)
+                visible.add(mesh.name === 'Crew helmets' ? 'helmet' : 'body')
+            }
+          }
+          if (visible.size !== 2) throw Error('Missing crew member or helmet at impact frame ' + frame)
+          await stage.renderer.backend.device.queue.onSubmittedWorkDone()
+        }
+      })
+      console.log('Worker and helmet stayed visible through impact')
+      assert.deepEqual(errors, [])
+    }
     await page.close()
   }
 } finally {

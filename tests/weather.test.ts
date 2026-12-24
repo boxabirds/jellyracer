@@ -50,6 +50,41 @@ test('Pro keeps the rain on the glass until wipers are explicitly switched on', 
   w.reset()
   assert.ok(!w.active && w.travel === 0)
 })
+test('Only blade travel after impact clears syrup, even when switched off halfway through a sweep', () => {
+  const w = new Wipers()
+  const dt = 1 / 120
+  w.toggle()
+  for (let i = 0; i < 215; i++) w.tick(dt, 0, true, 25)
+  assert.ok(w.travel > 1 && w.phase > 0 && w.phase < 0.5)
+  const before = w.phase
+  let cleaned = 0
+  for (let i = 0; i < 15; i++) {
+    w.tick(dt, 0, true, 25, true)
+    cleaned += w.cleared
+  }
+  assert.ok(Math.abs(w.phase - before - w.syrupTurns) < 0.00001)
+  w.toggle()
+  for (let i = 0; i < 2 / dt && w.phase > 0; i++) {
+    w.tick(dt, 0, true, 25, true)
+    cleaned += w.cleared
+  }
+  assert.equal(w.phase, 0)
+  assert.ok(cleaned > 1 && cleaned < 2.25)
+  assert.ok(Math.abs(1 - before - w.syrupTurns) < 0.00001)
+  const parked = w.syrupTurns
+  w.tick(dt, 0, true, 25, true)
+  assert.equal(w.cleared, 0)
+  assert.equal(parked, w.syrupTurns)
+  w.tick(dt, 0, true, 25)
+  assert.equal(w.syrupTurns, 0)
+  assert.equal(w.syrupAge, 0)
+  w.tick(dt, 0, true, 25, true)
+  assert.equal(w.syrupTurns, 0)
+  assert.equal(w.syrupAge, dt)
+  w.reset()
+  assert.equal(w.syrupAge, 0)
+})
+
 test('weather off dries the surface and does not stop the sun changing sides', () => {
   const w = new Weather()
   assert.ok(w.enabled)
