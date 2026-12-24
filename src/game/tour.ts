@@ -16,7 +16,7 @@ export const stops = [
   { name: 'Jelly Bay', x: 360, z: -142 },
 ]
 
-const nodes: XZ[] = [...stops, ...junctions]
+const cityNodes: XZ[] = [...stops, ...junctions]
 for (const { x, z } of plazas) {
   for (const [dx, dz] of [
     [1, 0],
@@ -24,7 +24,7 @@ for (const { x, z } of plazas) {
     [0, 1],
     [0, -1],
   ]) {
-    nodes.push({ x: x + dx * 60, z: z + dz * 60 }, { x: x + dx * 27, z: z + dz * 27 })
+    cityNodes.push({ x: x + dx * 60, z: z + dz * 60 }, { x: x + dx * 27, z: z + dz * 27 })
   }
 }
 function clear(a: XZ, b: XZ, d: number, padding: number, field?: ObstacleField) {
@@ -38,19 +38,29 @@ function clear(a: XZ, b: XZ, d: number, padding: number, field?: ObstacleField) 
     }
   return true
 }
-function graph(field?: ObstacleField) {
-  const edges = nodes.map((a) =>
-    nodes.flatMap((b, i) => {
+function graph(field?: ObstacleField, points = cityNodes) {
+  const edges = points.map((a) =>
+    points.flatMap((b, i) => {
       const d = distance(a, b)
       return d > 0.01 && d <= 158 && clear(a, b, d, 2.25, field) ? [{ i, d }] : []
     }),
   )
-  return { field, edges, routes: stops.map((_, id) => fromStop(id, edges)) }
+  return {
+    field,
+    edges,
+    points,
+    routes: points === cityNodes ? stops.map((_, id) => fromStop(id, edges)) : [],
+  }
 }
 
 // Shortest routes back to each destination are computed once. While driving,
 // only the first connection from the car to a visible node has to change.
-function fromStop(id: number | XZ, edges: { i: number; d: number }[][], field?: ObstacleField) {
+function fromStop(
+  id: number | XZ,
+  edges: { i: number; d: number }[][],
+  field?: ObstacleField,
+  nodes: XZ[] = cityNodes,
+) {
   const cost = nodes.map(() => Infinity)
   const next = nodes.map(() => -1)
   const pending = new Set<number>()
@@ -94,6 +104,7 @@ function connect(
   margins: number[],
   destination?: XZ,
 ) {
+  const nodes = map.points
   let best = -1,
     total = Infinity
   for (const padding of margins) {
@@ -152,15 +163,15 @@ export class Tour {
   path: XZ[] = []
   private updated = -1
   private map = basic
-  bind(field: ObstacleField) {
-    this.map = graph(field)
+  bind(field: ObstacleField, points = cityNodes) {
+    this.map = graph(field, points)
   }
   route(start: XZ, id: number, wide = false) {
     return routeTo(start, id, this.map, wide)
   }
   approach(destination: XZ) {
     const map = this.map
-    const plan = fromStop(destination, map.edges, map.field)
+    const plan = fromStop(destination, map.edges, map.field, map.points)
     return (start: XZ) => connect(start, plan, map, [2.5, 1.68, 0.86, 0.21], destination)
   }
   clear(a: XZ, b: XZ, padding = 1.68) {

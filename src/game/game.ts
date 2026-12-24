@@ -1,4 +1,4 @@
-import { entrances, railroadTrack, railRace, stationEntry, stationExit } from './skyway.ts'
+import { candyTrack, entrances, railroadTrack, railRace, stationEntry, stationExit } from './skyway.ts'
 import { RaceTiming, type Gap } from './timing.ts'
 import {
   tagBarriers,
@@ -21,10 +21,11 @@ import { cars } from './cars.ts'
 import { Circuit, grid, Pilot, Progress, courses } from './circuit.ts'
 import { attach, advanceScore, recoverSky, skyContact } from './ride.ts'
 import { hitCars, hitCity, foundations, ObstacleField } from './collision.ts'
-import { clamp, distance, mod } from './math.ts'
+import { angle, clamp, distance, mod } from './math.ts'
 import { brakeToStop, Car, neutral, STEP, type Controls } from './physics.ts'
 import { Weather } from './weather.ts'
-import { mallRoof } from './mall.ts'
+import { ProductionFloor, floorField, chaseField } from './factory.ts'
+import { aisleNodes, liftMouth } from './works.ts'
 import { Wipers } from './wipers.ts'
 import { Nitro } from './nitro.ts'
 import { icePose } from './ice.ts'
@@ -103,8 +104,43 @@ export class Game {
   rivalStuck = 0
   tag?: TagState
   mallOnly = false
+  factoryOnly = false
+  plant = new ProductionFloor()
+  private plantSource?: ProductionFloor['topples']
   private tagCity?: ObstacleField
   private tagTour?: Tour
+  private shopTour?: Tour
+  private aisles() {
+    if (!this.shopTour) {
+      this.shopTour = new Tour()
+      this.shopTour.bind(chaseField, aisleNodes)
+    }
+    return this.shopTour
+  }
+  private toLift?: ReturnType<Tour['approach']>
+  private aisleUpdate = -1
+  // Keep pinned city stops intact. Offer an aisle-by-aisle way back
+  // to the road when exploring an unmarked part of the factory.
+  get liftPath() {
+    const car = this.viewCar
+    if (!car.onFloor || this.tag || this.racing) return []
+    const floor = this.aisles()
+    if (
+      this.time - this.aisleUpdate > 0.15 ||
+      this.time < this.aisleUpdate ||
+      !floor.path.length ||
+      distance(floor.path[0], car) > 4
+    ) {
+      this.toLift ??= floor.approach({ x: liftMouth.x + 11, z: liftMouth.z })
+      const crossing = Math.abs(car.z - liftMouth.z) < 8.4 && car.x >= liftMouth.x && car.x < 932
+      const path = crossing ? [{ x: car.x, z: car.z }] : this.toLift(car)
+      if (path.length > 2 && distance(path[1], car) < 6 && floor.clear(car, path[2], 1.42)) path.splice(1, 1)
+      path.push(liftMouth)
+      floor.path = path
+      this.aisleUpdate = this.time
+    }
+    return floor.path
+  }
   private tagContacts = new Contacts()
   private tagPilots: TagPilot[] = []
   online?: Duel
@@ -279,7 +315,8 @@ export class Game {
   park() {
     this.tag = undefined
     this.tagCity = this.tagTour = undefined
-    this.mallOnly = false
+    this.mallOnly = this.factoryOnly = false
+    this.plant = new ProductionFloor()
     this.nitro = new Nitro()
     this.powers = new PowerField()
     this.rejoin.reset()
@@ -296,33 +333,38 @@ export class Game {
   start(race: boolean, online?: Duel) {
     this.grid(online ? !online.room.roam : race, online)
   }
-  startTag(mallOnly = false) {
-    this.grid(true, undefined, true, mallOnly)
+  startTag(mallOnly = false, factoryOnly = false) {
+    this.grid(true, undefined, true, mallOnly, factoryOnly)
   }
   restart() {
     if (this.online || !(this.racing || this.mode === 'roam')) return
-    this.grid(this.racing, undefined, !!this.tag, this.mallOnly)
+    this.grid(this.racing, undefined, !!this.tag, this.mallOnly, this.factoryOnly)
   }
   private grid(
     race: boolean,
     online?: Duel,
     tagging = !!online?.room.tag,
     mallOnly = !!online?.room.mallOnly,
+    factoryOnly = !!online?.room.factoryOnly,
   ) {
-    this.mallOnly = tagging && mallOnly
+    this.factoryOnly = tagging && factoryOnly
+    this.plant = new ProductionFloor()
+    this.mallOnly = tagging && !factoryOnly && mallOnly
     this.tag = tagging
       ? (online?.room.chase ?? newTag(this.tag && this.mode === 'results' ? this.tag.it : 0))
       : undefined
-    this.tagCity = tagging
-      ? new ObstacleField([
-          ...(this.obstacles?.objects ?? foundations),
-          ...(this.mallOnly ? mallBarriers : tagBarriers),
-        ])
-      : undefined
+    this.tagCity = this.factoryOnly
+      ? chaseField
+      : tagging
+        ? new ObstacleField([
+            ...(this.obstacles?.objects ?? foundations),
+            ...(this.mallOnly ? mallBarriers : tagBarriers),
+          ])
+        : undefined
     this.tagTour = undefined
     if (this.tagCity && !online) {
-      this.tagTour = new Tour()
-      this.tagTour.bind(this.tagCity)
+      this.tagTour = this.factoryOnly ? this.aisles() : new Tour()
+      if (!this.factoryOnly) this.tagTour.bind(this.tagCity)
     }
     this.tagContacts = new Contacts()
     this.tagPilots = []
@@ -347,7 +389,14 @@ export class Game {
     this.wipers.reset()
     this.paused = false
     this.route(this.course, tagging ? 1 : online ? online.room.rounds : race ? this.rounds : 1)
-    this.powers = new PowerField(this.circuit, this.difficulty, !race, tagging, this.mallOnly)
+    this.powers = new PowerField(
+      this.circuit,
+      this.difficulty,
+      !race,
+      tagging,
+      this.mallOnly,
+      this.factoryOnly,
+    )
     this.powers.onBlast = (burst) => this.onEvent('ice', burst.hits, burst.owner)
     this.weather.begin(online?.room.start)
     this.crowd = new Crowd(true)
@@ -383,8 +432,10 @@ export class Game {
     this.syncGrid()
     if (this.tag) {
       const seats = online ? occupied(online.room) : [0, ...this.soloRivals.map((bot) => bot.slot)]
-      this.drivers.forEach((car, i) => tagGrid(car, seats, this.tag!.it, seats[i], this.mallOnly))
-      this.tagPilots = this.soloRivals.map((bot) => new TagPilot(bot, this.mallOnly))
+      this.drivers.forEach((car, i) =>
+        tagGrid(car, seats, this.tag!.it, seats[i], this.mallOnly, this.factoryOnly),
+      )
+      this.tagPilots = this.soloRivals.map((bot) => new TagPilot(bot, this.mallOnly, this.factoryOnly))
     }
     if (online?.recovery) {
       online.restore(this.player, this.lap)
@@ -457,7 +508,7 @@ export class Game {
     this.nitro.interrupt(this.player)
     this.onEvent('finish', +this.wonGame)
     for (const car of this.drivers) {
-      car.nitro = car.frozen = 0
+      car.nitro = car.frozen = car.syrup = car.lift = car.liftSpeed = 0
       car.gel.rigid = false
       car.vx = car.vz = car.speed = car.lateral = car.yaw = car.slip = car.brake = 0
       if (car.ride) car.ride.du = car.ride.v = 0
@@ -470,8 +521,38 @@ export class Game {
     const human = car === this.player
     const lap = bot?.lap ?? (human ? this.lap : this.aiLap)
     if (!car.ride) {
-      car.step(input, wet * (1 - this.roof(car)), dt)
+      if (car.lift > 0) {
+        car.x += car.vx * dt
+        car.z += car.vz * dt
+        car.pitch = clamp(car.liftSpeed * 0.012, -0.14, 0.14)
+        car.freeFlight(input, dt)
+      } else car.step(input, wet * (1 - this.roof(car)), dt)
       if (this.tag) return
+      if (car.onFloor) {
+        const floor = candyTrack.production!
+        const lift = candyTrack.at(floor.lift).pos
+        const along = car.x - lift.x,
+          side = lift.z - car.z
+        const racingHere = this.racing && lap.circuit.track === candyTrack
+        if (
+          along <= floor.lift - floor.exit &&
+          along > 0 &&
+          Math.abs(side) < 8.4 &&
+          car.vx < -0.3 &&
+          (!racingHere || lap.goal.s >= floor.lift)
+        ) {
+          // Carry the approach pose into the curving ramp, including a
+          // slide. Its first 16 metres are still flat on the shop floor.
+          const du = -car.vz,
+            yaw = angle(car.heading + Math.PI / 2)
+          const r = attach(car, floor.lift - along, side, -car.vx, candyTrack)
+          r.u = side
+          r.du = du
+          r.yaw = yaw
+          r.pose(car)
+        }
+        return
+      }
       // Each entrance is a one-way joint. Carry forward and sideways
       // momentum across it, even if the selected course goes elsewhere.
       for (const track of entrances) {
@@ -496,6 +577,12 @@ export class Game {
     const r = car.ride
     const falling = r.air
     const landed = r.drive(car, input, wet, this.difficulty, dt)
+    if (r.track.onFloor(r.s) && !r.air && !r.jump) {
+      // The production floor is shared by Tag, Free Roam and Sugar Rush.
+      // Beyond the shutter there are no invisible edges on the painted line.
+      car.ride = undefined
+      return
+    }
     if (r.track.railroad) r.windmill(car, this.railTime)
     if (r.track.railroad && r.train(car, this.railTime)) {
       if (bot) bot.avoidTracks = true
@@ -648,7 +735,7 @@ export class Game {
     for (let i = 0; i < steps; i++) this.advance(input, dt / steps)
   }
   roof(car: Car) {
-    return car.ride?.tube ?? mallRoof(car.x, car.z)
+    return car.shelter
   }
   private advance(input: Controls, dt: number) {
     this.time += dt
@@ -763,6 +850,18 @@ export class Game {
     this.nitro.tick(player, dt)
     this.drive(player, input, wet, dt)
     if (this.out) return
+    if (online?.room.topples && this.plantSource !== online.room.topples) {
+      this.plant.sync(online.room.topples, this.timer)
+      this.plantSource = online.room.topples
+    }
+    for (const car of this.drivers) {
+      if (online && car !== player) continue
+      car.syrup = Math.max(0, car.syrup - dt)
+      if (car.onFloor || car.ride?.track.candy || car.lift) {
+        const slot = car === player ? this.slot : this.opponents.find((o) => o.car === car)!.slot
+        this.plant.drive(car, slot, this.railTime, dt)
+      }
+    }
     const pickup = this.powers.pickup(player, this.mode === 'roam' || !!this.tag)
     if (pickup) {
       online?.publish(player, this.lap, input, true, { take: pickup.id })
@@ -780,6 +879,7 @@ export class Game {
           )
             this.onEvent('tag', this.tag.it, this.tagCar)
         }
+        if ((a.lift || b.lift) && Math.abs(a.elevation - b.elevation) > 1.55) continue
         const collision = a.ride || b.ride ? skyContact(a, b) : hitCars(a, b, dt)
         const local = a === player || b === player
         if (collision > 2 && (local || distance(a, player) < 12))
@@ -798,7 +898,11 @@ export class Game {
         entry.announced = true
         this.onEvent('splash', entry.speed, car)
       }
-      const hit = car.ride ? 0 : hitCity(car, this.tagCity ?? this.obstacles, dt)
+      const hit = car.ride
+        ? 0
+        : car.onFloor
+          ? hitCity(car, floorField, dt, false)
+          : hitCity(car, this.tagCity ?? this.obstacles, dt)
       if (hit > 2 && (car === player || distance(player, car) < 12))
         this.onEvent('impact', hit * (car === player ? 1 : 0.47), car)
     }
@@ -837,7 +941,7 @@ export class Game {
         this.finish()
         return
       }
-      this.rejoin.update(this.lap, player, this.tour, this.timer)
+      this.rejoin.update(this.lap, player, player.onFloor ? this.aisles() : this.tour, this.timer)
       online?.publish(player, this.lap, input, passed)
       if (passed) {
         if (this.lap.finish) {
@@ -861,7 +965,7 @@ export class Game {
         online?.publish(player, this.lap, input)
         return
       }
-      const stop = player.ride ? -1 : this.tour.tick(player, this.time)
+      const stop = player.ride || player.onFloor ? -1 : this.tour.tick(player, this.time)
       if (stop >= 0) this.onEvent('star', stop)
       this.roamingDistance += player.groundSpeed * dt
       if (online) {

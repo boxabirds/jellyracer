@@ -8,7 +8,7 @@ Race a translucent jelly car through neon streets, up a skyscraper and out into 
 
 Choose one of four cars and race [**Mochi, Tora and Sumi**](docs/drivers-guide.md#meet-your-rivals) over **1–10 continuous laps**. All three rivals use nitro and collect power-ups. Mochi saves glue for corners, Tora sprints on straights and Sumi changes lanes for bottles to defend a lead. All three get quicker as you move from Cruise to Sport to Pro. The first driver to complete the full distance wins.
 
-**[Play Tag](https://jellyracer.away.software/?mode=tag)** across the city, or choose [Mochi Mall only](https://jellyracer.away.software/?mode=tag&area=mall) for a close chase through the shops. Collect Glue, Oil, Smoke and Ice Blast to help you chase or escape. The glowing driver is IT. Bump another car to pass it on, then use the three-second head start to get away. Whoever is IT after three minutes loses. Play solo against the three rivals or invite friends.
+**[Play Tag](https://jellyracer.away.software/?mode=tag)** across the city, through [Mochi Mall](https://jellyracer.away.software/?mode=tag&area=mall) or inside [Candyworks](https://jellyracer.away.software/?mode=tag&area=factory&car=ramune). In the factory, topple a stack of crates across an aisle to block the chaser. Escape over a bubbling vat on a rotating bridge or jump the gap at speed. Collect Glue, Oil, Smoke and Ice Blast to help you chase or escape. The glowing driver is IT. Bump another car to pass it on, then use the three-second head start to get away. Whoever is IT after three minutes loses. Play solo against the three rivals or invite friends.
 
 For **2–4 players**, select **Play against a friend** and choose **Host race**, **Host Tag** or **Free roam**. Share the link or six-digit room code. In Free Roam you can join friends mid-drive, explore separate districts and find each other on the city map. **Recent games** takes you back to the same room. If everyone loses connection, keep your tabs open. The game retries automatically and holds the room for five minutes.
 
@@ -34,7 +34,7 @@ Click a circuit to open it in the garage. Press **Space** to race or **F** to ex
 | --- | ---: | --- |
 | [Neon Loop](https://jellyracer.away.software/?map=neon) | 1.82 km | A short city sprint with a sharp first right |
 | [Harbour Run](https://jellyracer.away.software/?map=harbour) | 3.02 km | Long straights by the waterfront |
-| [Sugar Rush](https://jellyracer.away.software/?map=sugar) | 4.52–4.60 km | Race through [Candyworks factory](docs/drivers-guide.md#sugar-rush-at-candyworks) on one of two conveyor belts, then climb 100 m above Nova City |
+| [Sugar Rush](https://jellyracer.away.software/?map=sugar) | 5.45–5.53 km | Dodge forklifts, jump the syrup vat and choose a conveyor in [Candyworks](docs/drivers-guide.md#sugar-rush-at-candyworks) before climbing 100 m above Nova City |
 | [Skyline Rush](https://jellyracer.away.software/?map=skyline) | 4.85 km | Vertical loops, barrel rolls and a tunnel through a hotel |
 | [Mall Chase](https://jellyracer.away.software/?map=mall) | 2.52 km | The only race through Mochi Mall, with stacks of shoppers to dodge |
 | [Spire Dive](https://jellyracer.away.software/?map=spire) | 4.74 km | A spiral climb and a rooftop jump into a tunnel |

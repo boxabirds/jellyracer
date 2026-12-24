@@ -1,6 +1,7 @@
 import { arcade } from './mall.ts'
 import { northPier } from './map.ts'
 import { entrances } from './skyway.ts'
+import { feed } from './candy.ts'
 import type { Car } from './physics.ts'
 import { angle, clamp } from './math.ts'
 
@@ -60,16 +61,24 @@ export function changeIt(state: TagState, slot: number, time: number, leaving = 
 
 // Stagger cars on the first straight. The chaser is last, with a
 // clear view of the runners. Slots need not be consecutive online.
-export function tagGrid(car: Car, slots: number[], it: number, slot: number, mallOnly = false) {
+export function tagGrid(
+  car: Car,
+  slots: number[],
+  it: number,
+  slot: number,
+  mallOnly = false,
+  factoryOnly = false,
+) {
   const seat = (slots.indexOf(slot) - slots.indexOf(it) + slots.length) % slots.length
   const x = [-1.9, 1.9, -4.8, 4.8][seat],
     z = [23, 5, -9, -22][seat]
+  if (factoryOnly) return car.place(768 - z, feed + x, Math.PI / 2)
   return car.place(x + (mallOnly ? arcade.middle : 0), z + (mallOnly ? arcade.front - 44 : 0), 0)
 }
 
-export type Bumper = { x: number; z: number; heading: number; half: number }
+export type Bumper = { y?: number; x: number; z: number; heading: number; half: number }
 export function bumper(car: Car): Bumper {
-  return { x: car.x, z: car.z, heading: car.heading, half: car.spec.half }
+  return { x: car.x, y: car.elevation, z: car.z, heading: car.heading, half: car.spec.half }
 }
 
 // Match the three circles used by hitCars. A transfer needs real contact
@@ -77,7 +86,7 @@ export function bumper(car: Car): Bumper {
 export function touching(a: Bumper, b: Bumper, tolerance = 0) {
   const dx = a.x - b.x,
     dz = a.z - b.z
-  if (Math.abs(dx) > 6 || Math.abs(dz) > 6) return false
+  if (Math.abs(dx) > 6 || Math.abs(dz) > 6 || Math.abs((a.y ?? 0) - (b.y ?? 0)) > 1.55) return false
   const ax = Math.sin(a.heading) * (a.half - 0.93),
     az = -Math.cos(a.heading) * (a.half - 0.93)
   const bx = Math.sin(b.heading) * (b.half - 0.93),
@@ -117,6 +126,7 @@ function interpolate(a: Sample, b: Sample, at: number): Bumper {
   const mix = clamp((at - a.at) / Math.max(1, b.at - a.at))
   return {
     x: a.x + (b.x - a.x) * mix,
+    y: (a.y ?? 0) + ((b.y ?? 0) - (a.y ?? 0)) * mix,
     z: a.z + (b.z - a.z) * mix,
     heading: a.heading + angle(b.heading - a.heading) * mix,
     half: b.half,

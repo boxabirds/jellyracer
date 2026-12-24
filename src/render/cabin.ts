@@ -25,9 +25,11 @@ import {
 import type { Stage } from './stage.ts'
 import { Batch, sculta, type Palette } from './mesh.ts'
 import type { Game } from '../game/game.ts'
+import { flavours, coatTime } from '../game/works.ts'
 import { clamp } from '../game/math.ts'
 import finish from './cabin.wgsl?raw'
 
+const dyes = flavours.map((c) => new T.Color(c))
 const paint: Palette = {
   rubber: ['#181620', 0],
   obsidian: ['#0b0914', 0],
@@ -240,8 +242,13 @@ export async function makeCabin(stage: Stage) {
   ) {
     root.visible = visible
     light.wipe.value.set(-1, 0, 0, 0)
+    light.syrup.value.w = 0
     if (!visible) return
     const { viewCar: car, time, wipers } = game
+    if (car.syrup > 0) {
+      const c = dyes[car.dye]
+      light.syrup.value.set(c.r, c.g, c.b, car.syrup / coatTime)
+    }
     root.quaternion.copy(camera.quaternion)
     root.position.copy(camera.position)
     const aspect = camera.aspect

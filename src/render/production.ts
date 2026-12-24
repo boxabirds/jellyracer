@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import { belts, factory, feed } from '../game/candy.ts'
+import { belts, factory, splitZ } from '../game/candy.ts'
 import { lines, pitch, die, shaft, type Line, type Pose } from '../game/moulds.ts'
 import { smooth, TAU } from '../game/math.ts'
 import type { Builder, InSight } from './candyworks.ts'
@@ -27,7 +27,7 @@ function machinery(add: Builder, line: Line) {
     for (const s of sides) {
       d.box(0, y - 1.87, s * 3.15, 6.24, 0.25, 0.36, colour, 1.97)
       d.box(0, y - 0.34, s * 3.15, 6.24, 0.5, 0.38, vanilla, 0.55)
-      if (segment % 3 === 1) {
+      if (segment % 3 === 1 && y < 24) {
         d.post(0, (y + floor) * 0.5 - 1, s * 2.53, 0.38, y - floor, grape, -2)
         d.post(0, floor + 0.61, s * 2.53, 0.61, 1.26, copper, -2)
       }
@@ -72,7 +72,7 @@ function machinery(add: Builder, line: Line) {
   add(d, 'Gummy moulding line', DETAILS)
 }
 
-export const mixer = { x: 895, z: feed, r: 8.33, h: 27.2 }
+export const mixer = { x: 895, z: splitZ, r: 8.33, h: 27.2 }
 
 // Counter-rotating sugar wheels above the kettle in the middle of the
 // fork. The teeth are offset by half a pitch and the shafts feed a whisk.

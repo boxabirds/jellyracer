@@ -13,6 +13,17 @@ import {
   type Pickup,
 } from '../../src/game/pickups.ts'
 import { insideMall } from '../../src/game/mall.ts'
+import {
+  coatTime,
+  flavours,
+  floorPoint,
+  floorY,
+  resetAfter,
+  rollHeight,
+  stackContact,
+  tippedAt,
+} from '../../src/game/works.ts'
+import type { FactoryPose } from '../../src/net/protocol.ts'
 import { inCity } from '../../src/game/map.ts'
 import { onFork, beltVelocity } from '../../src/game/candy.ts'
 import { deckHalfWidth, deckSpeedLimit, trackFor, onTrack } from '../../src/game/skyway.ts'
@@ -93,6 +104,7 @@ function rulesFrom(url: URL): Rules {
   return {
     ...(roam ? { roam } : tag ? { tag } : {}),
     ...(tag && url.searchParams.get('area') === 'mall' ? { mallOnly: true } : {}),
+    ...(tag && url.searchParams.get('area') === 'factory' ? { factoryOnly: true } : {}),
     course: roam || tag ? 0 : choice('course', courses.length),
     lighting: choice('lighting', lightingModes.length),
     weather: choice('weather', climates.length),
@@ -112,7 +124,21 @@ function openRoom(rules: Rules): Room {
     gates: Array(MAX_DRIVERS).fill(0),
   }
 }
-function validPose(p: unknown, circuit: Circuit, car: number, nitro = 0): p is Pose {
+function validPlant(value: unknown): value is FactoryPose {
+  return (
+    Array.isArray(value) &&
+    value.length === 3 &&
+    value.every(Number.isFinite) &&
+    value[0] >= 0 &&
+    value[0] < 8 &&
+    value[1] >= 0 &&
+    value[1] <= coatTime &&
+    Number.isInteger(value[2]) &&
+    value[2] >= 0 &&
+    value[2] < flavours.length
+  )
+}
+function validPose(p: unknown, circuit: Circuit, car: number, nitro = 0, factory = false): p is Pose {
   if (!Array.isArray(p) || !p.every(Number.isFinite)) return false
   const skyway = p.length === 25 ? trackFor(p[24]) : circuit.track
   const skyline = !!skyway
@@ -153,9 +179,10 @@ function validPose(p: unknown, circuit: Circuit, car: number, nitro = 0): p is P
   const position = { x: p[0], z: p[1] }
   const local = p.length !== 14 && skyway ? skyway.approach.toLocal(position) : position
   return (
-    Math.abs(local.x) <
-      (skyway?.railroad ? 1900 : skyway?.alpine ? 1650 : skyway?.candy ? 1320 : skyline ? 755 : 600) &&
-    Math.abs(local.z) < (skyway?.alpine ? 2800 : skyway?.railroad ? 1850 : skyline ? 1750 : 650) &&
+    ((factory && p.length === 14 && floorPoint(p[0], p[1])) ||
+      (Math.abs(local.x) <
+        (skyway?.railroad ? 1900 : skyway?.alpine ? 1650 : skyway?.candy ? 1320 : skyline ? 755 : 600) &&
+        Math.abs(local.z) < (skyway?.alpine ? 2800 : skyway?.railroad ? 1850 : skyline ? 1750 : 650))) &&
     Math.abs(p[2]) < 100000 &&
     Math.hypot(p[3], p[4]) < limit &&
     Math.abs(p[5]) < 20 &&
@@ -190,6 +217,7 @@ export function crosses(route: Circuit, next: number, pose: Pose, elapsed: numbe
   if (
     skyway &&
     gate.s > skyway.entry &&
+    !(skyway.onFloor(gate.s) && pose.length === 14) &&
     (gate.s < skyway.exit || (gate.s === skyway.exit && pose[23] === 4))
   ) {
     return (
@@ -219,6 +247,7 @@ export class RaceRoom {
   private timing = new RaceTiming()
   private contacts = new TagContacts()
   private poses: (Pose | undefined)[] = []
+  private floorLift: (number | undefined)[] = []
   private protectedUntil: number[] = []
   private kits: Inventory[] = Array.from({ length: MAX_DRIVERS }, loadout)
   private tickets: (string | undefined)[] = []
@@ -523,18 +552,20 @@ export class RaceRoom {
       }
       this.order = new RaceOrder()
       this.timing = new RaceTiming()
+      delete room.topples
       delete room.gaps
       delete room.offTrack
       delete room.retired
       room.gates.fill(0)
       this.last.fill(0)
       this.poses = []
+      this.floorLift = []
       this.receipts = []
       this.nitroReadyAt = []
       this.splits = []
       this.protectedUntil = []
       this.kits = Array.from({ length: MAX_DRIVERS }, loadout)
-      this.pickups = layout(this.circuit, room.pace, room.roam, room.tag, room.mallOnly)
+      this.pickups = layout(this.circuit, room.pace, room.roam, room.tag, room.mallOnly, room.factoryOnly)
     }
     this.broadcast()
   }
@@ -572,10 +603,17 @@ export class RaceRoom {
       return
     }
     if (data?.type === 'area' && room.tag && mayConfigure && !room.players[slot]!.ready) {
-      if (typeof data.mallOnly !== 'boolean' || data.mallOnly === !!room.mallOnly) return
+      if (
+        typeof data.mallOnly !== 'boolean' ||
+        (data.factoryOnly !== undefined && typeof data.factoryOnly !== 'boolean') ||
+        (data.mallOnly && data.factoryOnly)
+      )
+        return
+      if (data.mallOnly === !!room.mallOnly && !!data.factoryOnly === !!room.factoryOnly) return
       room.mallOnly = data.mallOnly
-      const { course, lighting, pace, weather, rounds, tag, mallOnly } = room
-      this.rules = { course, lighting, pace, weather, rounds, tag, mallOnly }
+      room.factoryOnly = !!data.factoryOnly
+      const { course, lighting, pace, weather, rounds, tag, mallOnly, factoryOnly } = room
+      this.rules = { course, lighting, pace, weather, rounds, tag, mallOnly, factoryOnly }
       void this.ctx.storage?.put('rules', this.rules)
       for (const driver of room.players) if (driver) driver.ready = false
       this.broadcast()
@@ -595,7 +633,7 @@ export class RaceRoom {
         return
       }
       if (typeof data.name !== 'string' || !Number.isInteger(data.car) || !cars[data.car]) return
-      if (room.tag && !!data.mallOnly !== !!room.mallOnly)
+      if (room.tag && (!!data.mallOnly !== !!room.mallOnly || !!data.factoryOnly !== !!room.factoryOnly))
         return error(socket, 'Check the Tag area and ready up again. Refresh if you cannot see it.')
       if (room.tag && data.tag !== true) return error(socket, 'Refresh Jellyracer to join Tag.')
       if (room.roam && data.roam !== true) return error(socket, 'Refresh Jellyracer to join Free Roam.')
@@ -652,11 +690,22 @@ export class RaceRoom {
     }
     if (
       (data.type !== 'pose' && data.type !== 'power') ||
-      !validPose(data.pose, this.circuit, room.players[slot]!.car, data.nitro)
+      !validPose(data.pose, this.circuit, room.players[slot]!.car, data.nitro, !room.tag || room.factoryOnly)
     )
       return
     const pose: Pose = data.pose
-    if (room.tag && (pose.length !== 14 || !inCity(pose[0], pose[1], 14) || pose[12] !== 0 || pose[13] !== 0))
+    if (data.plant !== undefined && !validPlant(data.plant)) return
+    const plant: FactoryPose | undefined = data.plant
+    const factory = floorPoint(pose[0], pose[1])
+    const floor = factory && (pose.length === 14 || (Math.abs(pose[18] - floorY) < 0.36 && pose[23] === 0))
+    if (plant?.[0] && !floor) return
+    if (
+      room.tag &&
+      (pose.length !== 14 ||
+        !(room.factoryOnly ? factory : inCity(pose[0], pose[1], 14)) ||
+        pose[12] !== 0 ||
+        pose[13] !== 0)
+    )
       return
     if (room.mallOnly && !insideMall(pose[0], pose[1])) return
     if (room.roam && pose[12] !== 0) return
@@ -702,11 +751,17 @@ export class RaceRoom {
             })
         }
       } else if (Number.isInteger(take) && use === undefined) {
-        const item = (this.pickups ??= layout(this.circuit, room.pace, room.roam, room.tag, room.mallOnly))[
-          take
-        ]
+        const item = (this.pickups ??= layout(
+          this.circuit,
+          room.pace,
+          room.roam,
+          room.tag,
+          room.mallOnly,
+          room.factoryOnly,
+        ))[take]
         if (
           !item ||
+          (plant?.[0] ?? 0) > 1.65 ||
           (room.roam ? item.road !== pose[24] : pose.length === 25) ||
           !touches(item, pose[0], pose[1], pose[14], pose[15], pose[23] === 3, 0.01)
         )
@@ -728,6 +783,7 @@ export class RaceRoom {
       else socket.serializeAttachment({ ...socket.deserializeAttachment(), ...this.seat(slot), room })
       return
     }
+    const previousPose = this.poses[slot]
     if (pose[12] !== passed) {
       const elapsed = (now - room.start) / 1000
       if (!crosses(this.circuit, passed, pose, elapsed, room.rounds)) return
@@ -742,8 +798,32 @@ export class RaceRoom {
       }
       if (room.gates[slot] % count === 0) this.kits[slot].collected.length = 0
     } else if (now - this.last[slot] < 20) return
+    const previousLift = now - this.last[slot] <= 200 ? this.floorLift[slot] : undefined
+    const lift = plant?.[0] ?? 0
+    this.floorLift[slot] = floor ? lift : undefined
     this.poses[slot] = pose
     this.last[slot] = now
+    if (now >= room.start && floor && Math.hypot(pose[3], pose[4]) > 2) {
+      // Same swept contact as the fixed-step local collision, including
+      // a boosted bumper which can skip an entire crate between packets.
+      const seconds = (now - room.start) / 1000
+      const half = cars[room.players[slot]!.car].half
+      const dx = (previousPose?.[0] ?? pose[0]) - pose[0],
+        dz = (previousPose?.[1] ?? pose[1]) - pose[1]
+      const steps = previousLift === undefined ? 0 : Math.ceil(Math.hypot(dx, dz))
+      for (let i = steps > 16 ? 0 : Math.max(0, steps - 1); i >= 0; i--) {
+        const k = i / Math.max(1, steps)
+        // Sweep in height too, and never join across a reconnect, a fall
+        // from a deck or a stale packet.
+        if (lift + k * ((previousLift ?? lift) - lift) > 1.8) continue
+        const stack = stackContact(pose[0] + k * dx, pose[1] + k * dz, pose[2], half)
+        if (!stack || tippedAt(room.topples ?? [], stack.id, seconds) >= 0) continue
+        room.topples = (room.topples ?? []).filter((t) => seconds - t.at < resetAfter)
+        room.topples.push({ id: stack.id, at: seconds, by: slot })
+        this.broadcast()
+        break
+      }
+    }
     this.nitroReadyAt[slot] =
       Number.isSafeInteger(data.recharge) && data.recharge > 0 ? now + Math.min(25000, data.recharge) : 0
     if (room.chase) {
@@ -759,7 +839,14 @@ export class RaceRoom {
           this.contacts.sample(
             room.chase,
             slot,
-            { x: pose[0], z: pose[1], heading: pose[2], half, at: at - room.start },
+            {
+              x: pose[0],
+              z: pose[1],
+              y: factory ? rollHeight(pose[0], pose[1]) + (plant?.[0] ?? 0) : 0,
+              heading: pose[2],
+              half,
+              at: at - room.start,
+            },
             (now - room.start) / 1000,
             protectedUntil - thawProtection * 1000 - room.start,
           )
@@ -784,7 +871,8 @@ export class RaceRoom {
       }
     }
     for (const [peer, i] of this.sockets) {
-      if (i !== slot) send(peer, { type: 'pose', slot, pose, start: room.start, now, nitro: data.nitro })
+      if (i !== slot)
+        send(peer, { type: 'pose', slot, pose, start: room.start, now, nitro: data.nitro, plant })
     }
   }
   webSocketClose(socket: Socket, code = 1000) {

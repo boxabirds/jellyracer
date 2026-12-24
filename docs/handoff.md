@@ -1,8 +1,10 @@
 # Jellyracer handoff
 
-**23 December 2026** · [Repository](https://github.com/boxabirds/jellyracer) · [Play](https://jellyracer.away.software/) · [City & surrounds](https://jellyracer.away.software/?view=city) · [Driver’s guide](drivers-guide.md) · [Engineering guide](engineering.md)
+**24 December 2026** · [Repository](https://github.com/boxabirds/jellyracer) · [Play](https://jellyracer.away.software/) · [City & surrounds](https://jellyracer.away.software/?view=city) · [Driver’s guide](drivers-guide.md) · [Engineering guide](engineering.md)
 
 ## Where things stand
+
+[Version 1.23.0](https://github.com/boxabirds/jellyracer/tree/v1.23.0) opens the Candyworks production floor for [Tag](https://jellyracer.away.software/?mode=tag&area=factory), [Sugar Rush](https://jellyracer.away.software/?map=candyworks&view=city&rounds=1) and Free Roam. The [factory guide](engineering.md#candyworks) covers the moving bridges, crew shifts, temporary cockpit view, floor gates and shared crate collisions.
 
 [Version 1.22.1](https://github.com/boxabirds/jellyracer/tree/v1.22.1) adds a three-second countdown before a tag-back and prevents a frozen chaser from passing IT in both Tag locations. A fresh bump after thaw can score during the 2.5 seconds of protection from repeat Ice Blasts. [Ramune RS](https://jellyracer.away.software/?car=ramune) now reaches 100 km/h in 1.98 seconds on dry asphalt with the same 234 km/h top speed. Keep this tuning common to all modes. Check it with `npm run handling`.
 
@@ -24,7 +26,7 @@ If all sockets drop in a race, Tag or Free Roam, the [room](../worker/src/room.t
 
 Cars stay where they stop. There is no automatic lane centring. [Crest jumps](engineering.md#crest-jumps) use the car’s momentum and the grade of the road. Use nitro on Signal Bridge for a quick check. Landing should compress the suspension, and peers should see the same flight.
 
-Version 1.22.1 includes 326 Node tests. Run `node scripts/tag.mjs` against the local Worker to check a desktop and a touch client in the same room. Set `FULL=1` to check the three-minute buzzer and rematch as well. The [geometry tests](../tests/rail-clearance.test.mjs) check the banked deck against the triangles of each trestle and keep the train corridor clear of safety rails. The [railway check](../scripts/railroad.mjs) measures clearance across both ramps and confirms the car keeps moving through the turn. The wider browser checks cover the host menu, an active drive with late arrivals, a lost socket and rejoin, the full city map, course tabs with trophies and both routes through the railway district. Compare the [local release fingerprint](../scripts/release.mjs) with [production health](https://jellyracer.away.software/api/health) after deploying.
+Version 1.23.0 includes 341 Node tests. Run `node scripts/tag.mjs` against the local Worker to check a desktop and a touch client in the same room. Set `FULL=1` to check the three-minute buzzer and rematch as well. The [geometry tests](../tests/rail-clearance.test.mjs) check the banked deck against the triangles of each trestle and keep the train corridor clear of safety rails. The [railway check](../scripts/railroad.mjs) measures clearance across both ramps and confirms the car keeps moving through the turn. The wider browser checks cover the host menu, an active drive with late arrivals, a lost socket and rejoin, the full city map, course tabs with trophies and both routes through the railway district. Compare the [local release fingerprint](../scripts/release.mjs) with [production health](https://jellyracer.away.software/api/health) after deploying.
 
 ## First five minutes
 
@@ -69,7 +71,7 @@ Open [the local course map](http://127.0.0.1:5173/?view=city&map=skyline&rounds=
 | --- | --- | --- | --- |
 | 0 | Neon Loop | `neon` | City sprint |
 | 1 | Harbour Run | `harbour` | Waterfront straights |
-| 2 | Sugar Rush | `sugar` | Twin conveyors inside Candyworks |
+| 2 | Sugar Rush | `sugar` | Packing, storage, syrup jump and twin conveyors at Candyworks |
 | 3 | Skyline Rush | `skyline` | Harbour jump, loops and rolls |
 | 4 | Mall Chase | `mall` | Northwest arcade and shoppers |
 | 5 | Spire Dive | `tower` | Rooftop jump into the shaft and tunnel |
@@ -116,6 +118,7 @@ node scripts/live-tabs.mjs
 node scripts/reconnect.mjs
 MODE=mall node scripts/reconnect.mjs
 MODE=mall node scripts/tag.mjs
+OUT=.work/check/factory-tag node scripts/factory.mjs
 ```
 
 ## When releasing

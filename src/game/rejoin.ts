@@ -1,3 +1,4 @@
+import { liftMouth } from './works.ts'
 import type { Progress } from './circuit.ts'
 import type { Car } from './physics.ts'
 import type { Tour } from './tour.ts'
@@ -34,25 +35,22 @@ export class Rejoin {
     // A quick kick of the back end should leave the corner call intact.
     if (time - this.since < 0.32 && !lap.offerRecovery) return
     this.cause = lap.detour
-    if (
-      this.goal === lap.goal &&
-      time - this.updated < 0.19 &&
-      this.path[0] &&
-      distance(this.path[0], car) < 4.2
-    )
+    const viaLift = car.onFloor && !lap.circuit.track?.onFloor(lap.goal.s)
+    const key = viaLift ? liftMouth : lap.goal
+    if (this.goal === key && time - this.updated < 0.19 && this.path[0] && distance(this.path[0], car) < 4.2)
       return
     this.updated = time
     this.ramp = lap.circuit.skyline && lap.next === 1
-    const goal = this.ramp ? lap.circuit.track!.approach.entry : lap.goal
+    const goal = viaLift ? liftMouth : this.ramp ? lap.circuit.track!.approach.entry : lap.goal
     const sin = Math.sin(goal.heading),
       cos = Math.cos(goal.heading)
     const dx = car.x - goal.x,
       dz = car.z - goal.z
     const ahead = dx * sin - dz * cos,
       lateral = dx * cos + dz * sin
-    if (this.goal !== lap.goal) {
-      this.goal = lap.goal
-      const run = this.ramp ? 36 : 19
+    if (this.goal !== key) {
+      this.goal = key
+      const run = viaLift ? 11 : this.ramp ? 36 : 19
       this.route = streets.approach({ x: goal.x - run * sin, z: goal.z + run * cos })
     }
     if (ahead < -0.5 && Math.abs(lateral) < (this.ramp ? 6.8 : 10) && streets.clear(car, goal, 1.2)) {

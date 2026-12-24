@@ -1,7 +1,8 @@
-import { clamp, mix, smooth } from './math.ts'
+import { clamp, mix, smooth, type XZ } from './math.ts'
 import type { Axis, Section, TrackPoint } from './skyway.ts'
 
 export const candyId = 2
+export const liftX = 782
 export const candyName = 'Sugar Rush'
 export const belts = {
   inside: { length: 240, velocity: -6, bank: 43, colour: 0xff438a, name: 'Pink · Short inside' },
@@ -45,8 +46,9 @@ const inner = belts.inside.length / quarter,
   outer = belts.outside.length / quarter
 const offset = (inner + outer) / 2
 export const vatX = 930,
-  feed = 1230,
-  vatZ = feed + offset,
+  feed = 1470,
+  splitZ = 1230,
+  vatZ = splitZ + offset,
   discharge = vatX + offset
 // The west goods door and the south dispatch door are the two ends of
 // one room. The return crosses the same footprint *above* the roof.
@@ -59,10 +61,14 @@ export const factory = {
   roof: 56,
   roofThickness: 2.595,
   doorHalf: 14.4,
+  sill: 16.6,
   doorBottom: 24,
   doorTop: 42,
 }
-const footprint = ({ x, z }: { x: number; z: number }) =>
+export const scrap = { west: 1056, east: 1192, north: 1152, south: 1224 }
+export const inScrap = (p: XZ) =>
+  p.x > scrap.west && p.x < scrap.east && p.z > scrap.north && p.z < scrap.south
+export const footprint = ({ x, z }: { x: number; z: number }) =>
   x >= factory.west && x <= factory.east && z >= factory.north && z <= factory.south
 export const inFactory = (p: Axis) => footprint(p) && p.y > factory.floor && p.y < factory.roof
 
@@ -70,8 +76,8 @@ export const inFactory = (p: Axis) => footprint(p) && p.y > factory.floor && p.y
 // footprints. Only the exterior structures reach into the harbour.
 export const stands = [
   [497, 377, -Math.PI * 0.44, 9, 19, belts.inside.colour],
-  [605, 1265, -Math.PI * 0.9, 13, 27, belts.outside.colour],
-  [864, 1178, -Math.PI * 0.241, 8.32, 27, 0xffea59],
+  [538, 1265, -Math.PI * 0.9, 13, 27, belts.outside.colour],
+  [880, 1178, -Math.PI * 0.241, 8.32, 27, 0xffea59],
   [1068, 1188, -Math.PI * 0.58, 7.6, 30, belts.inside.colour],
   [1109, 1653, Math.PI, 13, 31, 0xb085ff],
   [714, 1608, 0.6, 11, 30, 0xff8d38],
@@ -113,10 +119,10 @@ export function factoryLanding(from: Axis, to: Axis, velocity: Axis) {
     }
     deflect(to, velocity)
   }
-  if (from.y >= top) return footprint(to) ? top : -0.3
+  if (from.y >= top && !inScrap(to)) return footprint(to) ? top : -0.3
   const inside = footprint(from)
   if (inside !== footprint(to)) {
-    const door = to.y >= doorBottom && to.y + 1.5 <= doorTop
+    const door = to.y >= (Math.min(from.x, to.x) < west ? factory.sill : doorBottom) && to.y + 1.5 <= doorTop
     const wall = inside ? to : from
     const across = wall.x < west || wall.x > east
     const through =
@@ -131,7 +137,7 @@ export function factoryLanding(from: Axis, to: Axis, velocity: Axis) {
     }
   }
   if (!footprint(to)) return -0.3
-  if (to.y > roof - 1.5 && velocity.y > 0) {
+  if (!inScrap(to) && to.y > roof - 1.5 && velocity.y > 0) {
     velocity.y *= -0.39
     to.y = roof - 1.5
   }
@@ -249,9 +255,26 @@ export function buildCandy() {
   gate()
   line('The Kiln · 600 m', 590, 1124)
   gate()
-  curve('Candyworks', 590, 1197, 640, 1230, 714, 1230, -87, -37)
+  // Descend to the same loading dock the factory chase uses. The loop
+  // through production is flush with the floor up to the helical lift.
+  const level = factory.floor + 0.08
+  line('Goods in', 590, feed - 106, level)
+  arc('Candyworks', 696, feed - 106, -106, Math.PI, -31)
   const doors = s + factory.west - origin.x
-  line('Choose a belt', 810, feed)
+  line('Receiving', 740, feed)
+  gate()
+  line('Packing line', 942, feed)
+  arc('Cold storage', 942, feed - 66, -66, quarter, 0)
+  gate()
+  line('Mixing hall', 1008, 1392)
+  arc('Vat approach', 942, 1392, -66, 0, 0)
+  line('Syrup crossing', liftX, 1326)
+  gate()
+  const lift = s
+  arc('Sugar lift', liftX, 1278, 48, quarter, 26, 23.54)
+  arc('Choose a belt', liftX, 1278, 48, Math.PI, 18, 29)
+  // Let the driver unwind the hairpin before steering to choose a belt.
+  line('Belt approach', 810, splitZ)
   fork.start = s
   draw(
     'The Split',
@@ -260,7 +283,7 @@ export function buildCandy() {
     29,
     (t, wide) => {
       const z = vatZ - (wide ? outer : inner)
-      return [cubic(810, 855, 885, 930, t), mix(feed, z, smooth(t))]
+      return [cubic(810, 855, 885, 930, t), mix(splitZ, z, smooth(t))]
     },
     116,
     0,
@@ -353,13 +376,19 @@ export function buildCandy() {
       for (let j = i - 32; j <= i + 32; j++) {
         const q = row(j, wide)
         const w = Math.max(0, 1 - Math.abs(q.s - p.s) / 32)
-        sum += w * q.bank
+        sum += w * (q.s <= fork.start && p.s >= fork.start ? 0 : q.bank)
         weight += w
       }
     }
     const exitBlend = p.s > fork.end - 42 ? smooth((p.s - fork.end) / 34) : 1
-    const angle = (((sum / (weight || 1)) * Math.PI) / 180) * exitBlend,
-      c = Math.cos(angle),
+    const apron = p.s >= fork.start ? 1 : smooth((doors - p.s) / 27) + smooth((p.s - lift) / 58)
+    let angle =
+      (((sum / (weight || 1)) * Math.PI) / 180) *
+      exitBlend *
+      apron *
+      (p.s >= fork.start ? 1 : smooth((fork.start - p.s) / 25))
+    if (p.s >= lift && p.s < fork.start) angle = Math.min(angle, Math.asin(clamp((p.pos.y - level) / 9.36)))
+    const c = Math.cos(angle),
       d = Math.sin(angle)
     return {
       s: p.s,
@@ -387,5 +416,15 @@ export function buildCandy() {
       curvature(other, fork.outside.get(i - 1) ?? points[i - 1], fork.outside.get(i + 1) ?? points[i + 1])
   }
   const covers: [number, number][] = [[doors, fork.end]]
-  return { points, sections, gates, entry, exit, length: s, fork, covers }
+  return {
+    points,
+    sections,
+    gates,
+    entry,
+    exit,
+    length: s,
+    fork,
+    covers,
+    production: { enter: doors + 10, exit: lift - 16, lift },
+  }
 }

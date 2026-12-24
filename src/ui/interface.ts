@@ -2,6 +2,7 @@ import * as T from 'three/webgpu'
 import type { Sound } from '../audio/sound.ts'
 import { cars } from '../game/cars.ts'
 import { atRailTurn, nextTrain, railBrakeDistance, turnLength, yard } from '../game/railroad.ts'
+import { docked, vats, gapRadius } from '../game/works.ts'
 import { belts } from '../game/candy.ts'
 import type { Gap } from '../game/timing.ts'
 import { braking } from '../game/circuit.ts'
@@ -11,7 +12,7 @@ import { angle, distance } from '../game/math.ts'
 import { wallDistance } from '../game/collision.ts'
 import { valleySpeed } from '../game/ride.ts'
 import { driftSpeed, hairpin } from '../game/snow.ts'
-import { targetZ } from '../game/skyway.ts'
+import { targetZ, candyTrack } from '../game/skyway.ts'
 import { stops } from '../game/tour.ts'
 import { climates, lightingModes } from '../game/weather.ts'
 import { Records } from '../game/records.ts'
@@ -98,7 +99,7 @@ export class Interface {
   private stage: Stage
   private sound: Sound
   private friends: Friends
-  private mallTag = new URL(location.href).searchParams.get('area') === 'mall'
+  private tagArea = new URL(location.href).searchParams.get('area') ?? 'city'
   private rivalPos = new T.Vector3()
   private pane?: Pane
   private guideAt = 0
@@ -210,15 +211,26 @@ export class Interface {
         btn.blur()
         next(+btn.dataset.id!)
       }
-    const chooseArea = (mall: boolean) => {
-      this.mallTag = mall
-      byId('tagCity').setAttribute('aria-pressed', String(!mall))
-      byId('tagMall').setAttribute('aria-pressed', String(mall))
-      text('tagVenue', mall ? '3 minutes · Inside Mochi Mall' : '3 minutes · City streets')
+    const rules = byId('tagRules').textContent!
+    const chooseArea = (area: string) => {
+      this.tagArea = ['mall', 'factory'].includes(area) ? area : 'city'
+      for (const id of ['City', 'Mall', 'Factory'])
+        byId('tag' + id).setAttribute('aria-pressed', String(this.tagArea === id.toLowerCase()))
+      const plant = this.tagArea === 'factory'
+      text(
+        'tagVenue',
+        '3 minutes · ' +
+          (plant ? 'Candyworks factory' : this.tagArea === 'mall' ? 'Inside Mochi Mall' : 'City streets'),
+      )
+      text(
+        'tagRules',
+        plant
+          ? 'Bump a driver to pass IT. Tip stacks to block pursuit. Cross green bridges or hit the ramps at 70 km/h. No tagging when frozen or tagging back for 3 seconds.'
+          : rules,
+      )
     }
-    chooseArea(this.mallTag)
-    click('tagCity', () => chooseArea(false))
-    click('tagMall', () => chooseArea(true))
+    chooseArea(this.tagArea)
+    for (const id of ['City', 'Mall', 'Factory']) click('tag' + id, () => chooseArea(id.toLowerCase()))
     click('tag', () => this.open('tag'))
     click('startTag', () => this.start(true, true))
     click('tagFriends', () => this.invite(undefined, false, true))
@@ -453,14 +465,14 @@ export class Interface {
       const url = inviteURL('https://jellyracer.away.software', newCode())
       url.searchParams.set('host', '1')
       if (tag) url.searchParams.set('tag', '1')
-      if (tag && this.mallTag) url.searchParams.set('area', 'mall')
+      if (tag) url.searchParams.set('area', this.tagArea)
       url.searchParams.set('course', String(this.game.course))
       url.searchParams.set('car', String(this.game.selected))
       url.searchParams.set('rounds', String(this.game.rounds))
       window.open(url.href, '_blank', 'noopener,noreferrer')
       return
     }
-    this.friends.open(code, roam, tag, this.mallTag)
+    this.friends.open(code, roam, tag, this.tagArea)
     this.open('friends')
   }
   private lobby() {
@@ -679,6 +691,7 @@ export class Interface {
     if (code) this.command(code)
   }
   private driverView() {
+    if (this.chase.coated) return
     if (this.chase.view !== 2) this.exterior = this.chase.view
     this.chase.view = this.chase.view === 2 ? this.exterior : 2
     this.prompted = false
@@ -754,7 +767,7 @@ export class Interface {
     } else if (code === 'KeyN') this.sound.radio.next()
     else if (code === 'KeyG') this.open('guide')
     else if (code === 'KeyR') game.recover()
-    else if (code === 'KeyC') {
+    else if (code === 'KeyC' && !chase.coated) {
       if (chase.view !== 2) this.exterior = chase.view
       chase.view = (chase.view + 1) % 3
       this.prompted = false
@@ -776,7 +789,7 @@ export class Interface {
   private start(race: boolean, tag = false) {
     if (this.game.onlineActive) return
     this.prepareStart()
-    if (tag) this.game.startTag(this.mallTag)
+    if (tag) this.game.startTag(this.tagArea === 'mall', this.tagArea === 'factory')
     else this.game.start(race)
   }
   private garage() {
@@ -822,9 +835,11 @@ export class Interface {
       friends: 'Game lobby',
       recent: 'Play with friends',
       guide: game.tag
-        ? game.mallOnly
-          ? 'Tag · Mochi Mall'
-          : 'Tag · Live map'
+        ? game.factoryOnly
+          ? 'Tag · Candyworks'
+          : game.mallOnly
+            ? 'Tag · Mochi Mall'
+            : 'Tag · Live map'
         : game.racing
           ? 'My route'
           : 'Explore',
@@ -1082,6 +1097,69 @@ export class Interface {
             : 'straight'
     this.direction(sign, turn < 0, target.name, meters, false)
   }
+  private floorRoute() {
+    const { player: p, lap, railTime } = this.game
+    const { lift } = candyTrack.production!
+    const vat = vats[0]
+    const target = candyTrack.at(lift).pos
+    const s = this.game.racing ? lap.s : lift - (p.x - target.x)
+    const crossing = lift - (vat.x - target.x)
+    const remaining = p.x - vat.x
+    const speed = Math.max(0, -p.vx)
+    if (!this.game.racing && (Math.abs(p.z - vat.z) > 14 || remaining < -vat.r)) {
+      const via = this.game.liftPath[1] ?? target
+      const turn = angle(Math.atan2(via.x - p.x, p.z - via.z) - p.heading)
+      const ahead = Math.abs(turn) < 0.41
+      return this.direction(
+        ahead ? 'straight' : Math.abs(turn) > 2.42 ? 'uturn' : 'turn',
+        turn < 0,
+        'SUGAR LIFT',
+        distance(p, via),
+        false,
+      )
+    }
+    if (p.lift > 0.26) return this.direction('straight', false, 'AIRBORNE', p.lift.toFixed(1) + ' m', false)
+    if (s > crossing - 61 && remaining > -gapRadius) {
+      const eta = Math.max(0, remaining - gapRadius) / Math.max(speed, 8)
+      const aligned =
+        docked(vat, railTime + eta) && docked(vat, railTime + eta + Math.min(1, 27 / Math.max(1, speed)))
+      if (aligned)
+        return this.direction(
+          'straight',
+          false,
+          'BRIDGE OPEN',
+          remaining <= gapRadius ? 'Cross now' : remaining - gapRadius,
+          false,
+        )
+      return this.direction(
+        'straight',
+        false,
+        'VAT JUMP',
+        speed >= 18 ? 'Keep speed' : '70 km/h or wait',
+        speed < 18,
+      )
+    }
+    if (s > crossing - 6) {
+      const brake = speed > 27 && lift - s < (speed ** 2 - 24 ** 2) / 22 + 20 && !p.glued
+      return this.direction(
+        'turn',
+        false,
+        brake ? 'Brake to 85 km/h' : 'SUGAR LIFT',
+        Math.max(0, lift - s),
+        brake,
+      )
+    }
+    const bend = candyTrack.sections.find((q) => q.name === 'Cold storage')!
+    const metres = Math.max(0, (s < bend.end ? bend.start : bend.end + 12) - s)
+    const brake = p.groundSpeed > 34 && metres < (p.groundSpeed ** 2 - 30 ** 2) / 22 + 19 && !p.glued
+    this.direction(
+      'turn',
+      true,
+      brake ? 'Brake to 110 km/h' : s < bend.end ? 'STORAGE LEFT' : 'VATS LEFT',
+      metres < 1 ? 'Turn now' : metres,
+      brake,
+    )
+  }
   private skylineRoute() {
     const { player, lap } = this.game
     const r = player.ride
@@ -1227,7 +1305,12 @@ export class Interface {
         this.direction('straight', false, 'CANDYWORKS', skyway.entry + 44 - s, false)
         return
       }
-      if (s > start - 175 && s < start) {
+      if (skyway.production && s >= skyway.production.exit && s < start - 55) {
+        const brake = !!r && r.v > 27 && !player.glued
+        this.direction('turn', false, 'SUGAR LIFT', brake ? 'Brake to 85 km/h' : 'Hairpin right', brake)
+        return
+      }
+      if (s > start - 55 && s < start) {
         this.direction('fork', false, 'CHOOSE A BELT', '', false, 'fork')
         return
       }
@@ -1369,6 +1452,7 @@ export class Interface {
       )
       return
     }
+    if (player.onFloor && circuit.track?.candy) return this.floorRoute()
     if (lap.detour && this.lastUI) return
     if (circuit.mall && !lap.next && lap.off < 12 && Math.cos(player.heading) > 0.6) {
       if (player.z > arcade.front) {
@@ -1542,13 +1626,22 @@ export class Interface {
     }
     show('note', this.noteUntil > game.time && mode !== 'countdown' && mode !== 'results')
     if (!driving) return
-    show('wipe', this.chase.view === 2)
+    const { coated, view } = this.chase
+    const cockpit = coated || view === 2
+    show('wipe', cockpit)
     const toggle = byId('changeView')
-    const cockpit = this.chase.view === 2
-    if (toggle.getAttribute('aria-pressed') !== String(cockpit)) {
+    if (
+      toggle.getAttribute('aria-pressed') !== String(cockpit) ||
+      toggle.hasAttribute('disabled') !== coated
+    ) {
+      toggle.toggleAttribute('disabled', coated)
       byId('hud').classList.toggle('cockpit', cockpit)
       toggle.setAttribute('aria-pressed', String(cockpit))
-      toggle.title = cockpit ? 'Return to chase view (Tab)' : 'Driver view (Tab)'
+      toggle.title = coated
+        ? 'Camera locked while syrup clears'
+        : cockpit
+          ? 'Return to chase view (Tab)'
+          : 'Driver view (Tab)'
       toggle.setAttribute('aria-label', toggle.title)
     }
     const wipe = byId('wipe')
@@ -1558,6 +1651,7 @@ export class Interface {
       !this.prompted &&
       game.difficulty === 2 &&
       this.chase.inside &&
+      !coated &&
       game.weather.rain > 0.23 &&
       mode !== 'countdown' &&
       !game.wipers.active
@@ -1653,8 +1747,9 @@ export class Interface {
         )
       } else this.route()
     } else {
-      show('navigation', !!player.ride || game.tour.path.length > 1)
-      if (player.ride) this.skylineRoute()
+      show('navigation', !!player.ride || player.onFloor || game.tour.path.length > 1)
+      if (player.onFloor) this.floorRoute()
+      else if (player.ride) this.skylineRoute()
       else this.tourRoute()
       if (game.online) text('driveInvite', game.drivers.length + '/4 · Invite')
       text('trip', (game.roamingDistance / 1000).toFixed(2) + ' km')
@@ -1668,7 +1763,7 @@ export class Interface {
         player.ride?.track.alpine
           ? player.ride.point.section.name + ' · ' + Math.round(player.ride.height) + ' m'
           : (player.ride?.point.section.name ??
-              (game.roof(player) > 0.4 ? 'Mochi Mall' : district(player.x, player.z))),
+              (!player.onFloor && game.roof(player) > 0.4 ? 'Mochi Mall' : district(player.x, player.z))),
       )
     }
     const aim = byId('landingAim')

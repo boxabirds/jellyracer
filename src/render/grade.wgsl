@@ -1,7 +1,7 @@
 fn film(image:texture_2d<f32>,s:sampler,depth:f32,bloomColor:vec4f,uv:vec2f,tone:vec3f,
   inverse:mat4x4f,previous:mat4x4f,lens:vec4f,car:vec4f,rival:vec4f,
   sun:vec3f,wx:vec4f,night:f32,sunMatrix:mat4x4f,sunMap:texture_2d<f32>,
-  wipe:vec4f,blades:vec4f,disc:vec3f,heights:vec2f) -> vec4f {
+  wipe:vec4f,blades:vec4f,syrup:vec4f,disc:vec3f,heights:vec2f) -> vec4f {
   let d=length((uv-.5)*vec2f(1.05,.95));
   let clip=vec4f(uv*vec2f(2.,-2.)+vec2f(-1.,1.),depth,1.);
   let p=inverse*clip;
@@ -34,7 +34,9 @@ fn film(image:texture_2d<f32>,s:sampler,depth:f32,bloomColor:vec4f,uv:vec2f,tone
   // Integrate single-scattered, shadowed sunlight along the view segment.
   // The depth of the visible surface terminates the ray inside the city.
   let mu=clamp(dot(sun,dir),0.,1.);
-  let scatter=(.014+.21*pow(mu,12.))*(1.-wx.w)*(1.-wx.y);
+  let inHall=all(lens.xz>vec2f(720.,1144.))&&all(lens.xz<vec2f(1200.,1528.3))&&lens.y<56.&&lens.y>17. &&
+    !(lens.x>1056.&&lens.x<1192.&&lens.z>1152.&&lens.z<1224.);
+  let scatter=select(1.,0.,inHall)*(.014+.21*pow(mu,12.))*(1.-wx.w)*(1.-wx.y);
   if(scatter>.012 && dist>5.){
     let span=min(143.,dist-.21);
     let start=(sunMatrix*vec4f(lens.xyz,1.)).xyz;
@@ -95,9 +97,36 @@ fn film(image:texture_2d<f32>,s:sampler,depth:f32,bloomColor:vec4f,uv:vec2f,tone
     let veil=mix(vec3f(.178,.212,.316),vec3f(.028,.042,.095),night);
     exposed=mix(exposed,veil,haze*.94);
   }
+  if(inHall && !inCabin && dist>1.){
+    // Integrate the clerestory light in world space. Each shaft ends at
+    // the depth of the actual surface, including trucks and the bonnet.
+    let span=min(76.,dist);
+    let noise=fract(52.982*fract(dot(floor(uv*dims),vec2f(.06711056,.00583715))));
+    var rays=0.;
+    for(var i=0;i<15;i++){
+      let t=(f32(i)+noise)*span/15.;
+      let q=lens.xyz+dir*t;
+      let roof=q.xz-vec2f(720.,1144.)-(56.-q.y)*vec2f(.52,.25);
+      let pane=abs(fract(roof/24.)-.5)*24.;
+      let mullion=min(pane.x,abs(fract(pane.y/3.36+.5)-.5)*3.36);
+      let open=(1.-smoothstep(3.55,5.1,pane.x))*(1.-smoothstep(8.9,10.3,pane.y));
+      let seed=hashCell(floor(roof/24.));
+      let beam=open*smoothstep(.38,.55,seed)*(.47+.53*smoothstep(.08,.5,mullion));
+      let window=abs(fract((q.z-1144.-q.x*.29)/13.32)-.5);
+      let distance=min(q.x-720.,q.z-1144.);
+      let wall=smoothstep(37.,40.,q.y+distance*.51)*(1.-smoothstep(47.,51.,q.y+distance*.51));
+      let side=wall*(1.-smoothstep(.32,.45,window));
+      rays+=(side*1.4+beam)*smoothstep(17.8,23.,q.y)*(1.-smoothstep(53.,57.,q.y))*(1.-t*.009);
+    }
+    let volume=rays*span/15.;
+    let hue=mix(vec3f(1.,.55,.18),vec3f(.14,.35,.92),night);
+    let shine=pow(max(0.,dot(dir,normalize(vec3f(-.52,1.,-.25)))),4.);
+    exposed=exposed*exp(-.0053*volume)+hue*(.0082+shine*.043)*volume;
+  }
   if(!inCabin && wipe.x>.004){
     exposed=windscreen(exposed,image,s,uv,wipe,blades,wx.x,night);
   }
+  if(!inCabin && syrup.w>0.){exposed=caramel(exposed,image,s,uv,blades.z,syrup);}
   let vignette=1.-smoothstep(.19,.74,d)*.27;
   let hdr=max(vec3f(0.),(exposed+bloomColor.rgb)*vignette*tone);
   let x=hdr*.81;

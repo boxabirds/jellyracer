@@ -161,6 +161,39 @@ test('Switching tabs releases the controls while the room keeps racing, even acr
   assert.equal(g.time, time)
 })
 
+test('Factory prediction clears syrup and jump height even if the peer stops sending updates', () => {
+  let now = 5200
+  const link = new Duel(
+    0,
+    { ...lobby(2), tag: true, factoryOnly: true, start: 1000, chase: newTag(0) },
+    () => now,
+    () => {},
+    () => {},
+  )
+  const g = new Game()
+  g.start(true, link)
+  const car = g.rival
+  const pose: Pose = [884, 1326, -Math.PI / 2, -24, 0, 0, 3200, 2, 1, 0, 0, 0, 0, 0]
+  const predict = () => link.predict(car, g.aiLap, 1, 1 / 120, false)
+  link.receive(pose, now, 0, 1, [3.5, 1.65, 3])
+  predict()
+  assert.equal(car.shelter, 1)
+  assert.equal(car.syrup, 1.65)
+  assert.equal(car.dye, 3)
+  assert.equal(car.lift, 3.5)
+  now += 680
+  predict()
+  assert.equal(car.lift, 0)
+  assert.ok(car.syrup > 0.9 && car.syrup < 1)
+  now += 1100
+  predict()
+  assert.equal(car.syrup, 0)
+  const yard: Pose = [1124, 1181, 0, 0, 0, 0, 900, 1, 0, 0, 0, 0, 0, 0]
+  link.receive(yard, now)
+  predict()
+  assert.equal(car.shelter, 0)
+})
+
 test('A stale pose brakes on the peer, can be bumped, and follows fresh inputs again', () => {
   let now = 2000
   const race = new Duel(

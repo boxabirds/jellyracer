@@ -30,6 +30,7 @@ export const roundRow = (z: number, x: number) =>
     LIMIT_Z,
   )
 export function surface(x: number, z: number) {
+  if (x > 700 && z > 1100) return 0
   const dx = x - roundLane(x),
     dz = z - roundRow(z, x)
   const vertical = Math.abs(dx) < Math.abs(dz)

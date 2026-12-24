@@ -177,10 +177,14 @@ export const view = `
         </button>
         <button type="button" id="tagMall" aria-pressed="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16l2 6a3.34 3.34 0 0 1-6.67 0 3.33 3.33 0 0 1-6.66 0A3.34 3.34 0 0 1 2 9ZM4 12v9h16v-9M9 21v-6h6v6"/></svg>
-          Mochi Mall only
+          Mochi Mall
+        </button>
+        <button type="button" id="tagFactory" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21V10l6-4v5l6-5v5h2l1-8h3l2 18ZM6 16h2m3 0h2m3 0h2"/></svg>
+          Candyworks
         </button>
       </div>
-      <p>The glowing car is IT. Bump a driver to pass IT. No tagging while frozen. No tag-backs for ${tagGrace} seconds.</p>
+      <p id="tagRules">The glowing car is IT. Bump a driver to pass IT. No tagging while frozen. No tag-backs for ${tagGrace} seconds.</p>
       <div class="row">
         ${action('tagFriends', 'Host Tag', 'friends')}
         ${action('startTag', 'Play solo', 'play', 'primary')}
@@ -209,7 +213,7 @@ export const view = `
         ${roundPicker('roomRounds')}
         <select id="roomArea" aria-label="Tag location" hidden>
           <option value="city">Whole city</option>
-          <option value="mall">Mall only</option>
+          <option value="mall">Mall only</option><option value="factory">Candyworks</option>
         </select>
         <div id="waitFor" role="group" aria-label="Minimum number of drivers">
           <span>Wait for</span>

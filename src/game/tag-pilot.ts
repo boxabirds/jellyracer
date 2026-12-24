@@ -1,3 +1,4 @@
+import { docked, floorNodes, gapRadius, vats } from './works.ts'
 import { insideMall } from './mall.ts'
 import { junctions } from './map.ts'
 import { angle, clamp, distance, type XZ } from './math.ts'
@@ -26,9 +27,13 @@ export class TagPilot {
   private side = 1
   private choices = 0
   private nodes: XZ[]
-  constructor(bot: Rival, mallOnly = false) {
+  constructor(bot: Rival, mallOnly = false, factoryOnly = false) {
     this.bot = bot
-    this.nodes = mallOnly ? junctions.filter((p) => insideMall(p.x, p.z)) : junctions
+    this.nodes = factoryOnly
+      ? floorNodes
+      : mallOnly
+        ? junctions.filter((p) => insideMall(p.x, p.z))
+        : junctions
   }
   private escape(hunter: Car, player: Car, tour: Tour) {
     const { car, slot } = this.bot
@@ -155,7 +160,22 @@ export class TagPilot {
     const gap = distance(car, first)
     let aim = first
     let goal = (chase ? 42 + pace * 8 : 22 + pace * 5 + slot) * field.visibility(car)
+    let waiting = false
     if (this.direct && this.target) {
+      // A leap would clear a driver hiding on the pivot. Slow down to
+      // make contact on the next aligned arm instead of jumping over them.
+      if (car.onFloor && this.target.groundSpeed < 6) {
+        const runner = this.target
+        const vat = vats.find((v) => distance(v, runner) <= gapRadius)
+        if (vat) {
+          const approach = Math.abs(vat.axis ? car.z - vat.z : car.x - vat.x) - gapRadius
+          const green = docked(vat, time) && docked(vat, time + 1.1)
+          waiting = approach > 1 && !green
+          const stop = Math.max(0, approach - 4.1)
+          const speedAtLip = waiting ? 0 : 14.8
+          goal = Math.min(goal, Math.sqrt(speedAtLip ** 2 + 19 * stop))
+        }
+      }
       aim = predicted(this.target, clamp(gap / (speed + 6), 0, 0.58))
       if (
         gap > 55 &&
@@ -188,7 +208,7 @@ export class TagPilot {
     let turn = clamp((rack * 1.16 - car.yaw * 0.036) / max, -1, 1)
     if (off > 0.55) goal = Math.min(goal, clamp(7.9 / off, 5, 13))
     if (off > 1.36) turn = speed > 10 ? 0 : Math.sign(error)
-    this.stuck = car.groundSpeed < 1.4 && !this.reverse ? this.stuck + dt : 0
+    this.stuck = !waiting && car.groundSpeed < 1.4 && !this.reverse ? this.stuck + dt : 0
     if (this.stuck > 0.79) {
       this.reverse = 1.18
       this.side = turn > 0 ? -1 : 1

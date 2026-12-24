@@ -110,7 +110,12 @@ export class ObstacleField {
 }
 const empty: Obstacle[] = []
 const perimeter = [{}, {}, {}, {}]
-export function hitCity(car: Car, objects: Obstacle[] | ObstacleField = foundations, dt = STEP) {
+export function hitCity(
+  car: Car,
+  objects: Obstacle[] | ObstacleField = foundations,
+  dt = STEP,
+  perimeterWalls = true,
+) {
   const c = Math.cos(car.heading),
     s = Math.sin(car.heading)
   let impact = 0
@@ -163,6 +168,7 @@ export function hitCity(car: Car, objects: Obstacle[] | ObstacleField = foundati
     }
     if (depth > 0) resolve(o, nx, nz, depth, lever, o.flex)
   }
+  if (!perimeterWalls) return impact
   const dx = Math.abs(car.x) - LIMIT_X - 12.14 + Math.abs(s) * span
   const dz = Math.max(northPier.north - car.z, car.z - LIMIT_Z) - 12.14 + Math.abs(c) * span
   if (dx > 0) resolve(perimeter[car.x < 0 ? 0 : 1], -Math.sign(car.x), 0, dx, Math.sign(car.x * s) * span)

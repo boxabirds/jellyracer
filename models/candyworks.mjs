@@ -110,4 +110,55 @@ function gummy() {
   return m.code()
 }
 
-export const candyworks = { bonbon, confectioner, gummy }
+// Compact gumdrop counterbalance truck. Drive faces +Z. The forks and
+// carriage are a separate assembly, raised by the dock cycle at runtime.
+function forklift() {
+  const m = drawing()
+  m.block('bumper', [0, 0.5, 0], [2.23, 0.68, 3.26], 0.21)
+  m.block('lemon', [0, 0.95, -0.36], [2.17, 0.88, 2.73], 0.26)
+  m.block('bumper', [0, 1.4, -0.28], [2.2, 0.18, 2.63], 0.06)
+  m.block('lemon', [0, 1.53, -1.19], [2.1, 0.72, 0.87], 0.21)
+  m.block('plum', [0, 1.48, -0.24], [1.3, 0.16, 1.07], 0.07)
+  m.block('plum', [0, 1.83, -0.86], [1.54, 0.98, 0.19], 0.09)
+  m.block('lemon', [0, 3.57, -0.11], [2.34, 0.22, 2.5], 0.1)
+  m.block('dark', [0, 3.7, -0.11], [1.77, 0.06, 1.91], 0.025)
+  m.roll('dark', [0, 3.79, -0.83], 0.19, 0.13, 'z', 14)
+  m.egg('amber', [0, 3.94, -0.83], [0.164, 0.219, 0.164], undefined, 10, 8)
+  m.ring('dark', [0, 2, 0.84], 0.36, 0.05, [33, 0, 0], 16, 6)
+  m.line(
+    'dark',
+    [
+      [0, 1.34, 0.98],
+      [0, 2, 0.84],
+    ],
+    0.056,
+  )
+  for (const s of both) {
+    for (const t of both) {
+      m.roll('tire', [s * 1.01, 0.49, t * 1.1], 0.495, 0.4, 'x', 20)
+      m.roll('rim', [s * 1.223, 0.49, t * 1.1], 0.309, 0.047, 'x', 16)
+      m.roll('plum', [s * 1.255, 0.49, t * 1.1], 0.168, 0.046, 'x', 12)
+      m.line(
+        'dark',
+        [
+          [s * 0.99, 1.31, t * 1.02 - 0.1],
+          [s * 0.98, 3.56, t * 0.99 - 0.1],
+        ],
+        0.077,
+      )
+      m.block(t > 0 ? 'white' : 'tail', [s * 0.83, 1.19, t * 1.61], [0.29, 0.16, 0.2], 0.06)
+    }
+    m.block('tail', [s * 0.78, 1.44, -1.643], [0.29, 0.16, 0.12], 0.05)
+    m.block('dark', [s * 0.81, 1.91, 1.53], [0.21, 3.6, 0.29], 0.05)
+    m.block('rim', [s * 0.64, 1.89, 1.62], [0.093, 3.49, 0.123], 0.04)
+    m.block('white', [s * 0.73, 3.4, 1.115], [0.34, 0.16, 0.21], 0.05)
+    for (let j = -2; j <= 2; j++)
+      m.block('cream', [s * 1.089, 0.975, j * 0.21], [0.018, 0.27, 0.094], 0, [24, 0, 0])
+  }
+  m.block('dark', [0, 3.54, 1.55], [1.81, 0.24, 0.28], 0.05)
+  m.block('dark', [0, 1.41, -1.66], [1, 0.36, 0.066], 0.03)
+  for (let i = -3; i <= 3; i++) m.block('rim', [i * 0.12, 1.41, -1.699], [0.041, 0.276, 0.021])
+  return m.code()
+}
+
+export const candyworks = { bonbon, confectioner, gummy, forklift }

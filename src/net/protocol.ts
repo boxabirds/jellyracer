@@ -1,3 +1,4 @@
+import type { Topple } from '../game/works.ts'
 import type { TagState } from '../game/tag.ts'
 import type { Gap } from '../game/timing.ts'
 import type { Loadout, Power } from '../game/pickups.ts'
@@ -18,6 +19,7 @@ export type Rules = {
   roam?: boolean
   tag?: boolean
   mallOnly?: boolean
+  factoryOnly?: boolean
 }
 export type Room = Rules & {
   players: (Driver | null)[]
@@ -31,6 +33,7 @@ export type Room = Rules & {
   winner: number
   noFinish?: boolean
   chase?: TagState
+  topples?: Topple[]
   offTrack?: number
   time: number
   gates: number[]
@@ -73,7 +76,16 @@ type DeckPose = [
 // Detours and free-roam drives name the road explicitly. Drivers can follow different routes.
 export type SkyPose = DeckPose | [...DeckPose, detourCourse: number]
 export type Pose = StreetPose | SkyPose
-type PoseUpdate = { type: 'pose'; now: number; start: number; pose: Pose; slot?: number; nitro?: number }
+export type FactoryPose = [height: number, coating: number, dye: number]
+type PoseUpdate = {
+  type: 'pose'
+  plant?: FactoryPose
+  now: number
+  start: number
+  pose: Pose
+  slot?: number
+  nitro?: number
+}
 // Older browsers can still read the deployment pose during a rolling release.
 export type PowerUpdate = PoseUpdate & { slot: number; kind: Power; targets?: number[] }
 export type Inventory = Loadout & { refills?: Record<number, number> }

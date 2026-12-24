@@ -6,8 +6,14 @@ import { turnLength } from '../game/railroad.ts'
 import { Ride, chamfer, flightGravity, pitchRate, rollRate } from '../game/ride.ts'
 import { advanceStation, onFork } from '../game/candy.ts'
 import { trackFor, trackId } from '../game/skyway.ts'
-import { mallRoof } from '../game/mall.ts'
-import { MAX_DRIVERS, type Pose, type SkyPose, type Recovery, type Room } from './protocol.ts'
+import {
+  MAX_DRIVERS,
+  type FactoryPose,
+  type Pose,
+  type SkyPose,
+  type Recovery,
+  type Room,
+} from './protocol.ts'
 import { brakeToStop, neutral } from '../game/physics.ts'
 
 type Sender = (pose: Pose, immediate: boolean, nitro?: number, action?: Action) => void
@@ -24,6 +30,7 @@ export class Duel {
   private clock: () => number
   private peers = Array.from({ length: MAX_DRIVERS }, () => ({
     pose: undefined as Pose | undefined,
+    plant: undefined as FactoryPose | undefined,
     nitro: 0,
     stamp: 0,
     input: neutral(),
@@ -57,12 +64,13 @@ export class Duel {
     this.remainingMs = seconds * 1000
   }
   forget(slot: number) {
-    this.peers[slot] = { pose: undefined, nitro: 0, stamp: 0, input: neutral() }
+    this.peers[slot] = { pose: undefined, plant: undefined, nitro: 0, stamp: 0, input: neutral() }
   }
-  receive(pose: Pose, stamp: number, nitro = 0, slot = 1 - this.slot) {
+  receive(pose: Pose, stamp: number, nitro = 0, slot = 1 - this.slot, plant?: FactoryPose) {
     const peer = this.peers[slot]
     if (!peer || slot === this.slot || stamp < peer.stamp) return
     peer.pose = pose
+    peer.plant = plant
     peer.nitro = nitro
     peer.stamp = stamp
   }
@@ -224,8 +232,11 @@ export class Duel {
   // Continue the peer's last input between packets, then blend position and
   // velocity towards the packet projected forward by the measured delay.
   predict(car: Car, lap: Progress, wet: number, dt: number, grid: boolean, slot = 1 - this.slot) {
-    const { pose: p, stamp, input, nitro } = this.peers[slot]
-    const age = clamp((this.clock() - this.remainingMs - stamp) / 1000, 0, 0.55)
+    const { pose: p, stamp, input, nitro, plant } = this.peers[slot]
+    const age = Math.max(0, (this.clock() - this.remainingMs - stamp) / 1000)
+    car.lift = plant ? plant[0] * (1 - clamp((age - 0.15) / 0.28)) : 0
+    car.syrup = plant ? Math.max(0, plant[1] - age) : 0
+    if (plant) car.dye = plant[2]
     car.nitro = !grid && age < 0.4 ? nitro : 0
     // Once a tab is suspended, nudging the car back towards an old packet
     // every tick pins it to the road. Let it brake and react to impacts
@@ -233,7 +244,7 @@ export class Duel {
     if (!grid && p && age >= 0.4) {
       brakeToStop(car, input)
       if (car.ride) car.ride.drive(car, input, wet, this.room.pace, dt)
-      else car.step(input, wet * (1 - mallRoof(car.x, car.z)), dt)
+      else car.step(input, wet * (1 - car.shelter), dt)
       return
     }
     input.gas = p && age < 0.4 ? p[8] : 0
@@ -244,7 +255,7 @@ export class Duel {
     else if (p && p.length !== 14) this.sky(car, p, wet, dt, Math.min(age, 0.15), input)
     else {
       car.ride = undefined
-      car.step(input, wet * (1 - mallRoof(car.x, car.z)), dt)
+      car.step(input, wet * (1 - car.shelter), dt)
     }
     if (!p) return
     car.engine.rpm += (p[6] - car.engine.rpm) * (1 - Math.exp(-17 * dt))

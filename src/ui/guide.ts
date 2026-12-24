@@ -1,3 +1,6 @@
+import { liftMouth } from '../game/works.ts'
+import { factory } from '../game/candy.ts'
+import { factoryMap } from './factory-map.ts'
 import { tagLimits, tagRoster, tagStatus, tagTime } from './tag.ts'
 import { arcade } from '../game/mall.ts'
 import type { Game } from '../game/game.ts'
@@ -15,7 +18,7 @@ import { icon } from './icons.ts'
 function diagram(game: Game) {
   const { tour } = game
   const numbered =
-    game.mode === 'roam' && !game.viewCar.ride
+    game.mode === 'roam' && !game.viewCar.ride && !game.viewCar.onFloor
       ? stops
           .map(({ name, x, z }, i) => {
             const found = tour.found.has(i)
@@ -41,7 +44,12 @@ export function paintGuide(game: Game) {
   const bounds = { left: -432, top: -492, right: 432, bottom: 492 }
   // A wrong turn onto another district road can lead well beyond both
   // the current car and the race. Keep the whole way home on screen.
-  if (game.mallOnly) {
+  if (player.onFloor) {
+    bounds.left = factory.west - 20
+    bounds.top = factory.north - 20
+    bounds.right = factory.east + 20
+    bounds.bottom = factory.south + 20
+  } else if (game.mallOnly) {
     bounds.left = arcade.left - 24
     bounds.top = arcade.back - 24
     bounds.right = arcade.right + 24
@@ -67,7 +75,8 @@ export function paintGuide(game: Game) {
   g.translate(432 - view.x * k, 492 - view.z * k)
   g.scale(k, k)
   g.lineCap = g.lineJoin = 'round'
-  landscape(g, k)
+  if (player.onFloor) factoryMap(g, game, true)
+  else landscape(g, k)
   const stroke = (points: XZ[], width: number, ink: string) => {
     if (!points.length) return
     g.beginPath()
@@ -85,15 +94,18 @@ export function paintGuide(game: Game) {
     g.lineWidth = 3 / k
     g.stroke()
   }
-  if (!game.tag)
+  if (!game.tag && !player.onFloor)
     for (const route of routes) {
       if (route.district !== 'City') stroke(route.points, 5, '#bacfff69')
       if (route.belts) stroke(route.belts.outside, 5, '#bacfff69')
     }
-  const line = game.tag ? [] : (chosen?.points ?? (tour.destination || tour.target >= 0 ? tour.path : []))
+  const line =
+    game.tag || player.onFloor
+      ? []
+      : (chosen?.points ?? (tour.destination || tour.target >= 0 ? tour.path : []))
   stroke(line, 16, '#171033')
   stroke(line, 9, '#f6ff5b')
-  if (chosen?.belts) {
+  if (chosen?.belts && !player.onFloor) {
     stroke(chosen.belts.outside, 16, '#171033')
     stroke(chosen.belts.outside, 9, '#48ffe9')
     stroke(chosen.belts.inside, 9, typeof chosen.extra === 'number' ? '#ff9e2e' : '#ff549d')
@@ -107,16 +119,24 @@ export function paintGuide(game: Game) {
     stroke(game.rejoin.path, 10, '#56faff')
   }
   if (game.tag) {
-    tagLimits(g, game.mallOnly)
+    if (!game.factoryOnly) tagLimits(g, game.mallOnly)
     const status = document.getElementById('tagMapStatus')!
     status.textContent = tagStatus(game) + ' · ' + tagTime(game)
     tagRoster(game, document.getElementById('tagMapRoster')!, false)
   } else if (game.racing) {
-    lap.circuit.gates.forEach((p, i) => dot(p, expanded ? 9 : 13, i < lap.next ? '#7affee' : '#361f54'))
-    dot(lap.goal, 17, '#ff3087')
+    const onChart = (s: number) => !player.onFloor || lap.circuit.track?.onFloor(s)
+    lap.circuit.gates.forEach((p, i) => {
+      if (onChart(p.s)) dot(p, expanded ? 9 : 13, i < lap.next ? '#7affee' : '#361f54')
+    })
+    if (onChart(lap.goal.s)) dot(lap.goal, 17, '#ff3087')
+    else if (player.onFloor) dot(liftMouth, 15, '#ff3087')
+  } else if (player.onFloor) {
+    stroke(game.liftPath, 16, '#14112e')
+    stroke(game.liftPath, 9, '#56faff')
+    dot(liftMouth, 15, '#ff3087')
   } else if (tour.destination) dot(tour.destination, 13, '#56faff')
   for (const { car, slot } of game.tag ? game.opponents : [...game.soloRivals, ...game.opponents]) {
-    if (car === player) continue
+    if (car === player || (player.onFloor && !car.onFloor)) continue
     const d = distance(car, player)
     if (game.tag && d * k < 56 && car !== game.tagCar) {
       const a = Math.atan2(car.x - player.x, player.z - car.z)
@@ -169,9 +189,14 @@ export function guide(game: Game) {
   if (game.tag)
     return `${diagram(game)}<div id="places">
     <h3 id="tagMapStatus"></h3><div id="tagMapRoster"></div>
-    <p>Bump another driver to pass IT. Whoever is IT at zero loses.</p>
+    <p>${game.factoryOnly ? 'Tip a crate to cut off pursuit. Green bridges are aligned. Hit a striped ramp at 70 km/h to jump.' : 'Bump another driver to pass IT. Whoever is IT at zero loses.'}</p>
     <button class="action primary" data-target="-1">${icon('play')}${game.online ? 'Back to Tag' : 'Resume'}</button></div>`
   const { tour, player } = game
+  if (!game.racing && player.onFloor)
+    return `${diagram(game)}<div id="places"><h3>Candyworks</h3>
+    <p>Explore the loading bays and scrap yard. Follow the cyan line to the Sugar Lift to drive back to the city.</p>
+    <p>Green means the arm is aligned. Jump an open vat by hitting the stripes at 70 km/h or more.</p>
+    <button class="action primary" data-target="-1">${icon('play')}Back to driving</button></div>`
   const title = game.racing ? game.circuit.name : 'Jelly stars'
   const lines = game.racing
     ? `<p>${
@@ -192,7 +217,7 @@ export function guide(game: Game) {
               : game.circuit.track?.railroad
                 ? 'Each lap starts and finishes at Sakura Quay. Go straight for power-ups or slow down and turn right at the crossing to save 2 km on the rails. Watch for trains. After the second crossing, continue straight back to the city.'
                 : game.circuit.track?.candy
-                  ? 'Boost on the 600 m straight. Turn left into Candyworks. Choose mint on the left (+9 m/s) or pink on the right (−6 m/s, 80 m shorter). ' +
+                  ? 'Dodge forklifts and crates. At the vat, cross on green or hit the stripes at 70 km/h to jump. Climb the lift. Mint adds 9 m/s. Pink takes off 6 m/s but saves 80 m. ' +
                     [
                       'Cruise rails keep you on the track.',
                       'Sport kerbs catch glancing hits. Go over and you’ll rejoin a little further back.',

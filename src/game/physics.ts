@@ -1,3 +1,6 @@
+import { footprint, inScrap } from './candy.ts'
+import { mallRoof } from './mall.ts'
+import { floorY, rollHeight } from './works.ts'
 import { Powertrain, DIRECTION_SPEED } from './powertrain.ts'
 import { Gel } from './jelly.ts'
 import { Traction } from './traction.ts'
@@ -33,8 +36,19 @@ const g = 9.81,
 // Both drivers advance this same fixed-step, two-axle tyre model.
 export class Car {
   ride?: Ride
+  lift = 0
+  liftSpeed = 0
+  syrup = 0
+  dye = 0
+  get onFloor() {
+    return !this.ride && footprint(this)
+  }
+  get shelter() {
+    if (this.onFloor) return inScrap(this) ? 0 : 1
+    return this.ride?.tube ?? mallRoof(this.x, this.z)
+  }
   get elevation() {
-    return this.ride?.height ?? 0
+    return this.lift + (this.ride?.height ?? (this.onFloor ? floorY + rollHeight(this.x, this.z) : 0))
   }
   get groundSpeed() {
     const r = this.ride
@@ -336,6 +350,8 @@ export class Car {
   }
   private suspension(dt: number, s: number, c: number, wet: number, parked = false) {
     const { axle, mass, springs, track } = this.spec
+    const onFloor = this.onFloor
+    const base = onFloor ? rollHeight(this.x, this.z) : 0
     const stiffness = mass * 58 * springs
     const damping = mass * 4.38 * Math.sqrt(springs)
     let lift = 0,
@@ -346,7 +362,11 @@ export class Car {
         z = i < 2 ? -axle : axle
       const px = this.x + c * x - s * z,
         pz = this.z + s * x + c * z
-      const h = this.ride?.point ? 0.0019 * Math.sin(pz * 2.35 + px * 0.66) : surface(px, pz)
+      const h = this.ride?.point
+        ? 0.0019 * Math.sin(pz * 2.35 + px * 0.66)
+        : onFloor
+          ? rollHeight(px, pz) - base
+          : surface(px, pz)
       const depth = waterAt(px, pz, wet, !!this.ride)
       this.film[i] = damp(this.film[i], depth, depth > this.film[i] ? 78 : 17, dt)
       const dh = clamp((h - this.wheelY[i]) / dt, -1.5, 1.5)

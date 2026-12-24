@@ -1,15 +1,17 @@
 import * as T from 'three/webgpu'
-import { stands, shoreVats, belts, discharge, factory, feed, inFactory, vatX, vatZ } from '../game/candy.ts'
+import { stands, shoreVats, belts, discharge, factory, inFactory, scrap, vatX, vatZ } from '../game/candy.ts'
 import { random, TAU } from '../game/math.ts'
 import { roadYaw } from '../game/ride.ts'
 import { candyTrack as track, onTrack, type Axis } from '../game/skyway.ts'
 import { noEntry } from './access.ts'
 import { District } from './district.ts'
 import { buildFactory } from './factory.ts'
-import { mixer, production } from './production.ts'
+import { fixedKettles, islands, floorY } from '../game/works.ts'
+import { production } from './production.ts'
 import { Batch, DynamicMesh, sculta, type Part } from './mesh.ts'
 import { ACTORS, CITY, DETAILS } from './gpu.ts'
 import type { makeSigns } from './signs.ts'
+import { seeProduction } from './headroom.ts'
 import type { Stage } from './stage.ts'
 
 const ink = 0x262045,
@@ -60,8 +62,8 @@ function arches(add: Builder, t: Tiles) {
     [882, 0],
     [fork.start - 19, 1],
     [fork.end + 29, 4],
-    [2680, 5],
-    [4158, 3],
+    [track.length - 1840, 5],
+    [track.length - 362, 3],
   ]) {
     const f = track.at(s)
     // Bank the gantry with the road. At Taffy Bend an upright frame
@@ -116,6 +118,8 @@ function piers(add: Builder) {
       const clear = low.every(
         (q) => Math.abs(q.s - s) < 48 || q.pos.y > y || (q.pos.x - x) ** 2 + (q.pos.z - z) ** 2 > 24 ** 2,
       )
+      if (x > factory.west - 3 && x < factory.east + 3 && z > factory.north - 3 && z < factory.south + 3)
+        continue
       if (clear && !(x < 462 && z < 543) && !(outside && (s < from + 46 || s > to - 46))) {
         const colour = Math.floor(s / 53) % 2 === 0 ? mint : pink
         d.at(x, z, -roadYaw(p))
@@ -181,6 +185,10 @@ function ribbonLights(add: Builder, low: boolean) {
         for (let i = 0; i <= count; i++) {
           const s = begin + ((end - begin) * i) / count
           const p = track.at(s, !!outside)
+          if (s > track.covers[0][0] && s < fork.start - 147) {
+            prev = undefined
+            continue
+          }
           const edge = (u: number, h: number) => onTrack(p, u * side, h)
           const a = low ? edge(8.66, 0.61) : edge(8.83, 1.27)
           if (split && (outside ? 1 : -1) === side && (s - from < 58 || to - s < 58)) {
@@ -208,32 +216,15 @@ function ribbonLights(add: Builder, low: boolean) {
           prev = a
         }
       }
-      add(d, low ? 'Sugar kerb' : 'Sugar ribbon lights', DETAILS)
+      if (d.pos.length) add(d, low ? 'Sugar kerb' : 'Sugar ribbon lights', DETAILS)
     }
   }
 }
 
 // The two lower bowls receive syrup from the packing hall. The runs are
 // radial so the pipes cross both conveyors squarely, above the high lip.
-const pour = [
-  { x: 1116, z: 1252, r: 22, h: 25, c: orange },
-  { x: 1171, z: 1370, r: 23, h: 30, c: mint },
-]
-// Rim heights are measured from sea level. Small kettles occupy the
-// gap between the two lines so drivers can see the boiling surface.
-const vats = [
-  ...pour,
-  { ...mixer, c: orange },
-  { x: 1037, z: 1271, r: 9, h: 24, c: pink },
-  { x: 1097.5, z: 1361, r: 9, h: 31, c: lemon },
-  { x: 1166, z: 1446, r: 18, h: 43, c: lavender },
-  { x: 862, z: 1398, r: 40, h: 65, c: mint },
-  { x: 954, z: 1374, r: 46, h: 86, c: pink },
-  { x: 925, z: 1460, r: 31, h: 50, c: orange },
-  { x: 851, z: 1299, r: 22, h: 42, c: lemon },
-  { x: 1030, z: 1472, r: 27, h: 43, c: lavender },
-  ...shoreVats,
-]
+const pour = fixedKettles.slice(0, 2)
+const vats = [...fixedKettles, ...shoreVats]
 
 function vat(d: District, r: number, h: number, c: number) {
   drum(d, 0, h * 0.49, 0, r * 0.96, h, ink)
@@ -269,38 +260,12 @@ function chimney(d: District, x: number, z: number, h: number, r: number, c: num
   drum(d, x, h + 1, z, r * 0.828, 0.426, c, 2.21)
 }
 
-function plant(add: Builder, t: Tiles, indoor: Builder) {
+function plant(add: Builder, indoor: Builder) {
   const d = new District().at(936, 1428)
   d.slab(0, 1, 0, 312, 5, 357, 67, 1.68, ink, -2, 9)
   d.slab(0, 3.2, 0, 314, 0.84, 358, 68, 0.218, cream, 1.04, 9)
   d.slab(0, 6, 0, 302, 6, 342, 65, 2.04, blueberry, -2, 9)
-  for (const [x, z, w, l, h] of [
-    [859, 1360, 102, 180, 21],
-    [934, 1422, 229, 167, 26],
-    [933, 1540, 193, 98, 20],
-    [1005, 1407, 78, 117, 33],
-  ]) {
-    d.at(x, z)
-    d.slab(0, h / 2, 0, w, h, l, 19, 2.6, plum, -3, 6)
-    d.slab(0, h, 0, w + 0.815, 1.355, l + 0.84, 19, 0.42, pink, 1.7, 6)
-    d.slab(0, h + 1, 0, w + 1.443, 1.168, l + 1.367, 20, 0.44, cream, -2, 6)
-    for (const side of sides)
-      for (let k = -4; k <= 4; k++) {
-        d.slab(
-          k * w * 0.082,
-          h + 1.84,
-          side * (l * 0.5 - 1.31),
-          w * 0.073,
-          1.925,
-          2.499,
-          0.82,
-          0.92,
-          k % 2 ? orange : pink,
-          -2,
-          2,
-        )
-      }
-  }
+  // Only the roof stack bases are solid. The shop below is an open floor.
   for (const [x, z, h, r, c] of [
     [797, 1331, 84, 7, pink],
     [814, 1327, 71, 6.4, mint],
@@ -311,41 +276,10 @@ function plant(add: Builder, t: Tiles, indoor: Builder) {
     [894, 1525, 83, 9, pink],
   ]) {
     d.at(x, z)
-    chimney(d, 0, 0, h, r, c)
-  }
-  d.at(0, 0)
-  // Curved transfer pipes run from the kettles to the packing hall.
-  for (let i = 0; i < 4; i++) {
-    const x = i * 7.1
-    const c = flavours[i]
-    rod(
-      d,
-      [
-        [854 + x, 19, 1542],
-        [854 + x, 38, 1542],
-        [854 + x, 44, 1540],
-        [854 + x, 46, 1534],
-        [854 + x, 46, 1488],
-        [854 + x, 46, 1447],
-        [854 + x, 41, 1442],
-        [854 + x, 18, 1442],
-      ],
-      2.86,
-      c,
-      -2,
-    )
-    for (let k = 0; k < 8; k++)
-      d.rod([854 + x, 46, 1451 + k * 10], [854 + x, 46, 1452 + k * 10], 3.07, cream, 1.8)
-  }
-  for (const [x, z, y, yaw] of [
-    [918, 1297, 44, Math.PI],
-    [1065, 1471, 33, Math.PI * 0.5],
-    [924, 1592, 33, 0],
-    [814, 1433, 35, -Math.PI * 0.5],
-  ]) {
-    d.at(x, z, yaw)
-    for (const s of sides) d.post(s * 20, y * 0.5, 0, 1.43, y, ink)
-    sign(d, t, 0, 0, y, 50, 13, pink)
+    if (z > factory.south - 12) continue
+    const stack = new District().at(x, z)
+    chimney(stack, 0, 0, h - factory.roof, r, c)
+    add(stack, 'Roof flue', CITY, new T.Matrix4().makeTranslation(0, factory.roof, 0))
   }
   add(d, 'Candyworks packing hall')
   for (const { x, z, c } of pour) {
@@ -354,7 +288,7 @@ function plant(add: Builder, t: Tiles, indoor: Builder) {
     rod(
       pipe,
       [
-        [0, 11, 132],
+        [0, 40, 132],
         [0, y - 9, 132],
         [0, y - 3, 130],
         [0, y, 124],
@@ -520,6 +454,57 @@ function packingLine(add: Builder, root: T.Group, jelly: T.Material, parts: Part
   }
 }
 
+function rejects(root: T.Group, jelly: T.Material, gummy: Part[], bonbon: Part[]) {
+  const rnd = random(9201)
+  const bins = islands.filter((o) => o.kind === 'bin')
+  const pose = new T.Object3D()
+  for (const [i, bin] of bins.entries()) {
+    const c = flavours[(i + 1) % flavours.length]
+    for (const bear of [true, false]) {
+      const batch = bear
+        ? new Batch().model(gummy, {
+            gel: [c, 4],
+            fruit: [cream, 4],
+            nose: [ink, 7],
+            blush: [pink, 5],
+            shine: [cream, 6],
+          })
+        : new Batch().model(bonbon, {
+            candy: [c, 4],
+            tie: [lemon, 6],
+            cream: [cream, 6],
+            foil: [flavours[(i + 2) % flavours.length], 1],
+          })
+      const n = bear ? 5 : 13
+      const mesh = new T.InstancedMesh(batch.geometry(), jelly, n)
+      mesh.layers.set(ACTORS)
+      mesh.name = bear ? 'Misshapen gummies' : 'Bonbon rejects'
+      for (let j = 0; j < n; j++) {
+        const a = rnd() * TAU,
+          top = j < n * 0.55
+        const u = top ? 0.71 * rnd() : 1.29 + rnd() * 0.78
+        const size = top ? 0.89 + rnd() * 1.17 : 0.37 + rnd() * 0.48
+        const x = bin.x + bin.hw * Math.cos(a) * u
+        const z = bin.z + bin.hd * Math.sin(a) * u
+        pose.position.set(
+          Math.max(scrap.west + 1, Math.min(scrap.east - 1, x)),
+          floorY + (top ? 4.76 + 2 * (1 - u) : 0.34 * size),
+          Math.min(scrap.south - 1, Math.max(scrap.north + 1, z)),
+        )
+        pose.rotation.set(
+          bear ? (top ? -0.73 : -1.49) : rnd(),
+          rnd() * TAU,
+          (rnd() - 0.5) * (top ? 1.8 : 0.24),
+          'YXZ',
+        )
+        pose.scale.set(size * (bear ? 1.21 : 1), size * (bear || top ? 0.96 : 0.48), size * (top ? 1 : 0.47))
+        pose.updateMatrix()
+        mesh.setMatrixAt(j, pose.matrix)
+      }
+      root.add(mesh)
+    }
+  }
+}
 function crew(root: T.Group, add: Builder, t: Tiles, jelly: T.Material, parts: Part[]) {
   const actors: { mascot: T.Mesh; yaw: number; size: number }[] = []
   for (const { x, z, yaw, size, h: height, c } of stands) {
@@ -582,8 +567,9 @@ export async function buildCandyworks(stage: Stage, city: T.Material, jelly: T.M
   piers(add)
   ribbonLights(batch(false, 0), false)
   ribbonLights(batch(false, 1), true)
-  plant(add, tiles, indoor)
+  plant(add, indoor)
   buildFactory(add, tiles.works, indoor)
+  rejects(root, jelly, gummy, bonbon)
   const mould = production(indoor, root, city, jelly, gummy)
   const boil = simmer(root, jelly)
   const wrap = packingLine(add, root, jelly, bonbon)
@@ -610,14 +596,8 @@ export async function buildCandyworks(stage: Stage, city: T.Material, jelly: T.M
       view.multiplyMatrices(stage.camera.projectionMatrix, stage.camera.matrixWorldInverse)
       clip.setFromProjectionMatrix(view, stage.camera.coordinateSystem)
     }
-    // Allow for the entire sight line through both open shutters, but
-    // hide the contents of the building when driving over the roof.
     const inside = inFactory(eye)
-    const open =
-      inside ||
-      (eye.y < factory.roof &&
-        ((eye.x <= factory.west && (eye.x - factory.west) ** 2 + (eye.z - feed) ** 2 < 206 ** 2) ||
-          (eye.z >= factory.south && (eye.x - discharge) ** 2 + (eye.z - factory.south) ** 2 < 206 ** 2)))
+    const open = seeProduction(eye)
     for (const { mesh, bounds, interior, level } of scenery) {
       const range = (mesh.layers.isEnabled(CITY) ? 549 : 321) + bounds.radius
       mesh.visible =

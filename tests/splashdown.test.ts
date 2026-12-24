@@ -152,8 +152,8 @@ test('all four drivers can enter the sea together, with one splash each', () => 
 test('a fall off the north bridge or the factory road ends in water, with stands deflecting the car', () => {
   for (const [track, s] of [
     [towerTrack, 412],
-    [candyTrack, 1740],
-    [candyTrack, 3450],
+    [candyTrack, candyTrack.fork!.end + 18],
+    [candyTrack, candyTrack.fork!.end + 1728],
   ] as const) {
     const car = new Car(cars[0])
     const r = attach(car, s, 0, 58, track)
@@ -173,8 +173,8 @@ test('a fall off the north bridge or the factory road ends in water, with stands
 
 test('a fall inside the factory, onto its roof, or over island paving keeps the solid landing', () => {
   for (const [track, s, floor] of [
-    [candyTrack, 1451, factory.floor],
-    [candyTrack, 2533, factory.roof + factory.roofThickness],
+    [candyTrack, candyTrack.fork!.belt + 92, factory.floor],
+    [candyTrack, candyTrack.fork!.end + 811, factory.roof + factory.roofThickness],
     [skyway, 718, -0.3],
   ] as const) {
     const p = new Car(cars[0])

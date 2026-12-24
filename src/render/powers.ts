@@ -1,3 +1,4 @@
+import { floorHeight } from '../game/works.ts'
 import * as T from 'three/webgpu'
 import { cameraPosition, cubeTexture, normalWorld, positionWorld, sampler, uniform, uv } from 'three/tsl'
 import type { Game } from '../game/game.ts'
@@ -124,7 +125,7 @@ function film(stage: Stage) {
       } else {
         const x = s.x + u * cos + v * sin,
           z = s.z + u * sin - v * cos
-        pos.setXYZ(i, x, surface(x, z) + 0.041, z)
+        pos.setXYZ(i, x, floorHeight(x, z) + surface(x, z) + 0.072, z)
       }
     }
     pos.needsUpdate = true

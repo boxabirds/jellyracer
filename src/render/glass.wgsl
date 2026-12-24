@@ -90,3 +90,58 @@ fn windscreen(base:vec3f,pic:texture_2d<f32>,s:sampler,uv:vec2f,arm:vec4f,config
   }
   return light;
 }
+
+// Syrup first splats out from the point of impact. It then drains in
+// uneven ropes. Refraction and highlights follow the moving meniscus.
+fn sugarFilm(uv:vec2f,aspect:f32,t:f32)->f32{
+  let q=vec2f((uv.x-.48)*aspect,uv.y-.39);
+  let rise=smoothstep(0.,.091,t);
+  let x=q.x+.006*sin(22.*uv.y+q.x*13.);
+  let edge=.071*sin(x*15.+1.)+.051*cos(x*33.)+.026*sin(x*68.);
+  let pinch=(.5+.5*sin(x*53.+3.))*(.051+.049*sin(x*7.));
+  let fall=smoothstep(.24,1.,t);
+  let head=-.51+fall*1.65+edge-pinch*(1.+fall*2.5);
+  let width=(.22+aspect*.376)*rise;
+  let burst=width-length(q*vec2f(.91,1.42))+.1*sin(q.x*18.)*cos(q.y*23.)+.08*cos(q.x*13.+q.y*17.);
+  let centre=min(burst,q.y-head);
+  let cell=vec2f(q.x*8.,(q.y-.43*fall)*6.);
+  let rand=rainRandom(floor(cell));
+  let p=(fract(cell)-.5-(rand.xy-.5)*.42)*vec2f(1.2,.86);
+  let bead=(.12+.21*rand.z-length(p))*.14;
+  return max(centre,min(bead,burst+.15-.33*smoothstep(.7,1.,t)));
+}
+
+// Air trapped in viscous jelly. The smaller bubbles drift up through
+// the syrup while the film itself runs down the glass.
+fn sugarBubbles(p:vec2f)->vec2f{
+  let tile=floor(p);
+  let rand=rainRandom(tile);
+  let delta=(fract(p)-.5+(rand.xy-.5)*.39)*vec2f(1.19,.94);
+  let r=.032+.22*rand.z*rand.z;
+  let d=length(delta)/r;
+  let shell=1.-smoothstep(.0,.21,abs(d-.9));
+  let glint=1.-smoothstep(.05,.26,length(delta/r+vec2f(.31,.52)));
+  let edge=1.-smoothstep(.64,1.,d);
+  return vec2f(glint*.83+shell*max(0.,delta.y/r)*.28,edge*.36+shell*.29);
+}
+
+fn caramel(base:vec3f,pic:texture_2d<f32>,s:sampler,uv:vec2f,aspect:f32,dye:vec4f)->vec3f{
+  let age=1.-dye.w;
+  let h=sugarFilm(uv,aspect,age);
+  if(h<-.006){return base;}
+  let dx=sugarFilm(uv+vec2f(.002/aspect,0.),aspect,age)-h;
+  let dy=sugarFilm(uv+vec2f(0.,.002),aspect,age)-h;
+  let edge=1.-smoothstep(0.,.058,h);
+  let slope=normalize(vec3f(dx,dy,.0012))*vec3f(edge,edge,1.);
+  let scene=textureSampleLevel(pic,s,uv-slope.xy*.089,0.).rgb;
+  let p=vec2f((uv.x-.5)*aspect,uv.y-.29*age*age);
+  let q=p+vec2f(.013*sin(p.y*8.+p.x*9.),.082*cos(p.x*13.+age*.39));
+  let bubbles=sugarBubbles(q*5.+vec2f(2.,age*.35))+sugarBubbles(q*14.)*.66;
+  let ridges=sin(22.*q.x+sin(q.y*9.)+sin(16.*q.y+q.x*23.));
+  let wave=.12*ridges+.19*cos(13.*q.y+q.x*8.)+.081*sin(33.*q.y-21.*q.x);
+  let light=pow(max(0.,ridges),19.)*(.08+.09*sin(p.y*9.+3.));
+  let body=dye.rgb*(.27+.53*smoothstep(.0,.33,h)+wave)+sqrt(dye.rgb)*(.049+edge*.59);
+  let shine=pow(max(0.,dot(normalize(slope),normalize(vec3f(.17,.59,.62)))),19.);
+  let gel=body*(1.-bubbles.y)+vec3f(1.26,1.15,.99)*(shine+light+bubbles.x)+min(scene,vec3f(1.5))*(.047+.24*edge+bubbles.y*.34);
+  return mix(base,gel,.984*smoothstep(-.003,.007,h)*smoothstep(0.,.16,dye.w));
+}

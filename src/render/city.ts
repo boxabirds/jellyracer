@@ -96,6 +96,7 @@ export async function metropolis(stage: Stage) {
       ...stage.sunlight.nodes,
       light.player,
       light.rival,
+      light.heights,
     ),
   )
   const rnd = random(5178)

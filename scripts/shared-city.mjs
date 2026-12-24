@@ -59,6 +59,7 @@ try {
           [0, 12],
         ],
       ]
+      const floorPilot = new g.pilot.constructor(new g.circuit.constructor(2))
       const variants = ['tower', 'alpine', 'country', 'skyline', 'candy']
       let index = 0,
         side = 0,
@@ -76,6 +77,7 @@ try {
         v: Math.round(car.speed),
         h: +car.heading.toFixed(2),
         deck: car.ride?.track.variant,
+        factory: car.onFloor,
         cover: g.roof(car),
         s: Math.round(car.ride?.s || 0),
         d: Math.round(g.roamingDistance),
@@ -130,20 +132,31 @@ try {
             last = c
             return state()
           }
-          if (last && !c) {
+          if (limit === 'factory' && car.onFloor && car.x > 833) return state()
+          if (last && !c && !car.onFloor) {
             index++
             side = 0
             last = undefined
             return state()
           }
-          if (limit && c && (limit > 0 ? c.s >= limit : c.s >= c.track.exit + limit)) return state()
+          if (
+            typeof limit === 'number' &&
+            limit &&
+            c &&
+            (limit > 0 ? c.s >= limit : c.s >= c.track.exit + limit)
+          )
+            return state()
           if (index === variants.length && Math.hypot(car.x, car.z - 12) < 3)
             return { ...state(), home: true }
           if (++ticks > 120 * 1100 || stuck > 120 * 6) throw Error('Stuck ' + JSON.stringify(state()))
           stuck = Math.abs(car.speed) < 1 ? stuck + 1 : 0
           const a = car.x,
             b = car.z
-          const controls = c ? g.pilot.drive(car, g.rival, g.weather.water, 0.94) : street()
+          const controls = car.onFloor
+            ? floorPilot.drive(car, g.rival, 0, 0.94)
+            : c
+              ? g.pilot.drive(car, g.rival, g.weather.water, 0.94)
+              : street()
           g.tick(controls)
           worst = Math.max(worst, Math.hypot(car.x - a, car.z - b))
         }
@@ -201,9 +214,10 @@ try {
     ['alpine', 6980],
     ['country', 1825],
     ['skyline', 856],
-    ['candy', 1480],
+    ['candy', 2310],
   ]) {
     assert.equal((await stop(road + '-entry')).deck, road)
+    if (road === 'candy') assert.ok((await stop('production', 'factory')).factory)
     assert.equal((await stop(road, station)).deck, road)
     assert.equal((await stop(road + '-return', -32)).deck, road)
     assert.equal((await stop(road + '-exit')).deck, undefined)

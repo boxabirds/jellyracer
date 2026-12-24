@@ -7,7 +7,7 @@ type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
 type Result = { time: number; splits: number[]; medal: number }
 const key = 'jellyracer.v1.record.'
 const edition = (id: number) =>
-  id === mallId ? '.quay' : id === candyId ? '.candyworks' : id === railroadId ? '.quayStart' : ''
+  id === mallId ? '.quay' : id === candyId ? '.production' : id === railroadId ? '.quayStart' : ''
 const recordKey = (id: number) => key + id + edition(id)
 function validSplits(id: number, splits: unknown): splits is number[] {
   return (
@@ -34,6 +34,7 @@ export class Records {
         // A new route retains trophies but has its own splits and lap times.
         const value =
           current ??
+          (i === candyId ? this.storage?.getItem(key + i + '.candyworks') : null) ??
           (i === railroadId ? this.storage?.getItem(key + i + '.crossing') : null) ??
           (edition(i) ? this.storage?.getItem(key + i) : null)
         if (value) {

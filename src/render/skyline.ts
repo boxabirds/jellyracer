@@ -38,7 +38,7 @@ import {
   type Axis,
   type TrackPoint,
 } from '../game/skyway.ts'
-import { belts, discharge, feed, inFactory, roadMetres, type Fork } from '../game/candy.ts'
+import { belts, discharge, splitZ, inFactory, roadMetres, type Fork } from '../game/candy.ts'
 import { railEdge, yard, junctionZ } from '../game/railroad.ts'
 import { chamfer } from '../game/ride.ts'
 import type { Game } from '../game/game.ts'
@@ -153,9 +153,9 @@ function deck(
     )
     if (before || after) {
       const side = outside ? -1 : 1
-      const d = before ? (p.z - feed) * side : (discharge - p.x) * side
+      const d = before ? (p.z - splitZ) * side : (discharge - p.x) * side
       if (d < 0) {
-        if (before) p.z = feed
+        if (before) p.z = splitZ
         else p.x = discharge
         p.y = frame.pos.y + Math.min(0, y) + 0.038
       }
@@ -286,7 +286,13 @@ function infrastructure(group: T.Group, deckMaterial: T.Material, city: T.Materi
   }
   if (skyway.fork) {
     const fork = skyway.fork
-    batch(skyway.entry, fork.start, false)
+    if (skyway.candy) {
+      // The middle of this section is the actual shop floor. Leaving
+      // the slab out also opens the moving bridge over the syrup.
+      const lift = skyway.sections.find((s) => s.name === 'Sugar lift')!
+      batch(skyway.entry, skyway.covers[0][0] + 8, false)
+      batch(lift.start, fork.start, false)
+    } else batch(skyway.entry, fork.start, false)
     // Only the waterfront road has a deck. The other line runs on the
     // existing railway itself, including both turns inside the crossings.
     if (!fork.rail) batch(fork.start, fork.end, false, fork)

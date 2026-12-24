@@ -206,6 +206,10 @@ export class Rival implements Driver, RacingLine {
     const road = lap.circuit
     if (!this.nitro.ready || car.frozen || car.oil || lap.off > 7 || car.speed > car.spec.top / 3.6)
       return false
+    // The two storage bends and the Sugar Lift leave less than a
+    // charge's worth of straight road. A floor gate measures progress
+    // through those turns, it doesn't mark the next braking point.
+    if (car.onFloor) return false
     const sprint = profile.name === 'Tora'
     const { multiplier } = car.spec.nitro
     const long = multiplier > 2

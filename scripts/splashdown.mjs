@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
+import { candyTrack } from '../src/game/skyway.ts'
 import { mkdirSync } from 'node:fs'
 import { launchBrowser } from './browser.mjs'
 
 const out = process.env.OUT || '.work/splashdown/shots'
 const mobile = !!process.env.TOUCH
 const map = process.env.MAP || 'skyline'
-const position = Number(process.env.S || ({ candyworks: 1740, tower: 458 }[map] ?? 0))
+const position = Number(process.env.S || ({ candyworks: candyTrack.fork.end + 18, tower: 458 }[map] ?? 0))
 const errors = []
 mkdirSync(out, { recursive: true })
 const software = !!process.env.SWIFTSHADER

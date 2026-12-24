@@ -31,7 +31,7 @@ const close = (a: number, b: number, tolerance = 1e-5) =>
 
 const lip = deckHalfWidth - 0.492
 test('Cruise holds, Sport catches a glancing hit and Pro has no barrier on either belt or the open deck', () => {
-  for (const s of [650, beltMid, 2533]) {
+  for (const s of [650, beltMid, f.end + 811]) {
     for (const wide of [false, true]) {
       for (const side of [-1, 1]) {
         for (const [v, du, firstFall] of [
@@ -111,10 +111,14 @@ test('Pro rivals all finish a wet Sugar Rush lap using the same exposed edges', 
   game.player.place(331, 425, Math.PI / 2)
   const coast = neutral()
   const belts = new Set<number>()
-  for (let i = 0; i < 120 / STEP && game.soloRivals.some((bot) => !bot.lap.finish); i++) {
+  // Require at least 144 km/h across the longer lap including the
+  // production floor. Allow four seconds for the starting countdown.
+  const budget = 4 + track.length / 40
+  for (let i = 0; i < budget / STEP && game.soloRivals.some((bot) => !bot.lap.finish); i++) {
     game.tick(coast)
     for (const bot of game.soloRivals) {
       const r = bot.car.ride
+      if (bot.car.onFloor) assert.equal(bot.car.nitro, 0, bot.profile.name + ' boosted into the lift')
       if (r && Math.abs(r.s - beltMid) < 1) belts.add(r.belt)
     }
   }
@@ -147,7 +151,7 @@ test('The Y joints allow a slide onto the adjoining deck only while the two road
 })
 
 test('Falling inside Candyworks hits the floor, falling above it hits the roof, and no fall earns a gate', () => {
-  for (const s of [beltMid, 2533]) {
+  for (const s of [beltMid, f.end + 811]) {
     for (const level of [1, 2]) {
       const game = new Game()
       game.route(candyId)
@@ -232,8 +236,8 @@ test('Sugar Pier runs east onto a 600 m straight, over the outbound road and bac
   assert.equal(chart.district, 'Southeast')
   assert.ok(chart.belts?.outside.length)
   assert.ok(chart.belts.outside.every((p) => p.x <= chart.bounds.right && p.z <= chart.bounds.bottom))
-  assert.equal(courseKm(c.length, 1, true), '4.52–4.60 km')
-  assert.equal(courseKm(c.length, 2, true), '9.04–9.20 km')
+  assert.equal(courseKm(c.length, 1, true), '5.45–5.53 km')
+  assert.equal(courseKm(c.length, 2, true), '10.90–11.06 km')
   for (const s of [f.start, f.end]) {
     const a = track.at(s),
       b = track.at(s, true)
@@ -244,7 +248,7 @@ test('Sugar Pier runs east onto a 600 m straight, over the outbound road and bac
   }
   for (const s of [590, 764]) {
     const near = track.points.filter(
-      (p) => Math.abs(p.pos.x - s) < 2 && Math.abs(p.pos.z - (s === 590 ? 1030 : 1230)) < 2,
+      (p) => Math.abs(p.pos.x - s) < 2 && Math.abs(p.pos.z - (s === 590 ? 1030 : 1233.4)) < 2,
     )
     assert.ok(near.length > 1)
     assert.ok(Math.max(...near.map((p) => p.pos.y)) - Math.min(...near.map((p) => p.pos.y)) > 45)
@@ -273,7 +277,7 @@ test('Both bank angles and belt lengths are measured on the model, including ste
 
 test('The guide counts future choices and the remaining length of the selected belt', () => {
   const race = new Progress(new Circuit(candyId), 2)
-  assert.equal(race.remainingKm(), '9.04–9.20 km')
+  assert.equal(race.remainingKm(), '10.90–11.06 km')
   race.s = beltMid
   const base = track.length * 2 - beltMid
   const km = (s: number) => (s / 1000).toFixed(2)

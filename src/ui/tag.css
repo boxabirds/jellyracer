@@ -63,7 +63,7 @@
 }
 #tagArea {
   display: grid;
-  grid-template-columns: 0.92fr 1.28fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: stretch;
   gap: 4px;
   margin-top: 16px;
@@ -74,6 +74,9 @@
 }
 #tagArea button {
   display: flex;
+  padding: 8px 2px;
+  min-width: 0;
+  flex-direction: column;
   justify-content: center;
   align-items: center;
   gap: 7px;
@@ -82,7 +85,7 @@
   background: transparent;
   color: #e8deff;
   border: 1px solid transparent;
-  font: 800 clamp(13px, 3.75vw, 16px)/1.14 var(--fat);
+  font: 800 clamp(11px, 3.05vw, 16px)/1.14 var(--fat);
 }
 #tagArea button[aria-pressed='true'] {
   color: #170f36;

@@ -107,6 +107,14 @@ export function speedPlan(
       continue
     }
     if (track.candy) {
+      // The lift is a 48 m hairpin. Its flat apron and the crest before
+      // the fork have much less grip than the steeply banked belts.
+      const lift = track.production!.lift
+      if (sec.start >= lift && sec.end <= track.fork!.start) {
+        const limit = Math.min(25, 25.4 * pace)
+        desired = Math.min(desired, Math.sqrt(limit ** 2 + braking * 15 * Math.max(0, sec.start - s - 22)))
+        continue
+      }
       // The bends on the street after the downhill have no banking.
       const target =
         Math.sqrt((sec.start >= track.exit ? 9.1 : sec.start === track.fork?.belt ? 27 : 20.7) * sec.radius) *
@@ -929,7 +937,8 @@ export class Ride {
     if (fork && !fork.rail && level && Math.abs(this.u) > inner) this.crossSeam(fork, edge)
     const side = Math.sign(this.u)
     const lip = this.lip
-    if (Math.abs(this.u) > edge && this.overEdge(car, level, side, speed)) {
+    const shop = this.track.candy && this.point.pos.y < 18.32 && this.tube > 0.9
+    if (!shop && Math.abs(this.u) > edge && this.overEdge(car, level, side, speed)) {
       this.pose(car)
       this.leave(car, 'edge')
       return false

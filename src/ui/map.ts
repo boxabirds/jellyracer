@@ -1,3 +1,6 @@
+import { liftMouth } from '../game/works.ts'
+import { factoryMap, floorArea } from './factory-map.ts'
+import { footprint } from '../game/candy.ts'
 import { tagLimits } from './tag.ts'
 import { plazaAt, plazas } from '../game/places.ts'
 import { stops } from '../game/tour.ts'
@@ -10,6 +13,7 @@ import { roads, railroadTrack } from '../game/skyway.ts'
 import { bankZ } from '../game/valley.ts'
 
 export function district(x: number, z: number) {
+  if (footprint({ x, z })) return floorArea(x, z)
   const place = plazaAt(x, z)
   if (place && Math.abs(x - place.x) < 49.5 && Math.abs(z - place.z) < 49.5) return place.name
   // The two Candyworks ramps and grid extend Sugar Pier to the seawall.
@@ -111,7 +115,18 @@ export class Minimap {
     g.lineWidth = 4
     g.stroke()
     g.clip()
-    const scale = game.mallOnly ? 1.12 : game.tag ? 0.79 : p.ride ? 0.79 : game.racing ? 1.175 : 1.018
+    const factory = p.onFloor || (p.ride?.track.candy && footprint(p) && p.ride.height < 18.6)
+    const scale = factory
+      ? 1.65
+      : game.mallOnly
+        ? 1.12
+        : game.tag
+          ? 0.79
+          : p.ride
+            ? 0.79
+            : game.racing
+              ? 1.175
+              : 1.018
     g.save()
     g.rotate(-p.heading)
     g.scale(scale, scale)
@@ -150,7 +165,7 @@ export class Minimap {
     g.lineWidth = 2
     g.stroke(this.roads)
     g.setLineDash([])
-    if (game.tag) tagLimits(g, game.mallOnly)
+    if (game.tag && !factory) tagLimits(g, game.mallOnly)
     for (const place of plazas) {
       const { x, z, radius } = place
       if (Math.abs(x - p.x) > 261 || Math.abs(z - p.z) > 261) continue
@@ -186,8 +201,10 @@ export class Minimap {
           : '#847db7'
         g.stroke(path)
       }
-    const routeVisible = (game.racing && !game.tag) || (game.mode === 'roam' && game.tour.course >= 0)
-    if (routeVisible) {
+    if (factory) factoryMap(g, game)
+    const routeVisible =
+      (game.racing && !game.tag) || (game.mode === 'roam' && (p.onFloor || game.tour.course >= 0))
+    if (routeVisible && !factory) {
       g.lineWidth = 12
       g.strokeStyle = '#1e123b'
       g.stroke(this.route)
@@ -196,7 +213,8 @@ export class Minimap {
       g.stroke(this.route)
     }
     for (const { track, split } of this.decks) {
-      if (!split || (p.ride?.track !== track && !(track.closed && p.ride?.track.railroad))) continue
+      if (factory || !split || (p.ride?.track !== track && !(track.closed && p.ride?.track.railroad)))
+        continue
       g.lineWidth = 9
       g.strokeStyle = track.railroad ? '#ff9e2e' : '#ff67ad'
       g.stroke(split.inside)
@@ -222,7 +240,7 @@ export class Minimap {
       }
     }
     if (routeVisible) {
-      const { path } = game.rejoin
+      const path = p.onFloor && !game.racing ? game.liftPath : game.rejoin.path
       if (path.length > 1) {
         g.beginPath()
         g.moveTo(p.x, p.z)
@@ -241,7 +259,12 @@ export class Minimap {
         g.setLineDash([])
         g.lineDashOffset = 0
       }
-      const gate = game.tour.destination && !game.racing ? game.tour.destination : game.viewLap.goal
+      const gate =
+        p.onFloor && (!game.racing || !game.circuit.track?.onFloor(game.viewLap.goal.s))
+          ? liftMouth
+          : game.tour.destination && !game.racing
+            ? game.tour.destination
+            : game.viewLap.goal
       g.beginPath()
       g.arc(gate.x, gate.z, 12, 0, TAU)
       g.fillStyle = '#fcfeff'
@@ -264,7 +287,7 @@ export class Minimap {
     }
     if (game.mode === 'roam') {
       const { path, target, found } = game.tour
-      if (path.length > 1 && !p.ride) {
+      if (path.length > 1 && !p.ride && !p.onFloor) {
         g.beginPath()
         g.moveTo(p.x, p.z)
         for (let i = 1; i < path.length; i++) g.lineTo(path[i].x, path[i].z)

@@ -1,5 +1,5 @@
 fn district(p:vec3f,eye:vec3f,normal:vec3f,dye:vec4f,uv:vec2f,sun:vec3f,wx:vec4f,night:f32,
-  art:texture_2d<f32>,s:sampler,sunMatrix:mat4x4f,sunMap:texture_2d<f32>,car:vec4f,rival:vec4f) -> vec4f {
+  art:texture_2d<f32>,s:sampler,sunMatrix:mat4x4f,sunMap:texture_2d<f32>,car:vec4f,rival:vec4f,heights:vec2f) -> vec4f {
   let n=normalize(normal);
   let v=normalize(eye-p);
   let nv=clamp(dot(n,v),0.,1.);
@@ -24,19 +24,63 @@ fn district(p:vec3f,eye:vec3f,normal:vec3f,dye:vec4f,uv:vec2f,sun:vec3f,wx:vec4f
   let gradientY=dpdy(uv);
   let pixel=clamp(length(fwidth(p.xz))*.42,.002,.52);
   var rgb=c*(lit+baseAmbient*(.64+.56*n.y));
-  if(k< -9.5){
-    // Glazed tiles on the factory floor. Expansion joints and task
-    // lights align with the 24 metre roof bays, well below the racers.
-    let q=p.xz-vec2f(720.,1144.);
+  let works = all(p.xz>vec2f(720.,1144.)) && all(p.xz<vec2f(1200.,1528.3)) &&
+      p.y>17.7 && p.y<56.2 && !(p.x>1056. && p.x<1192. && p.z>1152. && p.z<1224.);
+  let q=p.xz-vec2f(720.,1144.);
+  if(k< -13.5) {
+    // Moving ribbons of highlights on semi-transparent hot syrup.
+    let a=atan2(n.x+.0001,n.z+.0001);
+    let scroll=p.y*.91+wx.x*6.54;
+    let flow=a*13.+.33*cos(scroll)+.46*sin(scroll*.7+a*6.);
+    let line=pow(max(0.,.5+.5*cos(flow)),5.);
+    let edge=pow(1.-clamp(dot(n,v),.0,1.),3.);
+    let air=pow(max(0.,.5+.5*cos(scroll*1.61+a*11.)),18.)*smoothstep(.26,.8,sin(a*21.+scroll*.21));
+    rgb=c*(.52+.19*cos(flow*1.9)+.32*cos(scroll+a)) + sqrt(c)*(.32+.53*edge);
+    rgb+=vec3f(.92,.79,.64)*(.64*line+air);
+  }else if(k< -12.5) {
+    // Amber clerestory panes and dusty, ribbed roof glass.
+    let pane = floor(p.xz*.37+p.y*.32);
+    let grain = hashCell(floor(p.xz*8.+p.y*7.));
+    let soot = .24*hashCell(pane)+.15*grain+.27*hashCell(floor(p.xz*1.4+p.y));
+    let run=hashCell(floor(p.xz*15.));
+    let station=hashCell(floor(q/24.));
+    let transmission=select(.18,.83+run*.17,station>.47 || p.y<51.);
+    rgb=mix(c,vec3f(1.,.83,.64),.24)*(.65+1.84*(1.-night))*(1.-soot)*transmission;
+  }else if(k< -11.5) {
+    rgb=c*(2.81*ballast(q,wx.x)+.026);
+  }else if(k< -10.5) {
+    // Interference between two wakes across a liquid sugar surface.
+    let a=p.x*.72+sin(p.z*1.31-wx.x)+wx.x*.82;
+    let b=p.z*.89+sin(p.x*1.29+wx.x*1.12)-wx.x*.92;
+    let h=.5*(sin(a)+sin(b));
+    let ripple=normalize(vec3f(.21*cos(a),1.,.21*sin(b)));
+    let glint=reflect(-v,ripple);
+    let edge=pow(1.-clamp(dot(v,ripple),.0,1.),3.);
+    rgb=c*(1.1+.6*h)+sqrt(c)*edge*.55;
+    rgb+=vec3f(1.,.8,.55)*(.8*smoothstep(.83,.99,h)+pow(max(0.,glint.y),22.));
+  }else if(k< -9.5){
     let cell=abs(fract(q/3.)-.5);
-    let seam=smoothstep(.455-pixel*.21,.484+pixel*.24,max(cell.x,cell.y));
-    let light=abs(fract(q/24.)-.5)*24.;
-    let row=min(light.x,light.y);
-    let pool=exp(-.017*dot(light,light));
+    let seam=smoothstep(.481-pixel*.16,.498+pixel*.22,max(cell.x,cell.y));
     let tile=hashCell(floor(q/3.));
-    let strip=1.-smoothstep(.16,.32+pixel,row);
-    rgb=c*(.26+tile*.33+.98*pool)*(1.-seam*.54);
-    rgb+=vec3f(.78,.32,.11)*strip*.45+vec3f(.126,.166,.391)*pow(1.-nv,3.);
+    let light=abs(fract(q/24.)-.5)*24.;
+    let pool=exp(-.021*dot(light,light));
+    let reflection=fract((q+r.xz*(28./max(.16,r.y)))/24.-vec2f(0.,.5))-.5;
+    let gloss=exp(-dot(reflection*vec2f(4.,14.),reflection*vec2f(4.,14.)));
+    rgb=c*(.32+tile*.09+.24*pool)*(1.-seam*.47);
+    rgb+=vec3f(.78,.78,1.)*(.07+f)*(.16+gloss*.52);
+    if(!works){
+      // Stained concrete in the exposed returns yard. Irregular puddles
+      // catch the sky between tyre marks, foil and crushed candy.
+      let r0=q*.127+vec2f(.043*sin(q.y*2.),.037*sin(q.x*1.3));
+      let id=floor(r0);
+      let spillDist=length((fract(r0)-.5)*vec2f(1.1,1.6));
+      let speck=hashCell(floor(q*5.));
+      let stain=1.-smoothstep(.07,.4,spillDist+.14*speck-.18*hashCell(id));
+      let gum=mix(vec3f(.13,.048,.06),vec3f(.047,.093,.08),hashCell(id+2.53));
+      let track=abs(abs(fract((q.x+.72*sin(q.y*.17))*.096)-.5)-.105);
+      let rubber=1.-smoothstep(.013,.021+pixel*.07,track);
+      rgb=mix(rgb*.85+c*lit*.67,gum*(.8+speck)+vec3f(.29,.32,.44)*f,stain*.85)*(1.-rubber*.25);
+    }
   }else if(k< -8.5){
     // Trace a ray in shop coordinates. The painted counter is 1.44 m
     // behind the door and the back of the room lies 3.72 m behind it.
@@ -160,6 +204,24 @@ fn district(p:vec3f,eye:vec3f,normal:vec3f,dye:vec4f,uv:vec2f,sun:vec3f,wx:vec4f
     let fill=mallLamps(p.xz)*(.31+.19*n.y);
     rgb+=mall*c*fill;
   }
+  if(works && k> -10.5){
+    // Project the same angled shaft and mullions onto the floor, cargo
+    // and moving trucks. Only a failed lamp's own pool loses power.
+    let proj=q-(56.-p.y)*vec2f(.52,.25);
+    let lattice=abs(fract(proj/24.)-.5)*24.;
+    let pane=(1.-smoothstep(3.9,5.4,lattice.x))*(1.-smoothstep(8.8,10.6,lattice.y));
+    let crossbar=min(lattice.x,abs(fract(lattice.y/3.36+.5)-.5)*3.36);
+    let litBay=smoothstep(.38,.55,hashCell(floor(proj/24.)));
+    let light=litBay*pane*(.25+.75*smoothstep(.09,.41+pixel,crossbar))*max(.03,n.y*.73+.26);
+    let bulb=abs(fract((q+vec2f(0.,12.))/24.)-.5)*24.;
+    let pool=exp(-dot(bulb*vec2f(.084,.15),bulb*vec2f(.084,.15)));
+    let glow=vec3f(.28,.74,1.18)*(.037+.51*pool*ballast(q,wx.x))+
+      vec3f(1.99,.97,.36)*light*(1.-night*.82);
+    let weight=select(select(.4,.62,k< -1.),.82,k>0.);
+    rgb=rgb*weight+glow*(c+vec3f(.07));
+    let depth=length(p-eye);
+    rgb=mix(rgb,vec3f(.066,.058,.11),.42*smoothstep(18.,172.,depth));
+  }
   let foot=mix(.47+.53*smoothstep(-.22,2.7,p.y),.8+.047*smoothstep(.1,1.5,p.y),mall);
   // Shop windows and streetlamps illuminate the two offshore districts.
   // The unlit stretches of the old quay still depend on the headlamps.
@@ -170,7 +232,29 @@ fn district(p:vec3f,eye:vec3f,normal:vec3f,dye:vec4f,uv:vec2f,sun:vec3f,wx:vec4f
   // Keep reflected light in the domain of the headlamp response.
   // One bad sample here is picked up by several wet-road filter taps.
   rgb=max(vec3f(0.),rgb*(1.-shutdown*.838));
-  rgb+=(headlights(p,n,car)+headlights(p,n,rival))*(.396+sqrt(rgb))*(1.+night*.643+shutdown*.73);
+  if(p.x>720.&&p.x<1200.&&p.z>1144.&&p.z<1529.&&p.y>17.7&&p.y<24.){
+    let base=vec3f(0.,18.08,0.);
+    rgb+=(headlights(p-base,n,car)+headlights(p-base,n,rival))*(.66+sqrt(rgb));
+    rgb*=1.-max(chassisShade(p,car,heights.x),chassisShade(p,rival,heights.y));
+  }else{
+    rgb+=(headlights(p,n,car)+headlights(p,n,rival))*(.396+sqrt(rgb))*(1.+night*.643+shutdown*.73);
+  }
   rgb*=foot*mix(vec3f(.756,.827,.944),vec3f(1.09,1.028,.975),mix(sunlit,.82,mall));
   return vec4f(mist(rgb,p,eye,sun,wx,night),1.);
+}
+
+fn chassisShade(p:vec3f,car:vec4f,y:f32)->f32{
+  let delta=p.xz-car.xy;
+  let yaw=vec2f(sin(car.z),-cos(car.z));
+  let coord=vec2f(dot(delta,yaw),dot(delta,vec2f(-yaw.y,yaw.x)));
+  let gap=abs(p.y-y);
+  let edge=length(max(abs(coord)-vec2f(1.74,.71),vec2f(0.)));
+  return .92*exp(-2.74*edge*edge/(1.+gap))/(1.+gap*gap*.46);
+}
+
+fn ballast(q:vec2f,time:f32)->f32{
+  let seed=hashCell(floor((q+vec2f(0.,12.))/24.));
+  let tick=fract(time*.081+seed)*12.35;
+  let off=(tick<.078 || (tick>.17 && tick<.27)) && seed<.31;
+  return select(1.,.073,off);
 }

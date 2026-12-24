@@ -1,3 +1,4 @@
+import { floorHeight } from './works.ts'
 import { cone, icePoint, inBlast, iceDuration, thawProtection, blastLife, type Cone } from './ice.ts'
 import type { Inventory } from '../net/protocol.ts'
 import type { Car } from './physics.ts'
@@ -47,7 +48,13 @@ function moveOil(slick: Slick, dt: number) {
 }
 
 function onSlick(car: Car, slick: Slick) {
-  if (slick.frozen || car.frozen || car === slick.owner || !!car.ride !== (slick.s !== undefined))
+  if (
+    car.lift > 0.88 ||
+    slick.frozen ||
+    car.frozen ||
+    car === slick.owner ||
+    !!car.ride !== (slick.s !== undefined)
+  )
     return false
   let along, side
   if (car.ride) {
@@ -111,8 +118,8 @@ export class PowerField {
     const kit = car ? this.rival(car).kit : this.kit
     kit.collected.length = 0
   }
-  constructor(circuit?: Circuit, pace = 1, roam = false, tag = false, mallOnly = false) {
-    this.items = circuit ? layout(circuit, pace, roam, tag, mallOnly) : []
+  constructor(circuit?: Circuit, pace = 1, roam = false, tag = false, mallOnly = false, factoryOnly = false) {
+    this.items = circuit ? layout(circuit, pace, roam, tag, mallOnly, factoryOnly) : []
   }
   restore(inventory: Inventory, now: number) {
     const kit = this.kit
@@ -131,7 +138,7 @@ export class PowerField {
   }
   pickup(car: Car, roam: boolean, kit = this.kit) {
     const r = car.ride
-    if (r?.jump || r?.air) return
+    if (r?.jump || r?.air || car.lift > 1.65) return
     const road = r ? trackId(r.track) : undefined
     for (const item of this.items) {
       if (item.road !== road) continue
@@ -163,7 +170,10 @@ export class PowerField {
     const burst: Blast = { cone: aim, owner, age, hits: 0, oil: 0 }
     for (const patch of this.slicks) {
       if (patch.frozen) continue
-      const y = patch.s === undefined ? 0 : trackFor(patch.road!)!.at(patch.s, patch.outside).pos.y
+      const y =
+        patch.s === undefined
+          ? floorHeight(patch.x, patch.z)
+          : trackFor(patch.road!)!.at(patch.s, patch.outside).pos.y
       if (inBlast(aim, { ...patch, y })) {
         patch.frozen = true
         burst.oil++

@@ -1,3 +1,4 @@
+import { floorHeight } from './works.ts'
 import type { Car } from './physics.ts'
 import { trackId, trackFor, type Axis } from './skyway.ts'
 import type { Pose } from '../net/protocol.ts'
@@ -17,7 +18,7 @@ export function icePose(pose: Pose, course: number): IcePoint {
     x: pose[0],
     z: pose[1],
     heading: pose[2],
-    y: pose[18] ?? 0,
+    y: pose[18] ?? floorHeight(pose[0], pose[1]),
     s: pose[14],
     yaw: pose[19],
     outside: pose[23] === 3 || pose[23] === 5,

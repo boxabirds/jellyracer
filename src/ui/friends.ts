@@ -43,7 +43,7 @@ export class Friends {
   private creating = false
   private roaming = false
   private tagging = false
-  private mallOnly = false
+  private tagArea = 'city'
   private retries = 0
   private socket?: WebSocket
   private ticket?: string
@@ -103,7 +103,13 @@ export class Friends {
     click('shareDrive', () => void this.shareLink())
     this.area.onchange = () => {
       if (this.socket?.readyState === 1)
-        this.socket.send(JSON.stringify({ type: 'area', mallOnly: this.area.value === 'mall' }))
+        this.socket.send(
+          JSON.stringify({
+            type: 'area',
+            mallOnly: this.area.value === 'mall',
+            factoryOnly: this.area.value === 'factory',
+          }),
+        )
     }
     this.rounds.onchange = () => {
       if (this.socket?.readyState === 1) {
@@ -212,9 +218,11 @@ export class Friends {
       meta.textContent = item.roam
         ? 'Free roam'
         : item.tag
-          ? item.mallOnly
-            ? 'Tag · Mochi Mall'
-            : 'Tag · City'
+          ? item.factoryOnly
+            ? 'Tag · Candyworks'
+            : item.mallOnly
+              ? 'Tag · Mochi Mall'
+              : 'Tag · City'
           : courses[item.course].name
       const details = document.createElement('small')
       const date = new Date(item.played).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
@@ -235,14 +243,14 @@ export class Friends {
       list.append(row)
     }
   }
-  open(code?: string, roam = false, tag = false, mallOnly = false) {
+  open(code?: string, roam = false, tag = false, area = 'city') {
     this.leave()
     this.saved = this.rules()
     this.weatherEnabled = this.game.weather.enabled
     this.creating = !code
     this.roaming = roam
     this.tagging = tag
-    this.mallOnly = tag && mallOnly
+    this.tagArea = tag ? area : 'city'
     this.retries = 0
     const last = this.recent.list().find((g) => g.code === code)
     this.car = last?.car ?? this.game.selected
@@ -310,9 +318,11 @@ export class Friends {
           title: 'Jellyracer',
           text:
             (this.room?.tag
-              ? this.room.mallOnly
-                ? 'Play Tag in Mochi Mall with me!'
-                : 'Play Tag with me in Jellyracer!'
+              ? this.room.factoryOnly
+                ? 'Play Tag at Candyworks with me!'
+                : this.room.mallOnly
+                  ? 'Play Tag in Mochi Mall with me!'
+                  : 'Play Tag with me in Jellyracer!'
               : this.room?.roam
                 ? 'Explore Jellyracer with me!'
                 : 'Race me in Jellyracer!') + label,
@@ -399,7 +409,7 @@ export class Friends {
       ...this.rules(),
       course: recent?.course ?? this.game.course,
       weather: this.game.weather.climate,
-      ...(this.creating && this.tagging ? { tag: 1, area: this.mallOnly ? 'mall' : 'city' } : {}),
+      ...(this.creating && this.tagging ? { tag: 1, area: this.tagArea } : {}),
       ...(this.creating && this.roaming ? { roam: 1 } : {}),
     }))
       url.searchParams.set(key, String(value))
@@ -455,7 +465,8 @@ export class Friends {
       if (data.type === 'pose') {
         if ('kind' in data) return this.game.receivePower(data)
         const race = this.game.online
-        if (race?.room.start === data.start) race.receive(data.pose, data.now, data.nitro, data.slot)
+        if (race?.room.start === data.start)
+          race.receive(data.pose, data.now, data.nitro, data.slot, data.plant)
         return
       }
       if (data.type !== 'state') return
@@ -480,11 +491,12 @@ export class Friends {
       this.slot = data.slot
       const wasReady = this.room?.players[this.slot]?.ready
       const roundsChanged = !first && (this.room?.rounds ?? 1) !== (data.room.rounds ?? 1)
-      const areaChanged = !first && this.mallOnly !== !!data.room.mallOnly
+      const area = data.room.factoryOnly ? 'factory' : data.room.mallOnly ? 'mall' : 'city'
+      const areaChanged = !first && this.tagArea !== area
       const room = (this.room = data.room)
       this.roaming = !!room.roam
       this.tagging = !!room.tag
-      this.mallOnly = !!room.mallOnly
+      this.tagArea = area
       const race = this.game.online
       const me = room.players[this.slot]
       if (me?.ready && !wasReady) {
@@ -538,6 +550,7 @@ export class Friends {
             () => performance.now() + this.offset,
             (pose, immediate, nitro, action) => {
               const sampled = Math.round(performance.now() + this.offset)
+              const { lift, syrup, dye } = this.game.player
               const recharge = Math.ceil(this.game.nitro.readyIn * 1000) || undefined
               this.transmit(
                 {
@@ -547,6 +560,7 @@ export class Friends {
                   pose,
                   nitro,
                   recharge,
+                  plant: lift || syrup ? [+lift.toFixed(3), +syrup.toFixed(3), dye] : undefined,
                   action,
                 },
                 immediate,
@@ -629,7 +643,7 @@ export class Friends {
     const live = this.roaming && !!room?.start
     this.area.hidden = !this.tagging
     this.area.disabled = !host || ready
-    this.area.value = this.mallOnly ? 'mall' : 'city'
+    this.area.value = this.tagArea
     this.rounds.parentElement!.hidden = this.roaming || this.tagging
     get('waitFor').hidden = live
     this.rounds.disabled = !host || ready
@@ -693,8 +707,11 @@ export class Friends {
               : ready
                 ? 'You’re ready. Waiting for the other drivers.'
                 : this.tagging
-                  ? (this.mallOnly ? 'Mochi Mall only' : 'City streets') +
-                    ' · Bump another driver to pass IT. Whoever is IT at zero loses.'
+                  ? (this.tagArea === 'factory'
+                      ? 'Candyworks'
+                      : this.tagArea === 'mall'
+                        ? 'Mochi Mall only'
+                        : 'City streets') + ' · Bump another driver to pass IT. Whoever is IT at zero loses.'
                   : this.roaming
                     ? 'Explore the whole city together. No laps or finish line.'
                     : 'Starts when everyone is ready · ' +
@@ -735,7 +752,8 @@ export class Friends {
         continuous: true,
         roam: this.roaming,
         tag: this.tagging,
-        mallOnly: this.mallOnly,
+        mallOnly: this.tagArea === 'mall',
+        factoryOnly: this.tagArea === 'factory',
       }),
     )
   }

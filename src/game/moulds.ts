@@ -13,7 +13,7 @@ export type Line = { count: number; y: number; side: number; dye: number; at: (d
 // bank. The cars can look across the trays towards the other race lane.
 const dock = (side: number): Line => ({
   count: 8,
-  y: 28.6,
+  y: 21.75,
   side,
   dye: side < 0 ? 1 : 2,
   at: (m) => ({ x: 731 + m, z: feed + side * 17, yaw: 0 }),

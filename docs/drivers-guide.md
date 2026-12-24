@@ -131,7 +131,7 @@ Every circuit is open from the start. Beat all three rivals on a circuit to put 
 | --- | ---: | ---: |
 | Neon Loop | 1.82 km | 9 |
 | Harbour Run | 3.02 km | 9 |
-| Sugar Rush | 4.52–4.60 km | 12 |
+| Sugar Rush | 5.45–5.53 km | 15 |
 | [Skyline Rush](https://jellyracer.away.software/?map=skyline) | 4.85 km | 14 |
 | [Mall Chase](https://jellyracer.away.software/?map=mall) | 2.52 km | 11 |
 | [Spire Dive](https://jellyracer.away.software/?map=tower) | 4.74 km | 15 |
@@ -147,7 +147,13 @@ Gate messages show your gap to the leading rival until you set a personal best. 
 
 ### Sugar Rush at Candyworks
 
-[Start at Sugar Pier](https://jellyracer.away.software/?view=city&map=candyworks&rounds=1). Climb the ramp and save a tank of nitro for the **600 m straight**. Brake for the left turn through Candyworks’ striped loading door. The presses on each side stamp out gummy bears. Steer towards your belt before you reach the big mixer. You can choose again every lap.
+[Start at Sugar Pier](https://jellyracer.away.software/?view=city&map=candyworks&rounds=1). Climb the ramp and save a tank of nitro for the **600 m straight**. Brake for the left turn through Candyworks’ striped loading door. Follow the painted arrows between the gummy presses and take two left bends through storage. Leave room for the loaders. A red circle on the floor warns that a crate is about to drop.
+
+**At the pink vat**, aim down the middle. Green lamps mean the rotating arm lines up with the road. If the arm is moving, hit the striped launch pad at **70 km/h or more** to jump. You can also wait for green. Drop into syrup and you’ll bounce back out with a coated windscreen.
+
+**Goop forces the cockpit view for 1.65 seconds.** You can still steer as the syrup drains. The camera then returns to your previous view. Watch for open crates, the loaded end of a forklift and falling cargo.
+
+Brake to about **85 km/h** for the right hairpin up the Sugar Lift. On the short straight at the top, steer left for mint or right for pink. You can choose again every lap. In Free Roam, explore the factory and its outdoor scrap yard. Tap the minimap or press **G** for a route back to the lift.
 
 The edge rules apply to the whole raised road, including both belts inside the factory.
 
@@ -162,7 +168,7 @@ The edge rules apply to the whole raised road, including both belts inside the f
 
 At a steady 120 km/h relative to the belt, mint saves about 1.2 seconds. At 240 km/h, pink saves about a quarter of a second. They break even near 184 km/h. That comparison assumes a clear road and constant wheel speed. Your speedometer shows speed over the ground. Oil moves with the belt, and cars on the other belt stay clear of it.
 
-[![A Yuzu R between rows of freshly moulded gummy bears inside Candyworks](../public/circuits/sugar.jpg)](https://jellyracer.away.software/?view=city&map=candyworks)
+[![A Yuzu R dodging a forklift and the loading crew on the Candyworks floor](../public/circuits/sugar.jpg)](https://jellyracer.away.software/?view=city&map=candyworks)
 
 Both belts stay indoors and dry. Watch the other lane as the wrapped sweets pass overhead. Merge at the dispatch door and be ready for a wet Taffy Bend if it’s raining. The return climbs over the factory roof and reaches 100 m above Nova City. Brake before the ramp meets the street and take **two left turns** back to the finish at Sugar Pier. Medals from the original street layout stay in your collection. The conveyor layout has its own times and splits.
 
@@ -224,12 +230,13 @@ Choose **[Tag](https://jellyracer.away.software/?mode=tag)** in the garage, pick
 
 - **Whole city** lets you cut through the plazas and duck into Mochi Mall. Six barriers close the outbound ramps.
 - **[Mochi Mall only](https://jellyracer.away.software/?mode=tag&area=mall&car=ramune)** starts in the middle aisle. Circle the shops, dodge the stacks of jelly shoppers and watch for dead ends at the four doors. The Ramune RS has the quickest launch in every game mode.
+- **[Candyworks](https://jellyracer.away.software/?mode=tag&area=factory&car=ramune)** closes the receiving door and Sugar Lift. Knock stacks of crates across aisles to slow a pursuer for up to eight seconds. Watch for the red lines on the map. They mark fallen stacks. Cut through the scrap yard, duck behind a rack or [jump a vat](#sugar-rush-at-candyworks) to break away.
 
 In a friends room, the host can change the location before pressing **Ready**. Everyone confirms the new location before the game starts.
 
 The chaser glows gold and has an arrow above the roof. The top of the screen tells you who is IT. If you’re running, the compass shows the direction and distance to the chaser. If you’re IT, it points to the nearest driver you can catch. Tap the minimap or press **G** to see everyone.
 
-Bump another car to pass IT. You get **3 seconds** to get clear before that driver can tag you back. Both of you see the countdown. They can chase the other runners in the meantime. If you’re still touching at zero, separate and bump again. Nitro works as usual. Your power-up slots start empty. Drive through a bottle to collect it, then use **1** for Glue, **2** for Oil, **3** for Smoke or **4** for Ice Blast. You can also tap the matching button. Each bottle returns for you after 30 seconds. The city has 94 bottles on Cruise, 67 on Sport and 45 on Pro. The mall has 19, 15 and 10 respectively.
+Bump another car to pass IT. You get **3 seconds** to get clear before that driver can tag you back. Both of you see the countdown. They can chase the other runners in the meantime. If you’re still touching at zero, separate and bump again. Nitro works as usual. Your power-up slots start empty. Drive through a bottle to collect it, then use **1** for Glue, **2** for Oil, **3** for Smoke or **4** for Ice Blast. You can also tap the matching button. Each bottle returns for you after 30 seconds. The city has 94 bottles on Cruise, 67 on Sport and 45 on Pro. The mall has 19, 15 and 10 respectively. Candyworks has 58, 36 and 26.
 
 **Freeze the chaser to slip past.** A frozen driver can still be tagged, but can’t pass IT for the two seconds they’re frozen. The compass turns blue and shows the time left. If you’re touching another car when you thaw, separate and bump it again to make the tag count.
 

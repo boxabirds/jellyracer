@@ -1,4 +1,5 @@
 import { advanceStation, onFork } from './candy.ts'
+import { floorNodes, floorY, rollHeight } from './works.ts'
 import { arcade } from './mall.ts'
 import { BLOCK, junctions, northPier } from './map.ts'
 import { Circuit } from './circuit.ts'
@@ -138,7 +139,33 @@ function mallLayout(difficulty: number) {
   return items
 }
 
-export function layout(circuit: Circuit, difficulty: number, roam = false, tag = false, mallOnly = false) {
+export function layout(
+  circuit: Circuit,
+  difficulty: number,
+  roam = false,
+  tag = false,
+  mallOnly = false,
+  factoryOnly = false,
+) {
+  if (tag && factoryOnly) {
+    const items: Pickup[] = []
+    for (const [i, { x, z }] of floorNodes.entries()) {
+      if (i % (3 + difficulty * 2) || (x < 801 && Math.abs(z - 1470) < 12)) continue
+      const id = items.length
+      items.push({
+        x,
+        z,
+        y: floorY + rollHeight(x, z),
+        s: 0,
+        u: 0,
+        heading: 0,
+        kind: (id % 4) as Power,
+        id,
+        deck: false,
+      })
+    }
+    return items
+  }
   if (tag) return mallOnly ? mallLayout(difficulty) : tagLayout(difficulty)
   const result: Pickup[] = []
   const track = circuit.track
@@ -147,7 +174,7 @@ export function layout(circuit: Circuit, difficulty: number, roam = false, tag =
     // Leave room in the inventory for the harbour's four kinds of
     // pickup. The outbound road gives at most two before the choice.
     if (track?.stationStart && s < track.fork!.start && (ice || s < track.fork!.start - 2 * spacing)) return
-    const deck = !!track && s >= track.entry && s < track.exit
+    const deck = !!track && s >= track.entry && s < track.exit && !track.onFloor(s)
     if (track?.fork && s > track.fork.start - (track.railroad ? 32 : 60) && s < track.fork.end + 15) return
     const p = deck ? track.at(s) : undefined
     // Don't put refills out of reach on a jump or inside a stunt.
@@ -161,7 +188,7 @@ export function layout(circuit: Circuit, difficulty: number, roam = false, tag =
       ? onTrack(p, u)
       : {
           x: road.x + Math.cos(road.heading) * u,
-          y: 0,
+          y: track?.onFloor(s) ? floorY : 0,
           z: road.z + Math.sin(road.heading) * u,
         }
     result.push({
@@ -209,7 +236,7 @@ export function layout(circuit: Circuit, difficulty: number, roam = false, tag =
     for (const road of highways) {
       if (track === road) continue
       for (const item of layout(new Circuit(trackId(road)), difficulty))
-        if (item.deck) result.push({ ...item, id: result.length })
+        if (item.deck || road.onFloor(item.s)) result.push({ ...item, id: result.length })
     }
     for (const item of result) {
       if (item.road !== trackId(railRace)) continue

@@ -1,4 +1,5 @@
 import { Showroom } from './render/showroom.ts'
+import { buildFloor } from './render/shop.ts'
 import { buildCandyworks } from './render/candyworks.ts'
 import { buildMall } from './render/mall.ts'
 import { closures } from './render/access.ts'
@@ -55,10 +56,11 @@ async function main() {
   const world = await metropolis(stage)
   const mall = buildMall(stage, world.mat, world.tiles)
   const jelly = jellyMaterial(stage)
-  const [displayTour, displayPowers, candyworks] = await Promise.all([
+  const [displayTour, displayPowers, candyworks, shopFloor] = await Promise.all([
     makeTour(stage, jelly),
     makePowers(stage, jelly),
     buildCandyworks(stage, world.mat, jelly, world.tiles),
+    buildFloor(stage, world.mat, jelly, visitors),
   ])
   const cabin = await cabinReady
   const valley = await landscape
@@ -267,11 +269,12 @@ async function main() {
     const emerging = !!track?.dive && !!car.ride && car.ride.s > track.exit - 230
     stage.planar = surface.visible =
       emerging ||
-      !car.ride ||
-      !!car.ride.air?.water ||
+      (!car.ride && !car.onFloor) ||
+      !!car.ride?.air?.water ||
       (cover < 0.64 && (!!track?.candy || localZ > -838 || photo.active))
     stage.probeHeight = car.elevation
-    chase.rear = ui.input.held('KeyV') || ui.pad.rear
+    chase.coated = car.syrup > 0 && (game.mode === 'race' || game.mode === 'roam')
+    chase.rear = !chase.coated && (ui.input.held('KeyV') || ui.pad.rear)
     const results = game.mode === 'results'
     if (!results && stage.camera.view?.enabled) stage.camera.clearViewOffset()
     if (photo.active) photo.pose()
@@ -294,6 +297,7 @@ async function main() {
     visitors.length = 0
     for (const draw of districts) draw(game)
     candyworks(game.time, chase.inside, game.difficulty)
+    shopFloor(game)
     const inValley = !!track?.rural && localZ < -526
     const inAlps = !!track?.alpine && inValley
     stage.panoramic = inAlps
@@ -372,7 +376,7 @@ async function main() {
     }
     if (photo.active) stage.light.tone.value.multiplyScalar(2 ** photo.exposure)
     sound.cabin = inside
-    sound.tunnel = cover * (track?.candy ? 0.76 : car.ride ? 1 : 0.56)
+    sound.tunnel = cover * (track?.candy || car.onFloor ? 0.76 : car.ride ? 1 : 0.56)
     sound.wipe = game.wipers.phase > 0 ? Math.sin(2 * Math.PI * game.wipers.phase) : 0
     sound.update(
       car,

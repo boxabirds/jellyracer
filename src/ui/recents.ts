@@ -9,6 +9,7 @@ export type RecentGame = {
   roam?: boolean
   tag?: boolean
   mallOnly?: boolean
+  factoryOnly?: boolean
   car: number
   name: string
   friends: string[]
@@ -58,6 +59,7 @@ export class RecentGames {
               (g.roam === undefined || g.roam === true) &&
               (g.tag === undefined || g.tag === true) &&
               (g.mallOnly === undefined || (g.tag && g.mallOnly === true)) &&
+              (g.factoryOnly === undefined || (g.tag && !g.mallOnly && g.factoryOnly === true)) &&
               Number.isInteger(g.car) &&
               cars[g.car] &&
               typeof g.name === 'string' &&
@@ -91,6 +93,7 @@ export class RecentGames {
       course: room.course,
       ...(room.roam ? { roam: true } : room.tag ? { tag: true } : {}),
       ...(room.mallOnly ? { mallOnly: true } : {}),
+      ...(room.factoryOnly ? { factoryOnly: true } : {}),
       car,
       name: nameError(name) ? (previous?.name ?? '') : cleanName(name),
       friends: friends.length ? friends : (previous?.friends ?? []),

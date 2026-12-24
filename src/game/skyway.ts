@@ -84,6 +84,10 @@ export class Skyway {
   get railroad() {
     return this.variant === 'railroad'
   }
+  production?: { enter: number; exit: number; lift: number }
+  onFloor(s: number) {
+    return !!this.production && s >= this.production.enter && s < this.production.exit
+  }
   get candy() {
     return this.variant === 'candy'
   }

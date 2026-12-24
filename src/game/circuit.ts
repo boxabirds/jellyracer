@@ -67,7 +67,7 @@ export const courses = [
   {
     name: candyName,
     key: 'sugar',
-    feature: 'Candyworks · Twin conveyors',
+    feature: 'Candyworks · Vats & twin belts',
     corners: trackCorners(candyTrack),
   },
   { name: skyName, key: 'skyline', feature: 'Loops · Rolls · Tunnels', corners: skyCorners },
@@ -226,10 +226,11 @@ export class Circuit {
       bend: a.bend,
     }
   }
-  nearest(x: number, z: number) {
+  nearest(x: number, z: number, ground = false) {
     let best = Infinity,
       p = this.points[0]
     for (const q of this.points) {
+      if (ground && this.track?.production && !this.track.onFloor(q.s)) continue
       const d = (q.x - x) ** 2 + (q.z - z) ** 2
       if (d < best) {
         best = d
@@ -354,7 +355,7 @@ export class Progress {
     if (this.finish) return false
     const route = this.circuit,
       gate = this.goal
-    const near = route.nearest(car.x, car.z)
+    const near = route.nearest(car.x, car.z, car.onFloor)
     this.off = near.distance
     const prev = this.next === 0 ? 0 : route.gates[this.next - 1].s
     let s = near.s
@@ -402,7 +403,13 @@ export class Progress {
     const ahead = x * Math.sin(gate.heading) - z * Math.cos(gate.heading)
     const across = x * Math.cos(gate.heading) + z * Math.sin(gate.heading)
     // A street pose beneath a bridge cannot pass a gate on its deck.
-    if (route.track && gate.s > route.track.entry && gate.s < route.track.exit) return false
+    if (
+      route.track &&
+      gate.s > route.track.entry &&
+      gate.s < route.track.exit &&
+      !route.track.onFloor(gate.s)
+    )
+      return false
     if (
       ahead >= 0 &&
       ahead <= 4 &&
@@ -460,13 +467,31 @@ export class Pilot {
   drive(car: Car, other: Car | null, wet: number, pace = 1, dt = 1 / 120, plan?: RacingLine): Controls {
     if (car.ride) return skyPilot(car, other, pace, plan)
     const route = this.circuit
-    const { s, point, distance: d } = route.nearest(car.x, car.z)
+    const { s, point, distance: d } = route.nearest(car.x, car.z, car.onFloor)
     const speed = Math.max(0, car.speed)
-    const look = clamp(5.55 + speed * 0.461, 7, plan && !car.glued ? 78 : 22)
+    const look = clamp(5.55 + speed * 0.461, 7, plan && !car.glued && !car.onFloor ? 78 : 22)
     let target = route.sample(s + look)
     const otherDistance = other ? distance(car, other) : Infinity
     let wanted = plan?.line ?? 0
     let speedGoal = plan?.straight ?? 44 * pace
+    if (car.onFloor && route.track?.production) {
+      // Leave braking room on approach to the two storage bends and
+      // line up with the transfer deck before the sugar lift.
+      const { exit } = route.track.production
+      const curve = route.track.sections.find((p) => p.name === 'Cold storage')!
+      for (const [ahead, limit] of [
+        [curve.start, 27],
+        [exit, 23.6],
+      ]) {
+        if ((ahead === curve.start && s > curve.end + 100) || s > exit) continue
+        const v = limit * Math.min(pace, 1.22)
+        speedGoal = Math.min(
+          speedGoal,
+          Math.sqrt(v * v + 2 * (plan?.braking ?? 8.6) * Math.max(0, ahead - s - 19)),
+        )
+      }
+      if (s > exit - 96) wanted = 0
+    }
     if (route.track && s < route.track.entry)
       speedGoal = plan ? clamp(speedGoal, 46, 83) : clamp(64 * pace, 43, 69)
     // Match a moving leader's braking envelope before planning a move.

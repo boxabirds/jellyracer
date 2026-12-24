@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import * as T from 'three/webgpu'
 import { candyTrack as track } from '../src/game/skyway.ts'
-import { discharge, factory as hall, feed } from '../src/game/candy.ts'
+import { discharge, factory as hall, feed, scrap } from '../src/game/candy.ts'
+import { fixtures } from '../src/render/plant.ts'
 import { buildCandyworks } from '../src/render/candyworks.ts'
 
 // Mount the shipped Sculta models for Three's loader without a web server.
@@ -42,7 +43,9 @@ function road(from, to, outside) {
 test('The factory, signs, ramp foundations and animated models clear both banked roads', async (t) => {
   const stage = { scene: new T.Scene(), camera: new T.PerspectiveCamera() }
   const tick = await factory(t, stage)
-  const meshes = stage.scene.getObjectByName('Candyworks').children
+  const plant = new T.Group()
+  fixtures(plant, new T.MeshBasicMaterial(), new T.Texture())
+  const meshes = [...stage.scene.getObjectByName('Candyworks').children, ...plant.children]
   // Cast against the actual solids. A shelter flag or a floating sign
   // over the split must not be enough for this test to pass.
   const roof = stage.scene.getObjectByName('Candyworks roof and production floor')
@@ -61,6 +64,11 @@ test('The factory, signs, ramp foundations and animated models clear both banked
       ray.ray.direction.y = 1
     }
   }
+  const yardX = (scrap.west + scrap.east) * 0.5
+  ray.ray.origin.set(yardX, hall.floor + 3, (scrap.north + scrap.south) * 0.5)
+  assert.equal(ray.intersectObject(roof).length, 0, 'Roof over scrap yard')
+  ray.ray.origin.z = scrap.south + 3
+  assert.ok(ray.intersectObject(roof).length, 'Missing roof over dispatch')
   for (const [wall, door, west] of [
     ['Receiving hall', 'Candyworks goods door', true],
     ['Dispatch hall', 'Dispatch door', false],
@@ -73,7 +81,8 @@ test('The factory, signs, ramp foundations and animated models clear both banked
       [10, 32, true],
       [-10, 32, true],
       [0, 47, false],
-      [0, 21, false],
+      [0, 21, west],
+      [0, 15, false],
       [23, 32, false],
       [-23, 32, false],
     ]) {
@@ -120,6 +129,8 @@ test('The factory, signs, ramp foundations and animated models clear both banked
   const matrix = new T.Matrix4()
   const cameras = [
     [590, 700],
+    [805, 1470],
+    [922, 1326],
     [805, 1230],
     [915, 1300],
     [1088, 1300],

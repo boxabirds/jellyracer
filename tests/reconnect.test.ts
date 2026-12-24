@@ -5,6 +5,7 @@ import { Circuit } from '../src/game/circuit.ts'
 import { layout } from '../src/game/pickups.ts'
 import { iceDuration } from '../src/game/ice.ts'
 import { tagDuration } from '../src/game/tag.ts'
+import { stacks, resetAfter, coatTime } from '../src/game/works.ts'
 import { arcade } from '../src/game/mall.ts'
 import { reconnectWindowMs, type Pose, type Update } from '../src/net/protocol.ts'
 
@@ -111,6 +112,7 @@ async function fixture(t: TestContext) {
       tag: true,
       roam: true,
       mallOnly,
+      factoryOnly: !!p.state.room.factoryOnly,
     })
   }
   const start = (query = '', size = 2) => {
@@ -319,6 +321,50 @@ test('The host can switch Tag area before the start. A mall pose cannot come fro
   f.drop(b, 1000)
   await f.wake()
   assert.ok(f.join().state.room.mallOnly)
+})
+
+test('Candyworks keeps a toppled stack, owner and original start after all four drivers lose their sockets', async (t) => {
+  const f = await fixture(t)
+  const players = f.start('&tag=1&area=factory', 4)
+  const tickets = players.map((p) => p.state.ticket!)
+  const { start, factoryOnly, mallOnly } = players[0].state.room
+  assert.ok(factoryOnly && !mallOnly)
+  t.mock.timers.tick(4900)
+  const stack = stacks[0]
+  const drive = (x: number, z: number, plant?: number[]) =>
+    f.send(players[0], { type: 'pose', start, pose: street(x, z), plant })
+  const count = players[1].packets.length
+  drive(0, 0)
+  drive(stack.x, stack.z, [10, 0, 1])
+  drive(stack.x, stack.z, [0, 3, 0])
+  drive(stack.x, stack.z, [0, 1, 6])
+  assert.equal(players[1].packets.length, count)
+  drive(stack.x, stack.z, [3.1, 0.4, 2])
+  assert.equal(players[0].state.room.topples, undefined, 'jumping clears the crate')
+  t.mock.timers.tick(300)
+  drive(stack.x, stack.z + 4.8)
+  t.mock.timers.tick(58)
+  drive(stack.x, stack.z - 4.8, [0, coatTime, stack.dye])
+  const events = [{ id: 0, by: 0, at: (Date.now() - start) / 1000 }]
+  for (const p of players) assert.deepEqual(p.state.room.topples, events)
+  const packet = players[1].packets.at(-1)
+  assert.ok(packet?.type === 'pose')
+  assert.deepEqual(packet.plant, [0, coatTime, stack.dye])
+  t.mock.timers.tick(200)
+  f.send(players[2], { type: 'pose', start, pose: street(stack.x, stack.z) })
+  assert.deepEqual(players[2].state.room.topples, events)
+  for (const p of players) f.drop(p, 1012)
+  await f.wake()
+  t.mock.timers.tick(1200)
+  const resumed = tickets.map((ticket) => f.join(ticket))
+  for (const p of resumed) {
+    assert.equal(p.state.room.start, start)
+    assert.ok(p.state.room.factoryOnly)
+    assert.deepEqual(p.state.room.topples, events)
+  }
+  t.mock.timers.tick(resetAfter * 1000)
+  f.send(resumed[1], { type: 'pose', start, pose: street(stack.x, stack.z) })
+  assert.deepEqual(resumed[0].state.room.topples, [{ id: stack.id, at: (Date.now() - start) / 1000, by: 1 }])
 })
 
 test('A new Free Roam guest cannot take a dropped seat during the retry window', async (t) => {

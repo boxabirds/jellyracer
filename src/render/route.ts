@@ -1,3 +1,4 @@
+import { floorHeight } from '../game/works.ts'
 import * as T from 'three/webgpu'
 import { railroadTrack } from '../game/skyway.ts'
 import { align } from './aerial.ts'
@@ -232,7 +233,7 @@ export class RaceLine {
       ) {
         const x = from.x + (to.x - from.x) * (d / length),
           z = from.z + (to.z - from.z) * (d / length)
-        pose.position.set(x, Math.max(0.063, surface(x, z) + 0.063), z)
+        pose.position.set(x, Math.max(0.063, surface(x, z) + floorHeight(x, z) + 0.12), z)
         pose.updateMatrix()
         this.meters.setX(mesh.active, total + d)
         mesh.setMatrixAt(mesh.active++, pose.matrix)

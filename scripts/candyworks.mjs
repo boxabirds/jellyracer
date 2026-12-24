@@ -10,6 +10,9 @@ const cockpit = process.env.COCKPIT === '1'
 const difficulty = process.env.DIFFICULTY || 'Cruise'
 const software = process.env.SWIFTSHADER === '1'
 const sweep = process.env.SWEEP === '1'
+// A digital turn from the middle of the 28 m straight lasts about
+// 0.7 seconds at lift speed. Holding it from the bend reaches the lip.
+const steerAt = track.fork.start - 14
 const only =
   process.env.ONLY || (software ? 'works,doors,entry,choice,vat,belt,wrapLine,outfeed,dispatch,taffy' : '')
 mkdirSync(out, { recursive: true })
@@ -68,18 +71,15 @@ try {
       await page.waitForSelector('#hud.cockpit')
     }
     await page.evaluate(
-      async ({ software, sweep }) => {
+      async ({ software, sweep, steerAt }) => {
         const renderer = stage.renderer
         const frame = renderer.getAnimationLoop()
         await renderer.setAnimationLoop(null)
         stage.motionBlur = sweep
         // Inspect the resolved scene before bloom. A single out-of-range
         // pixel can spread across the frame without any GPU validation error.
-        let sceneTarget
-        stage.scene.onAfterRender = (_, scene, camera, target) => {
-          if (camera === stage.camera) sceneTarget = target
-        }
         window.checkRadiance = async () => {
+          const sceneTarget = stage.sceneTarget
           const { width, height } = sceneTarget
           const pixels = await renderer.readRenderTargetPixelsAsync(sceneTarget, 0, 0, width, height)
           if (pixels.BYTES_PER_ELEMENT !== 2) throw Error('Expected RGBA16F scene colour')
@@ -124,7 +124,7 @@ try {
               game.mode === 'race' ? pilot.drive(car, game.rival, game.weather.water, 0.97) : coast
             if (car.ride && car.ride.s > fork.start - 82 && car.ride.s < fork.start + 5) {
               // Approach the centre, then steer using the actual held inputs.
-              if (car.ride.s >= fork.start - 25) controls = window.buttons
+              if (car.ride.s >= steerAt) controls = window.buttons
               else controls.turn = Math.max(-1, Math.min(1, -car.ride.u * 0.21 - 0.14 * car.ride.du))
             }
             game.tick(controls)
@@ -172,7 +172,7 @@ try {
           }
         }
       },
-      { software, sweep },
+      { software, sweep, steerAt },
     )
     const steer = outside ? 'KeyA' : 'KeyD'
     const client = touch ? await page.context().newCDPSession(page) : null
@@ -213,38 +213,45 @@ try {
       under: 657,
       inlet: 761,
       channel: 838,
-      works: 1026,
-      doors: 1086,
-      approach: 1101,
-      entry: 1125,
-      choice: 1145,
-      split: track.fork.start - 25,
+      works: 1260,
+      doors: 1336,
+      approach: 1350,
+      entry: 1398,
+      packing: 1444,
+      sorting: 1525,
+      storage: 1651,
+      syrup: 1828,
+      crossing: 1861,
+      arm: 1877,
+      lift: track.production.lift + 32,
+      choice: track.fork.start - 52,
+      split: steerAt,
       commit: track.fork.start + 5,
-      lead: 1298,
-      mixer: 1315,
-      vat: 1373,
-      belt: 1472,
-      pour: 1506,
-      outer: 1544,
-      end: 1582,
-      wrapLine: 1630,
-      outfeed: 1662,
-      merge: 1689,
-      dispatch: 1717,
-      taffy: 1802,
-      south: 1988,
-      whip: 2197,
-      esses: 2411,
-      wrap: 2621,
-      vista: 2819,
-      high: 3000,
-      overlook: 3206,
-      bay: 3440,
-      drop: 3755,
-      bend: 3990,
-      return: 4168,
-      street: 4280,
-      home: 4440,
+      lead: track.fork.belt - 60,
+      mixer: track.fork.belt - 43,
+      vat: track.fork.belt + 15,
+      belt: track.fork.belt + 114,
+      pour: track.fork.belt + 148,
+      outer: track.fork.belt + 186,
+      end: track.fork.coast - 16,
+      wrapLine: track.fork.end - 92,
+      outfeed: track.fork.end - 60,
+      merge: track.fork.end - 33,
+      dispatch: track.fork.end - 5,
+      taffy: track.fork.end + 80,
+      south: track.fork.end + 266,
+      whip: track.fork.end + 475,
+      esses: track.fork.end + 689,
+      wrap: track.fork.end + 899,
+      vista: track.fork.end + 1097,
+      high: track.fork.end + 1278,
+      overlook: track.fork.end + 1484,
+      bay: track.fork.end + 1718,
+      drop: track.fork.end + 2033,
+      bend: track.fork.end + 2268,
+      return: track.fork.end + 2446,
+      street: track.fork.end + 2558,
+      home: track.fork.end + 2718,
       finish: Math.ceil(track.length),
     }
     for (const [id, s] of Object.entries(stations)) {
@@ -273,6 +280,7 @@ try {
           if (id !== 'taffy') assert.ok(result.wet > 0.5)
         }
       }
+      if (id === 'lift') assert.match(await page.textContent('#navigation'), /SUGAR LIFT/i)
       if (id === 'split') {
         assert.equal(await page.getAttribute('#navigation', 'data-belt'), 'fork')
         await hold(true)

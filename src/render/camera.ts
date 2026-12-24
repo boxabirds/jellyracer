@@ -3,6 +3,8 @@ import { followSky } from './aerial.ts'
 import type { Car } from '../game/physics.ts'
 import { angle, clamp, damp, smooth } from '../game/math.ts'
 import { wallDistance } from '../game/collision.ts'
+import { boomHeight } from './headroom.ts'
+import { floorField } from '../game/factory.ts'
 import { lines } from '../game/rail.ts'
 
 // Clip the camera boom to the first facade it would enter. The camera moves
@@ -19,8 +21,9 @@ export class Chase {
   get far() {
     return this.view === 1
   }
+  coated = false
   get inside() {
-    return this.view === 2 && !this.rear
+    return this.coated || (this.view === 2 && !this.rear)
   }
   roll = 0
   arm = 6.55
@@ -88,10 +91,10 @@ export class Chase {
     const radius = Math.max(7.05, 2.693 * Math.sqrt(1 + span * span)) + 0.62 * Math.exp(-t * 2.32)
     camera.position.set(
       car.x + Math.sin(turn) * radius,
-      1.27 + 0.63 * Math.exp(-t * 1.34),
+      car.elevation + 1.27 + 0.63 * Math.exp(-t * 1.34),
       car.z - Math.cos(turn) * radius,
     )
-    camera.lookAt(car.x, 0.843, car.z)
+    camera.lookAt(car.x, car.elevation + 0.843, car.z)
     camera.fov = portrait ? 53 : 42
     camera.setViewOffset(
       width,
@@ -124,7 +127,13 @@ export class Chase {
     const narrow = Math.max(0, 1.125 - camera.aspect)
     const track = smooth(speed * 2.03)
     const distance = (this.far ? 9.7 : 6.55) + speed * 0.84 + narrow * 2.7 + track * 0.59
-    const clear = clearance(car.x, car.z, s, c, distance)
+    let clear = clearance(car.x, car.z, s, c, distance)
+    if (car.onFloor)
+      for (let i = 1.5; i < clear; i += 0.28)
+        if (!floorField.clear(car.x - s * i, car.z + c * i, 0.65)) {
+          clear = i
+          break
+        }
     this.arm = clear < this.arm || snap ? clear : damp(this.arm, clear, 7, dt)
     const lift = 1 - this.arm / distance
     this.phase += dt
@@ -134,6 +143,10 @@ export class Chase {
     let merge = 0
     if (ride && !ride.air) {
       const { track: deck, s: station } = ride
+      if (deck.production) {
+        const { enter, exit } = deck.production
+        merge = smooth(1 - Math.max(enter - station, station - exit, 0) / 26)
+      }
       if (deck.dive || deck.rural) merge = smooth(1 + (station - deck.exit) / 30)
       if (deck.railroad && deck.spur) {
         const fromCity = deck.spur === 'out' ? Infinity : station - deck.entry
@@ -143,6 +156,7 @@ export class Chase {
     }
     if (ride && !merge) {
       followSky(camera, car, this.far, this.inside, this.orbit, vibration, extraFov, this)
+      camera.position.y += car.lift
       return
     }
     if (this.inside) {
@@ -177,6 +191,15 @@ export class Chase {
       this.altitude + this.height + lift * 2.51 + narrow * 0.96 + vibration * 0.075,
       car.z + c * this.arm,
     )
+    if (car.onFloor) {
+      const ceiling = boomHeight(
+        camera.position.x,
+        camera.position.z,
+        car.x - camera.position.x,
+        car.z - camera.position.z,
+      )
+      camera.position.y = Math.min(camera.position.y, Math.max(1.7, ceiling - car.elevation))
+    }
     const look = 6 - lift * 6.66 + speed * 1.32
     const advance = clamp(car.yaw * 0.887, -0.73, 0.73) * smooth(speed * 4) * (1 - car.slip)
     camera.lookAt(
@@ -190,6 +213,7 @@ export class Chase {
   }
   private finishPose(car: Car, merge: number, vibration: number, extraFov: number) {
     const camera = this.cam
+    if (car.onFloor) camera.position.y += car.elevation
     if (merge) {
       // Ease out of the banked, track-relative view before the tyres
       // reach the flat street. Carry the road height into both poses.
@@ -197,6 +221,7 @@ export class Chase {
       ramp.aspect = camera.aspect
       followSky(ramp, car, this.far, this.inside, this.orbit, vibration, extraFov, this)
       camera.position.y += car.elevation
+      ramp.position.y += car.lift
       camera.position.lerp(ramp.position, 1 - merge)
       camera.quaternion.slerp(ramp.quaternion, 1 - merge)
       camera.fov += (ramp.fov - camera.fov) * (1 - merge)

@@ -1,4 +1,4 @@
-import { belts, discharge, factory, feed } from '../game/candy.ts'
+import { belts, discharge, factory, feed, scrap } from '../game/candy.ts'
 import type { Builder } from './candyworks.ts'
 import { District } from './district.ts'
 import { DETAILS } from './gpu.ts'
@@ -18,7 +18,7 @@ const navy = 0x211735,
   aqua = belts.outside.colour,
   rose = belts.inside.colour
 const sides = [-1, 1]
-const { doorHalf: half, doorBottom, doorTop } = factory
+const { doorHalf: half, doorTop } = factory
 
 // In facade coordinates the eye approaches from positive Z. Leave real
 // openings through the walls, including the space under the chamfered lip.
@@ -27,6 +27,7 @@ function portal(add: Builder, board: Tile, loading: boolean) {
     ? new District().at(west, feed, -Math.PI / 2)
     : new District().at(discharge, south, Math.PI)
   const sugar = loading ? rose : aqua
+  const doorBottom = loading ? factory.sill : factory.doorBottom
   d.box(0, doorBottom / 2 - 0.5, 0, half * 2 + 0.4, doorBottom + 1, 3.1, grape, -2)
   d.box(0, (doorTop + roof) / 2, 0, half * 2 + 0.4, roof - doorTop, 3.1, plum, -2)
   // Rolled shutter, rubber buffer and light curtain on each face.
@@ -92,7 +93,7 @@ function wall(d: District, lo: number, hi: number) {
       d.box(u - span * 0.5, 36, side * 3.47, 0.52, 36, 0.23, caramel, 0.57)
       for (const y of [28.6, 43.9]) {
         const c = (j + (y > 40 ? 2 : 1)) % 4 === 0 ? 0xa0edff : 0xffb254
-        d.box(u, y, side * 1.975, span - 2.19, 7.54, 0.17, c, c === 0xa0edff ? 0.56 : 1.15)
+        d.box(u, y, side * 1.975, span - 2.19, 7.54, 0.17, c, y > 40 ? -13 : c === 0xa0edff ? 0.56 : 1.15)
         for (const k of [-1, 0, 1]) d.box(u + (k * (span - 2.19)) / 4, y, side * 2.19, 0.22, 7.77, 0.35, navy)
         d.box(u, y + 0.97, side * 2.233, span, 0.28, 0.42, navy)
       }
@@ -104,8 +105,15 @@ function shell(add: Builder) {
   const base = new District().at(cx, cz)
   base.box(0, floor * 0.5 - 0.84, 0, width + 3, floor + 0.48, depth + 3, plum, -3)
   base.box(0, floor - 0.41, 0, width, 0.82, depth, 0x614287, -10)
-  base.box(0, roof + 1.2, 0, width + 4.24, 2.4, depth + 4.24, grape, -2)
-  base.box(0, roof + factory.roofThickness - 0.115, 0, width + 2.16, 0.23, depth + 2.16, rose, -2)
+  // Real opening to the sky over the recycling yard.
+  const slab = (x: number, z: number, w: number, d: number) => {
+    base.box(x + w / 2 - cx, roof + 1.2, z + d / 2 - cz, w, 2.4, d, grape, -2)
+    base.box(x + w / 2 - cx, roof + factory.roofThickness - 0.115, z + d / 2 - cz, w, 0.23, d, rose, -2)
+  }
+  slab(west - 2, north - 2, width + 4, scrap.north - north + 2)
+  slab(west - 2, scrap.south, width + 4, south - scrap.south + 2)
+  slab(west - 2, scrap.north, scrap.west - west + 2, scrap.south - scrap.north)
+  slab(scrap.east, scrap.north, east - scrap.east + 2, scrap.south - scrap.north)
   add(base, 'Candyworks roof and production floor')
   const westWall = new District().at(west, feed, -Math.PI / 2)
   wall(westWall, north - feed, -half)
@@ -129,13 +137,15 @@ function rafters(add: Builder) {
   for (let bay = 0; bay < 10; bay++) {
     const d = new District().at(west + 24 + 48 * bay, cz)
     for (const x of [-23.76, 0]) {
-      d.box(x, 54.1, 0, 1.16, 3.6, depth, navy)
-      d.box(x, 52.23, 0, 2.11, 0.3, depth, 0xa96152, -2)
+      const trim = d.worldX(x, 0) > scrap.west ? scrap.south - north : 0
+      d.box(x, 54.1, trim / 2, 1.16, 3.6, depth - trim, navy)
+      d.box(x, 52.23, trim / 2, 2.11, 0.3, depth - trim, 0xa96152, -2)
       for (let j = 0; j < 16; j++) {
         const z = ((j - 7.5) * depth) / 16
+        if (trim && z + cz < scrap.south) continue
         const c = (bay + j) % 3 === 0 ? 0x84eaff : 0xffc08a
         d.box(x + 12, 55.76, z, 23.1, 0.45, 23.1, 0x46306b, 0.122)
-        d.box(x + 12, 55.4, z, 9, 0.41, 20, c, 0.65)
+        d.box(x + 12, 55.4, z, 9, 0.41, 20, c, -13)
         for (let k = -2; k <= 2; k++) d.box(x + 12, 55.14, z + k * 3.36, 9.2, 0.21, 0.24, navy)
         d.box(x + 12, 55.11, z, 0.29, 0.26, 20.5, navy)
         if (j % 2 === 0) {
@@ -150,7 +160,7 @@ function rafters(add: Builder) {
               caramel,
               -2,
             )
-          d.box(x + 12, 46.43, z - 12, 17, 0.34, 0.85, porcelain, 2.1)
+          d.box(x + 12, 46.43, z - 12, 17, 0.34, 0.85, porcelain, -12)
         }
       }
     }
