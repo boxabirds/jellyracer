@@ -367,6 +367,28 @@ The 22.6-second detour recording follows a Ramune RS from the garage through cir
 
 ## Measurements
 
+### Candyworks production floor in 1.23.0
+
+All 144 [AI laps](../scripts/rivals.mjs) finished without a recovery. Each driver got faster with every difficulty step. Each row includes all four player car choices, all four weather settings and the three rivals.
+
+| Difficulty | Laps | Finish range in seconds | Peak km/h including nitro |
+| --- | ---: | ---: | ---: |
+| Cruise | 48 | 179.22–195.23 | 455 |
+| Sport | 48 | 150.87–165.57 | 494 |
+| Pro | 48 | 114.19–125.86 | 542 |
+
+On an Apple M2, headless Chrome rendered the Ramune RS in heavy night rain at 1881 × 1222 with three rivals and audio active. The 32-second VSync run started 28 seconds into the race. It averaged **59.97 FPS** with 16.6 ms median and 18.5 ms 95th-percentile frame times. A separate 23-second run with frame limiting off averaged **70.51 FPS** with a 30.1 ms 95th percentile. These figures describe this machine and this stretch of the course.
+
+The [rendering check](../scripts/candyworks.mjs) sampled 5,523 frames on the two approaches through the hall and both belts. All scene channels stayed within the HDR limits. The [four-player check](../scripts/party.mjs) confirmed that every screen saw two cars on each belt and agreed on the finish order and gaps.
+
+To repeat the performance run and the rendering check, start the local Worker with `npm run stack` after building the game. Keep screenshots and measurements in the ignored working directory.
+
+```sh
+mkdir -p .work/check
+URL=http://127.0.0.1:8787/ COURSE=2 VSYNC=1 START_TIME=28 SECONDS_TO_RUN=32 OUT=.work/check/floor.json node scripts/throughput.mjs
+URL=http://127.0.0.1:8787/ SWEEP=1 RAIN=2 W=960 H=540 ONLY=entry,packing,storage,arm,belt,lift,choice OUT=.work/check/conveyors node scripts/candyworks.mjs
+```
+
 ### Sugar Rush at Candyworks in 1.17.0
 
 [The clearance test](../tests/candy-clearance.test.mjs) checks the factory triangles and both ramp foundations against 1,670 overlapping boxes along the two lines. Each box follows the road banking and spans 16.4 m across the road, from 12 cm above the surface to 5.9 m above it. The test includes the moving sweets, bubbles and chefs at three sample times.
